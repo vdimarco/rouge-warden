@@ -1198,3 +1198,36 @@ Every hero on screen SHALL show its name over its health bar in its team colour,
 - WHEN the frame is drawn at 1280x720, 390x844 or 844x390
 - THEN no HUD widget covers the player's own label, no HUD widget or hit number covers any whole label, every label is over its hero's bar or joined to it by a leader line, and every seen hero on screen still has a label (`heroes-read.e2e.mjs`)
 
+
+### Requirement: The fountain of health is easy to find and to read (playtest 2026-12-13)
+
+Each team's fountain SHALL be drawn in the world, larger than before, with moving water, on a glowing pool that marks exactly the ground where it heals, in that team's colours. A hero healing there SHALL show it: green plus signs and motes on the hero, the HP it got back as a green number, and a soft chime for the player's own hero. The minimap SHALL mark each fountain with a plus icon, and the fountain's card (hover on desktop, a tap on touch) SHALL say what it does. When the player's hero is low on health and out of a fight, the game SHALL say once a match where to heal, with the live recall key, and the guided practice SHALL name the fountain once.
+
+#### Scenario: The pool shows at the start view
+
+- GIVEN a new match (seed 4, Brannoc, Emberhold)
+- WHEN the first frames are drawn at 1280x720 or 390x844, by day or by night
+- THEN the fountain model is drawn with no health bar, its centre is on screen, the pool's fill and rings sit at exactly the heal radius (`ECONOMY.fountain.healRadius`, 6 tiles), and at least 25% of the pixels in the pool's edge band differ from the same frame without the pool (`fountain.e2e.mjs`)
+
+#### Scenario: A hurt hero heals in the pool
+
+- GIVEN the player's hero at 25% HP inside its fountain's radius
+- WHEN a second of play passes
+- THEN its HP rises, green '+' glyphs and a '+N' number are drawn over it, heal-green pixels show near it, and the heal chime plays (`fountain.e2e.mjs`)
+
+#### Scenario: Minimap and card
+
+- GIVEN a match
+- WHEN the minimap is drawn
+- THEN both fountains are drawn as a plus icon, not as tower squares
+- WHEN the pointer is over the fountain (desktop) or the player taps it (touch)
+- THEN its card says "Fountain of health" and what it does (`fountain.e2e.mjs`)
+
+#### Scenario: Low health says where to heal, once
+
+- GIVEN the player's hero away from its fountain, under 30% HP
+- WHEN an enemy hero stands within 9 tiles, or the hero lost HP in the last 3 s
+- THEN no hint shows
+- WHEN the hero is out of the fight for 3 s
+- THEN one hint says "Low health: go to the fountain or press B to recall" (the live recall key; "tap RECALL" on touch) inside the safe area, at least 44 css px tall on touch, with a gold arrow at the screen edge toward the fountain while it is off screen
+- AND after the hero heals and drops low again in the same match, the hint does not show again (`fountain.e2e.mjs`)

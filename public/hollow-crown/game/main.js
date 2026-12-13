@@ -27,6 +27,7 @@ import { createSceneView, createStandinWorld, createGameCamera, createSelection,
 import { createMatch } from './view/match.js';
 import { rememberDraft } from './content/draft.js';
 import { createObjectiveMarks } from './view/objective-marks.js';
+import { createFountainCue } from './view/fountain.js';
 import { MAP_SCENES, MAP_SCENE_NAMES } from './view/map-scenes.js';
 import { createMirror } from './view/mirror.js';
 import { createHudModel } from './view/hud-model.js';
@@ -38,6 +39,7 @@ import { drawUnitCard } from './ui/card.js';
 import { installTestHooks } from './test.js';
 import { buildMapScene } from './content/map/scene.js';
 import { PLACE_IDS } from './content/places.js';
+import { ECONOMY } from './content/economy.js';
 import { placeMood } from './content/moods.js';
 import { paletteSet } from './content/palettes.js';
 import { pickWeather } from './content/weather.js';
@@ -598,6 +600,7 @@ export function boot(canvas, opts = {}) {
     // First match hint (Mobile and Controls packages): how to move, until the first move order.
     st.hint = hintSeen() ? null : { t: 0, moved: -1 };
     st.itemHint = null; st.itemTip = 0;
+    st.fountains = m.rules.state().fountains.map((p) => [p[0], p[1]]); st.lowHint = null; st.lowSeen = false; fountainCue.clear();
     camera.follow(() => (st.match ? [st.match.ctx.world.f.x[st.match.player.id & 4095], st.match.ctx.world.f.z[st.match.player.id & 4095]] : null));
     explore([]);
     fogUpdate(1);
@@ -615,6 +618,7 @@ export function boot(canvas, opts = {}) {
     if (fx.player && fx.player.setViewer) fx.player.setViewer(0, null);
     camera.follow(null); camera.setLock(false); camera.setFollowing(false);
     st.hint = null; st.pulse = null; st.flares = null; st.noGo = null; st.itemHint = null; st.itemTip = 0;
+    st.fountains = null; st.lowHint = null; drawExtra.more = null;
     fx.clear();
     view.setWorld(world);
   }
@@ -792,6 +796,8 @@ export function boot(canvas, opts = {}) {
         const id = picker.unit(c.x, c.y);
         const rel = id != null ? relation(id) : null;
         if (rel === 'enemy') { const t = simTarget(id); if (t >= 0) { did = { unit: me, type: 'attack', target: t }; m.queue(did); } }
+        // a tap on the fountain also shows its card for a few seconds (playtest "make the fountain more obvious")
+        if (id != null && st.mirror && FOUNTAIN_MODEL.test(st.mirror.f.model[id] || '')) st.tapCard = { id: simTarget(id), until: st.tick + TAP_CARD_TICKS };
         if (!did) {
           const [x, z] = picker.ground(c.x, c.y), sp = moveSpot(m, x, z);
           if (sp) { did = { unit: me, type: 'move', x: sp[0], z: sp[1] }; queueWalk(m, did); pulseAt(x, z, sp); } else did = noGo(me, 'move', x, z);
@@ -1101,6 +1107,7 @@ export function boot(canvas, opts = {}) {
     m.queue({ ...did, queue: true });
   }
   const NOGO_S = 1.4; // the cue shows at least 1 s
+  const FOUNTAIN_MODEL = /^fountain-/, TAP_CARD_TICKS = 4 * TPS;
   function noGo(me, type, x, z) {
     st.noGo = { x, z, t: 0 };
     if (sound) sound.ui('clink');
@@ -1157,6 +1164,95 @@ export function boot(canvas, opts = {}) {
     ui.panel(x, y, pw, ph, { style: 'plain', id: 'hint:move' });
     for (let i = 0; i < lines.length; i++) ui.label(lines[i], x + Math.floor(pw / 2), y + 5 + i * 10, { align: 'center', color: i ? 'text' : 'gold', id: 'hint:line:' + i });
   }
+  // Low health (playtest "make the fountain of health more obvious"): once a match, when the player's hero is under
+  // LOW_HP of its HP, out of a fight (no HP lost for LOW_CALM s, no seen enemy hero within LOW_FOE tiles), alive,
+  // not recalling and away from its fountain's pool, a short hint says where to heal, with the live recall key,
+  // and a gold arrow at the screen edge points to the fountain while it is off screen. Not in the practice
+  // match (its guide has its own low-health tip).
+  const LOW_HP = 0.3, LOW_CALM = 3, LOW_FOE = 9, LOW_SHOW = 7;
+  const LOW_DESK = ['Low health: go to the fountain', 'or press {k} to recall.'], LOW_TOUCH = ['Low health: go to the fountain', 'or tap RECALL.'];
+  const lowWatch = { hp: 0, calm: 0 };
+  function watchLowHealth(dt) {
+    const m = st.match;
+    if (!m || st.practice || st.lowSeen || !st.fountains || flow.screen !== 'match') return;
+    const w = m.ctx.world, f = w.f, me = m.player.id, i = me & 4095;
+    if (!w.alive(me) || f.dead[i]) { lowWatch.hp = 0; lowWatch.calm = 0; return; }
+    const hp = f.hp[i];
+    if (hp < lowWatch.hp - 0.5) lowWatch.calm = 0; else lowWatch.calm += dt;
+    lowWatch.hp = hp;
+    if (hp >= f.hpMax[i] * LOW_HP || lowWatch.calm < LOW_CALM) return;
+    const F = st.fountains[m.player.team], R = ECONOMY.fountain.healRadius;
+    if (!F || Math.hypot(f.x[i] - F[0], f.z[i] - F[1]) <= R) return;
+    if (st.hud && st.hud.m && st.hud.m.player && st.hud.m.player.recall > 0) return;
+    const mf = st.mirror && st.mirror.f;
+    if (mf) for (let k = 0; k < st.mirror.count; k++) {
+      if (!mf.alive[k] || mf.seen[k] !== 1 || mf.kind[k] !== 'hero' || mf.team[k] === m.player.team) continue;
+      if (Math.hypot(mf.x[k] - f.x[i], mf.z[k] - f.z[i]) < LOW_FOE) return;
+    }
+    st.lowSeen = true;
+    st.lowHint = { t: 0 };
+    events.push({ tick: st.tick, type: 'lowHealthHint', hp: hp / f.hpMax[i] });
+  }
+  const LOW_UI = [0, 0];
+  function fountainUi(L, x, z) {
+    const sz = renderer.size;
+    if (!sz) return null;
+    const s = pixelCam.worldToScreen(x, heightAt(x, z), z), mg = (sz.low[0] - sz.view[0]) / 2;
+    const k = sz.device[0] / Math.max(1, sz.css[0]);
+    const dx = (s[0] + mg - 1) * sz.scale, dy = (s[1] + mg - 1 - sz.view[1]) * sz.scale + sz.device[1];
+    const u = L.toUi(dx / k, dy / k);
+    LOW_UI[0] = u[0]; LOW_UI[1] = u[1];
+    return LOW_UI;
+  }
+  function drawLowHint(L, dt) {
+    const h = st.lowHint;
+    st.lowHintRect = null;
+    if (!h || !st.match) return;
+    h.t += dt;
+    const me = st.match.player.id, F = st.fountains && st.fountains[st.match.player.team];
+    const f = st.match.ctx.world.f, i = me & 4095;
+    const home = F && Math.hypot(f.x[i] - F[0], f.z[i] - F[1]) <= ECONOMY.fountain.healRadius;
+    if (h.t > LOW_SHOW || home || f.dead[i]) { st.lowHint = null; return; }
+    const H = hudLayout(L, layOpts(st.touch));
+    const area = H.clear || { x: L.safe.x, y: L.safe.y + Math.floor(L.safe.h * 0.22), w: L.safe.w, h: L.safe.h };
+    const key = keyName(((actions.keymap && actions.keymap.recall) || [])[0]) || 'B';
+    const maxW = Math.min(area.w - 8, 220);
+    const lines = [];
+    for (const t of st.touch ? LOW_TOUCH : LOW_DESK) for (const l of wrap(ui, t.replace('{k}', key), maxW - 12)) lines.push(l);
+    let w = 0;
+    for (const l of lines) w = Math.max(w, ui.fonts.word.measure(l).w);
+    const pw = w + 12, ph = Math.max(lines.length * 10 + 8, st.touch ? L.uiLen(44) : 0);
+    const y = dodgeSelf(L, area.x + Math.floor((area.w - pw) / 2), area.y + Math.floor(area.h * 0.18), pw, ph, false, 4), x = DODGE.x;
+    // the whole hint is a button: a tap or click closes it
+    if (ui.button('hint:low', x, y, pw, ph, null, { style: 'plain' })) { st.lowHint = null; return; }
+    ui.panel(x, y, pw, ph, { style: 'plain', id: 'hint:low:panel' });
+    const ty = y + ((ph - lines.length * 10) >> 1) + 1;
+    for (let k = 0; k < lines.length; k++) ui.label(lines[k], x + (pw >> 1), ty + k * 10, { align: 'center', color: k ? 'text' : 'gold', id: 'hint:low:line:' + k });
+    const r = st.lowHintRect = LOW_R; r.x = x; r.y = y; r.w = pw; r.h = ph;
+    // the arrow to the fountain, at the screen edge while the fountain is off screen
+    st.lowArrow = null;
+    const P = F && fountainUi(L, F[0], F[1]);
+    if (!P) return;
+    const S = L.safe, mg = 16;
+    const x0 = S.x + mg, y0 = S.y + mg, x1 = S.x + S.w - mg, y1 = S.y + S.h - mg;
+    if (P[0] >= x0 && P[0] <= x1 && P[1] >= y0 && P[1] <= y1) return;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    let ddx = P[0] - cx, ddy = P[1] - cy;
+    const len = Math.hypot(ddx, ddy) || 1; ddx /= len; ddy /= len;
+    const tt = Math.min(Math.abs(ddx) > 1e-6 ? (ddx > 0 ? x1 - cx : x0 - cx) / ddx : 1e9, Math.abs(ddy) > 1e-6 ? (ddy > 0 ? y1 - cy : y0 - cy) / ddy : 1e9);
+    const ax = Math.round(cx + ddx * tt), ay = Math.round(cy + ddy * tt);
+    for (let pass = 0; pass < 2; pass++) {
+      for (let k = 0; k < 7; k++) {
+        const half = Math.floor(k * 0.8);
+        for (let j = -half; j <= half; j++) {
+          const qx = Math.round(ax - ddx * k * 2 - ddy * j * 2), qy = Math.round(ay - ddy * k * 2 + ddx * j * 2);
+          if (pass === 0) ui.rect(qx - 2, qy - 2, 4, 4, '#0b0e24'); else ui.rect(qx - 1, qy - 1, 2, 2, 'gold');
+        }
+      }
+    }
+    st.lowArrow = { x: ax, y: ay, dx: ddx, dy: ddy };
+  }
+  const LOW_R = { x: 0, y: 0, w: 0, h: 0 };
   const playerXZ = () => {
     if (!st.match) return [camera.x, camera.z];
     const f = st.match.ctx.world.f, i = st.match.player.id & 4095;
@@ -1226,6 +1322,8 @@ export function boot(canvas, opts = {}) {
     if (out.roster && !st.overlay) st.overlay = 'roster';
     if (st.overlay !== 'shop') drawHint(L, frame.dt);
     if (st.overlay !== 'shop') drawItemHint(L, frame.dt, out, vm);
+    watchLowHealth(frame.dt);
+    if (st.overlay !== 'shop') drawLowHint(L, frame.dt);
     drawNoGo(L, frame.dt);
     // P5B unspent-gold reminder: a pulsing frame round the touch shop button, or round the gold on desktop.
     if (st.overlay !== 'shop') {
@@ -1292,6 +1390,8 @@ export function boot(canvas, opts = {}) {
     let id = st.hoverId >= 0 && st.hoverId !== m.player.id ? st.hoverId : -1, head = null;
     if (id < 0 && st.headHover) { head = headOf(vm, st.headHover); id = head ? head.id : -1; }
     if (id < 0 && st.pinned >= 0) { id = st.pinned; head = st.pinHead ? headOf(vm, st.pinHead) : null; }
+    if (st.tapCard && st.tick > st.tapCard.until) st.tapCard = null;
+    if (id < 0 && st.tapCard) id = st.tapCard.id;
     if (id < 0 && st.touch) { const t = m.ctx.world.f.atkTarget[m.player.id & 4095]; if (t >= 0 && m.ctx.world.alive(t) && st.mirror.f.seen[t & 4095] === 1) id = t; }
     if (id < 0 || (id === m.player.id && !head)) { st.card = null; return; }
     // a unit the player's team does not see has no card (fog); a hero picked on its head gets its brief
@@ -1368,14 +1468,14 @@ export function boot(canvas, opts = {}) {
   }
   function notePassing(x, y, w, h) { const q = rectPool(PASS_R, passN++); q.x = x; q.y = y; q.w = w; q.h = h; }
   // -> y for a passing box (x, y, w, h in UI px; DODGE.x holds its x after the call); the box is noted as
-  // placed unless noNote (noted when drawn). key (0..3): the box, for its last place. Candidates: its own
+  // placed unless noNote (noted when drawn). key (0..4; 4 the low-health hint): the box, for its last place. Candidates: its own
   // place, its last place, above or below the own hero, a hero label or a passing box placed before, each at
   // its own x, beside the hero or beside a fixed HUD block it would cover. Free means off the own hero, the
   // boxes placed before and the fixed HUD; the nearest free place that also keeps off the other heroes'
   // label places wins, else the nearest free one; with none the box stays (over the fixed HUD it would block
   // taps). The last place wins ties, so a box does not hop while heroes move under it.
   const DODGE = { x: 0 }, CX = new Float64Array(10), CY = new Float64Array(48);
-  const LASTX = new Float64Array(4).fill(NaN), LASTY = new Float64Array(4).fill(NaN);
+  const LASTX = new Float64Array(5).fill(NaN), LASTY = new Float64Array(5).fill(NaN);
   function dodgeSelf(L, x, y, w, h, noNote, key = -1) {
     let bx = x, by = y;
     const clash = (xx, yy) => { if (selfZoneOn && hitsR(xx, yy, w, h, SELF_ZONE)) return true; for (let j = 0; j < passN; j++) if (hitsR(xx, yy, w, h, PASS_R[j])) return true; return false; };
@@ -1449,7 +1549,7 @@ export function boot(canvas, opts = {}) {
     const out = st.hudOut, L = st.layout;
     if (!out || !out.rects || !L) return false;
     // the unit card and the tooltip drawn last frame are HUD too (R4 P4E)
-    for (const r of [st.cardRect, out.tipRect, st.itemHintRect]) {
+    for (const r of [st.cardRect, out.tipRect, st.itemHintRect, st.lowHintRect]) {
       if (!r || !r.w) continue;
       const c = L.cssRect(r);
       if (x >= c.x && y >= c.y && x < c.x + c.w && y < c.y + c.h) return true;
@@ -1499,6 +1599,17 @@ export function boot(canvas, opts = {}) {
   // R5 P5C: Lantern wells and Beacon stones show their state in the world (a ring and a light).
   const objectiveMarks = createObjectiveMarks({ heightAt: (x, z) => heightAt(x, z) });
   const objList = [];
+  // The fountain of health (playtest "make the fountain of health more obvious", game/view/fountain.js): the
+  // healing pool at its exact radius in each team's colour, ripples and spray, and the heal cue on heroes in it.
+  const fountainCue = createFountainCue({ heightAt: (x, z) => heightAt(x, z), particles: view.particles, healRadius: ECONOMY.fountain.healRadius });
+  fountainCue.onChime(() => { if (sound) sound.ui('fountain-heal'); });
+  const fountainOpts = { colors: null, reducedMotion: false };
+  function drawFountain(dt) {
+    if (!st.match || !st.fountains || !st.mirror || st.fountainOff) { drawExtra.more = null; return; } // fountainOff: checks read the frame without it
+    fountainOpts.reducedMotion = !!settings.get('reducedMotion');
+    fountainCue.update(dt, st.mirror, st.fountains, st.match.player.team, drawExtra.self, sink, fountainOpts);
+    drawExtra.more = fountainCue.numbers;
+  }
   function drawObjectiveMarks() {
     const r = st.match && st.match.rules;
     if (!r || !r.objectives || !r.objectiveInfo) return;
@@ -1603,6 +1714,7 @@ export function boot(canvas, opts = {}) {
         tcInput.events = pingWheel.filter(input.events);
         for (const c of st.tc.update(tcInput, { tick: st.tick })) {
           if (c.type === 'tap' && st.itemHintRect && st.layout && inRectCss(st.layout.cssRect(st.itemHintRect), c.x, c.y)) continue; // a tap on the item hint closes it, it is no move
+          if (c.type === 'tap' && st.lowHintRect && st.layout && inRectCss(st.layout.cssRect(st.lowHintRect), c.x, c.y)) continue; // the low-health hint too
           if (st.overlay === 'roster' && c.type !== 'pause') continue; // the roster takes every tap (hud.js drawRoster)
           if (c.type === 'tap' && overRoster(c.x, c.y)) continue; // a tap on the heads opens the roster, it is no move
           command({ ...c, src: c.src || 'touch' });
@@ -1675,6 +1787,7 @@ export function boot(canvas, opts = {}) {
     drawPulse(inMatch && flow.screen === 'match' ? frameDt : 0);
     if (inMatch) drawFlares(flow.screen === 'match' ? frameDt : 0);
     if (inMatch) drawObjectiveMarks();
+    if (inMatch) drawFountain(flow.screen === 'match' ? frameDt : 0);
     if (inMatch && st.practice && st.practice.update && flow.screen === 'match') st.practice.update(frameDt);
     for (const d of sink.decals) decals.push(d);
     overlaySrc.lights = view.lights; overlaySrc.world = vw;
@@ -1772,7 +1885,7 @@ export function boot(canvas, opts = {}) {
 
   const app = {
     renderer, lighting, view, world, camera, selection, debug, ui, audio, input, actions, loop, events, commands, options: o, st,
-    flow, settings, sound, fx, banners, feed,
+    flow, settings, sound, fx, banners, feed, fountainCue,
     get aim() { return aimMod.state; }, // the aim preview now (slot, shape): ITEMS checks read it
     get fog() { return fog; },
     get match() { return st.match; },

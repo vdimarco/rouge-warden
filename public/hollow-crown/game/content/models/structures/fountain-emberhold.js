@@ -29,7 +29,7 @@ export default {
     // keep: the basin, the tile ring and the bowls (not the steam squares or the drop shadow)
     views: { threeQuarter: { rect: [380, 200, 280, 192], keep: [{ e: [514, 317, 122, 70] }, [440, 240, 150, 30], [405, 240, 42, 60], [490, 203, 38, 45], [585, 232, 40, 55]] } },
   },
-  kind: 'structure', displayHeight: 2.1,
+  kind: 'structure', displayHeight: 2.7, // 2.1 before the fountain playtest ("more obvious"): drawn 1.3 times larger
   screenHeight: null, // no game camera height target (none in BUILD_PLAN G2c)
   materials: MATS,
   palette: EMBER_PALETTE,

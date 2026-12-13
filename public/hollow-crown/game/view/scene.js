@@ -799,7 +799,7 @@ export function createSceneView(renderer, opts = {}) {
     }
     // where hit numbers sit: the top of the bar (P3B)
     if (drawnAt.length > i) { drawnAt[i] = frameNo; const o = i * 3; topAt[o] = x; topAt[o + 1] = gy + topY + 0.25; topAt[o + 2] = z; }
-    if (k.bar && !(f.dying && f.dying[i])) {
+    if (k.bar && !(f.dying && f.dying[i]) && !(f.model && NO_BAR[f.model[i]])) {
       const B = barPool[bars.length] || (barPool[bars.length] = { x: 0, y: 0, z: 0, hp: 1, team: 'ally', w: 10, alpha: 1, name: null, nameColor: null, prio: 0, self: false });
       // viewer-relative (the bars of a Veilwood player's allies were red before)
       B.x = x; B.y = gy + topY + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === team ? 'ally' : 'enemy'; B.w = k.bar;
@@ -823,6 +823,12 @@ export function createSceneView(renderer, opts = {}) {
   const lightCopy = (l) => ({ ...l, color: typeof l.color === 'string' ? hex(l.color) : l.color });
 
   const NO_EXTRA = {};
+  // The fountain is never attacked: no bar over it (its healing pool is game/view/fountain.js).
+  const NO_BAR = { 'fountain-emberhold': 1, 'fountain-veilwood': 1 };
+  // extra.more (game/view/fountain.js heal cue): numbers drawn after the hit numbers; joined into one fixed
+  // array that grows only when a longer list comes, so a frame allocates nothing.
+  const joined = [];
+  const BLANK_NUM = { x: 0.5, y: 0.5, z: 0.5, text: '', color: '#ffffff', dx: 0, dy: 0, scale: 1 };
   let selfIdx = -1; // world index of the player's hero this frame (extra.self), -1 for none
   let animHook = null; // (i, { name, clip, t, data }, x, z): clip events for fx and sound (GI)
   const fx = { particles: [particles], decals, bars, numbers: null };
@@ -953,7 +959,7 @@ export function createSceneView(renderer, opts = {}) {
     },
 
     // Fill the renderer for this frame. alpha: tick interpolation; dt: frame time (animation).
-    // extra: { decals, lights, numbers, dt, tick, self, rect, staticRect }. self: world index of the player's hero (its bar is marked).
+    // extra: { decals, lights, numbers, more (numbers added after the hit numbers), dt, tick, self, rect, staticRect }. self: world index of the player's hero (its bar is marked).
     draw(alpha, extra = NO_EXTRA) {
       const t0 = performance.now();
       dl.clear();
@@ -1017,6 +1023,14 @@ export function createSceneView(renderer, opts = {}) {
       if (sceneNumbers) {
         if (nums) { numList.length = 0; for (let k = 0; k < hitFeel.stats.numbers; k++) numList.push(hn[k]); for (let k = 0; k < sceneNumbers.length; k++) numList.push(sceneNumbers[k]); nums = numList; }
         else nums = sceneNumbers;
+      }
+      if (extra.more && extra.more.length) {
+        const a = nums ? nums.length : 0, need = a + extra.more.length;
+        while (joined.length < need) joined.push(BLANK_NUM);
+        for (let k = 0; k < a; k++) joined[k] = nums[k];
+        for (let k = 0; k < extra.more.length; k++) joined[a + k] = extra.more[k];
+        for (let k = need; k < joined.length; k++) joined[k] = BLANK_NUM;
+        nums = joined;
       }
       fx.numbers = extra.numbers || nums;
       if (world) hitFeel.endFrame(dt, world.count);

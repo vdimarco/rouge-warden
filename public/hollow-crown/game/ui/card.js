@@ -10,6 +10,7 @@ import { ITEMS } from '../content/items.js';
 import { isActiveItem, itemUseLines } from './item-help.js';
 import { abilityName, abilityLine, ITEM_TEXT, up } from './text.js';
 import { icon, box, N, nstr, idOf, fit } from './widgets.js';
+import { wrap } from './screens/common.js';
 
 const atRank = (v, r) => (Array.isArray(v) ? v[Math.max(0, Math.min(v.length - 1, (r || 1) - 1))] : v);
 const fmt = (v) => (v == null ? '' : Math.round(v * 10) / 10);
@@ -169,8 +170,18 @@ function roleText(c) { const k = 'r' + c.role + c.title; let t = lineCache.get(k
 // The unit card: name (relation color), level, HP and mana bars with numbers, the stat line, items
 // and the status strip. Width 150 UI px (less on narrow screens), placed at opts.x, opts.y (top left),
 // kept inside the safe area. -> the drawn rect (reused object).
+// A building's description in lines of width w (cached by text and width: no garbage per frame).
+const descCache = new Map();
+function descLines(ui, t, w) {
+  const k = w + '|' + t;
+  let v = descCache.get(k);
+  if (!v) { v = wrap(ui, t, w); if (descCache.size < 64) descCache.set(k, v); }
+  return v;
+}
+
 export function drawUnitCard(ui, L, c, opts = {}) {
   if (!c) return null;
+  if (c.desc) return drawDescCard(ui, L, c, opts);
   const s = L.safe;
   const phone = L.name === 'portrait-phone' || L.name === 'landscape-phone';
   const slim = phone && (combat || L.name === 'landscape-phone' || opts.slim);
@@ -228,6 +239,25 @@ export function drawUnitCard(ui, L, c, opts = {}) {
     cy += 11;
   }
   if (hasSt) drawStatusStrip(ui, x + 4, cy + 1, c.statuses, w - 8, 'card:status');
+  CARD.x = x; CARD.y = y; CARD.w = w; CARD.h = h;
+  return CARD;
+}
+
+// A building with a description (the fountain: playtest "make the fountain of health more obvious"): its name,
+// then what it does in whole lines, no bars or stats (it is never attacked).
+function drawDescCard(ui, L, c, opts) {
+  const s = L.safe;
+  const phone = L.name === 'portrait-phone' || L.name === 'landscape-phone';
+  const w = Math.min(phone ? 132 : 164, s.w - 4);
+  const lines = descLines(ui, c.desc, w - 8);
+  const h = 14 + lines.length * 10 + 3;
+  let x = opts.x ?? s.x + 2, y = opts.y ?? s.y + 2;
+  x = Math.max(s.x, Math.min(x, s.x + s.w - w)); y = Math.max(s.y, Math.min(y, s.y + s.h - h));
+  y = keepOut(ui, x, y, w, h, s);
+  ui.panel(x, y, w, h, { style: 'plain', id: 'card' });
+  if (opts.pinned) { ui.rect(x + w - 6, y + 3, 3, 3, N.gold); }
+  lbl(ui, fit(ui, c.name, w - 8 - (opts.pinned ? 6 : 0)), x + 4, y + 4, REL_COLOR[c.rel] || 0xfff1c9ff | 0, 'card:name');
+  for (let i = 0; i < lines.length; i++) lbl(ui, lines[i], x + 4, y + 14 + i * 10, 0xf2ead8ff | 0, idOf('card:desc:', i));
   CARD.x = x; CARD.y = y; CARD.w = w; CARD.h = h;
   return CARD;
 }

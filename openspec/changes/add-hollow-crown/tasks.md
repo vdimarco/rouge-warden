@@ -341,3 +341,15 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Bar team relative to the viewer (Veilwood players saw their own bars red)
 - [x] `heroes-read.e2e.mjs` at 1280x720, 390x844 and 844x390; before and after shots in `games/hollow-crown/shots/feedback-heroes/`
 - [x] Labels sit under HUD toasts (Ember Tithe, the item hint) when the fight is near the top on a landscape phone: passing boxes move off the own hero, labels keep out of the HUD, hit numbers move off plates, leaders tie displaced plates to their bars (critic fix)
+
+## The fountain of health (playtest 2026-12-13, "Make the fountain of health more obvious.")
+
+- [x] Draw the fountain: the view mirror copies FOUNTAIN units; no bar over it; models drawn larger (`mirror.js`, `scene.js`, fountain models)
+- [x] Pool at the exact heal radius in the team's colours, ripples, jet, soft light (`game/view/fountain.js`)
+- [x] Heal cue: green motes, '+' glyphs, '+N' for the player's hero, a soft chime (`fountain.js`, `scene.js` `extra.more`, `sfx.js`)
+- [x] Minimap plus icon; fountain card on hover and tap (`minimap.js`, `hud-model.js`, `inspect.js`, `card.js`, `main.js`)
+- [x] Low-health hint once a match with the recall key, edge arrow home (`main.js`)
+- [x] Guided practice names the fountain once (`practice.js`)
+- [x] `fountain.e2e.mjs` at 1280x720 and 390x844; before and after shots in `games/hollow-crown/shots/feedback-fountain/`
+- [ ] The shop (mask SHOP) is not drawn either, for the same reason; draw it too
+- [ ] Real-device check of the pool and the jet on a phone GPU

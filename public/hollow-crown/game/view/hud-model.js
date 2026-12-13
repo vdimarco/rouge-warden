@@ -103,7 +103,7 @@ export function createHudModel(match, mirror, opts = {}) {
     m.allies = others.filter((h) => h.team === team).map((h) => card(h, infos.get(h.id)));
     m.enemies = others.filter((h) => h.team !== team).map((h) => card(h, infos.get(h.id)));
     const mm = m.minimap;
-    mm.structures = state.structures.map((s) => ({ x: s.x, z: s.z, team: s.team, kind: s.type === 'crownstone' ? 'crownstone' : 'tower', alive: s.alive }));
+    mm.structures = state.structures.map((s) => ({ x: s.x, z: s.z, team: s.team, kind: s.type === 'crownstone' ? 'crownstone' : s.type === 'fountain' ? 'fountain' : 'tower', alive: s.alive }));
     mm.boss = { x: state.boss.x, z: state.boss.z, alive: state.boss.alive, respawnIn: state.boss.respawnIn || 0 };
     // Lantern wells (lit or dark) and Beacon stones (owner) from P4D's rules state.
     mm.objectives = (state.objectives || []).map((o) => ({ kind: o.kind, x: o.x, z: o.z, lit: !!o.lit, owner: o.owner ?? -1 }));

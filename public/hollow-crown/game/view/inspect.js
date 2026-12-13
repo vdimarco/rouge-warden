@@ -5,15 +5,25 @@
 //   { id, name, kind ('hero'|'creep'|'monster'|'boss'|'structure'|'unit'), team, rel, level, hp, hpMax,
 //     mana, manaMax, damage, armor, range, speed, items: [itemId], statuses: [{ id, label, left, debuff }],
 //     gold, netWorth, short (heroes: the first word of the name), role and title (heroes, playtest "who the
-//     heroes are"), note (heroBrief only: 'DEAD 12', 'NOT SEEN') }
+//     heroes are"), note (heroBrief only: 'DEAD 12', 'NOT SEEN'), desc (what a building does, '' for none; the
+//     fountain, playtest "make the fountain of health more obvious") }
 // statuses lists timed statuses and the passive marks that change play (stun, root, slow, silence,
 // blind, burns, bleed, shields, buffs); item stat marks and hidden helper marks are left out. left is
 // the seconds still to run (Infinity for a mark with no end).
 import { MASK } from '../../engine/sim/index.js';
 import { HEROES } from '../content/heroes.js';
 import { STATUS_TEXT } from '../ui/text.js';
+import { ECONOMY } from '../content/economy.js';
 
 const TPS = 30, SLOTS = 16;
+
+// What the fountain does, for its card (numbers from ECONOMY.fountain, as the rules use them).
+const F = ECONOMY.fountain;
+export const FOUNTAIN_NAME = 'Fountain of health';
+export const FOUNTAIN_DESC = Object.freeze({
+  own: `Heals your side in its glowing pool: ${F.healPct}% HP and mana a second. Stand in it, or recall home.`,
+  foe: `Heals the enemy side in its pool, and burns heroes of yours who come near.`,
+});
 
 // Display name of a sim kind name: hero name, else 'bellows-ram' -> 'Bellows ram'.
 const names = new Map();
@@ -54,7 +64,7 @@ export function heroBrief(h, rel, id = -1) {
 export function createInspector(ctx, rules = null) {
   const w = ctx.world, f = w.f;
   const info = { items: [] };
-  const card = { id: -1, name: '', short: '', role: '', title: '', note: '', kind: 'unit', team: 0, rel: 'enemy', level: 0, hp: 0, hpMax: 1, mana: 0, manaMax: 0, damage: 0, armor: 0, range: 0, speed: 0, items: [], statuses: [], gold: 0, netWorth: 0 };
+  const card = { id: -1, name: '', short: '', role: '', title: '', note: '', desc: '', kind: 'unit', team: 0, rel: 'enemy', level: 0, hp: 0, hpMax: 1, mana: 0, manaMax: 0, damage: 0, armor: 0, range: 0, speed: 0, items: [], statuses: [], gold: 0, netWorth: 0 };
   const pool = [];
 
   function statuses(id, out) {
@@ -85,7 +95,9 @@ export function createInspector(ctx, rules = null) {
     card.name = unitName(kind);
     const hd = HEROES[kind];
     card.short = hd ? shortOf(card.name) : card.name; card.role = hd ? ROLE_WORD[hd.role] || '' : ''; card.title = hd ? hd.title || '' : ''; card.note = '';
-    card.kind = m & MASK.HERO ? 'hero' : m & MASK.STRUCTURE ? 'structure' : (kind === 'cindermaw' ? 'boss' : f.team[i] > 1 ? 'monster' : 'creep');
+    card.kind = m & MASK.HERO ? 'hero' : m & (MASK.STRUCTURE | MASK.FOUNTAIN) ? 'structure' : (kind === 'cindermaw' ? 'boss' : f.team[i] > 1 ? 'monster' : 'creep');
+    card.desc = '';
+    if (m & MASK.FOUNTAIN) { card.name = FOUNTAIN_NAME; card.short = card.name; card.desc = rel === 'enemy' ? FOUNTAIN_DESC.foe : FOUNTAIN_DESC.own; }
     card.hp = f.hp[i]; card.hpMax = f.hpMax[i] || 1; card.mana = f.mana[i]; card.manaMax = f.manaMax[i];
     card.damage = f.damage[i]; card.armor = f.armor[i]; card.range = f.range[i]; card.speed = f.speed[i];
     card.level = 0; card.items.length = 0; card.gold = 0; card.netWorth = 0;

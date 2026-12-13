@@ -76,6 +76,9 @@ const UI = {
   'ui-skill': P(2, [ring(660, 0.08, 0.3, 0, 'triangle'), ring(990, 0.2, 0.3, 0.06, 'triangle')], 0.4, 'ui'),
   'ui-pick': P(1, [thump(140, 70, 0.12, 0.6), ring(587, 0.3, 0.3, 0.02, 'triangle'), ring(880, 0.3, 0.2, 0.08, 'triangle')], 0.5, 'ui'),
   'ui-ping': P(2, [ring(1568, 0.15, 0.4), ring(1568, 0.25, 0.3, 0.16)], 0.4, 'ui'),
+  // The player's hero heals in its fountain's pool (playtest "make the fountain of health more obvious"): a soft
+  // rising water chime, quieter than the UI clicks, played on the way in and every few seconds while it heals.
+  'fountain-heal': P(1, [ring(784, 0.5, 0.14, 0, 'triangle'), ring(1175, 0.45, 0.1, 0.09), ring(1568, 0.4, 0.07, 0.18)], 0.25, 'ui'),
 };
 
 // ---- hero barks (BIBLE 15: a hum, a grunt, a chirp; no speech) ----

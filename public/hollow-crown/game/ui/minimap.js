@@ -4,7 +4,7 @@
 //   drawMinimap(ui, rect, m, io) -> { look: [x, z] } on a mouse press or drag inside, else null.
 //   minimapPoint(ux, uy) -> [x, z] map tiles for a UI point on the last drawn map square, else null
 //   (P3A: main.js turns a right click there into a move order).
-// m.minimap = { units: [{ x, z, team, hero, self }], structures: [{ x, z, team, kind, alive }],
+// m.minimap = { units: [{ x, z, team, hero, self }], structures: [{ x, z, team, kind ('tower' | 'crownstone' | 'fountain'), alive }],
 //   pings: [{ x, z, team, t, type }] (R5 P5D: type gather | danger | omw), boss: { x, z, alive, respawnIn }, view: { x, z, w, h } (tiles) }.
 // io.input (engine/input raw) gives mouse drags; touch drags come from engine/input touch (`look`).
 // The base picture is painted once per size into the G5 icon atlas, so the map costs one quad.
@@ -60,6 +60,15 @@ const cell = (v) => { const i = ((v * NN) / MAP) | 0; return i < 0 ? 0 : i > NN 
 const sx = (x) => (X0 + cell(x)) | 0;
 const sz = (z) => (Y0 + cell(z)) | 0;
 
+// The fountain of health (playtest "make the fountain of health more obvious"): a plus, 7 px across, on an ink
+// outline, in the side's colour with a white heart, so it reads apart from the square towers.
+function fountainIcon(ui, cx, cy, ally) {
+  ui.rect(cx - 2, cy - 4, 5, 9, N.ink); ui.rect(cx - 4, cy - 2, 9, 5, N.ink);
+  const c = ally ? 0x5fd85fff : 0xff4b4bff;
+  ui.rect(cx - 1, cy - 3, 3, 7, c); ui.rect(cx - 3, cy - 1, 7, 3, c);
+  ui.rect(cx, cy - 1, 1, 3, 0xfff1c9ff); ui.rect(cx - 1, cy, 3, 1, 0xfff1c9ff);
+}
+
 export function drawMinimap(ui, rect, m, io = NONE) {
   const mmData = (m && m.minimap) || NONE;
   const b = 4, n = Math.min(64, rect.w - 2 * b);
@@ -76,6 +85,7 @@ export function drawMinimap(ui, rect, m, io = NONE) {
   for (let i = 0; i < structs.length; i++) {
     const s = structs[i];
     if (s.alive === false) continue;
+    if (s.kind === 'fountain') { fountainIcon(ui, sx(s.x), sz(s.z), s.team === myTeam); continue; }
     const big = s.kind === 'crownstone' ? 3 : 2;
     ui.rect(sx(s.x) - 1, sz(s.z) - 1, big + 2, big + 2, N.ink);
     if (s.team === myTeam) ui.rect(sx(s.x), sz(s.z), big, big, 0x5fd85fff); // ally

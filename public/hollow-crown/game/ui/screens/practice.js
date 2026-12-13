@@ -43,7 +43,9 @@ export const PRACTICE_STEPS = Object.freeze([
   // ITEMS (R7): using an item. {draught} is the key of the draught's slot (1 to 6).
   { id: 'item', title: 'Use an item', desk: ['Items sit in slots 1 to 6.', 'Gold corner: press its key to use it.', 'Press {draught} to drink the draught.'],
     touch: ['Items sit in the row of slots.', 'Gold corner: tap it to use it.', 'Tap the draught to drink it.'] },
-  { id: 'recall', title: 'Recall', desk: ['Press {recall} to go home.', 'Stand still while it glows.'], touch: ['Tap RECALL to go home.', 'Stand still while it glows.'] },
+  // The fountain (playtest "make the fountain of health more obvious"): said once, here, where the hero lands.
+  { id: 'recall', title: 'Recall', desk: ['Press {recall} to go home.', 'Stand still while it glows.', 'Your fountain\'s glowing pool heals you.'],
+    touch: ['Tap RECALL to go home.', 'Stand still while it glows.', 'Your fountain\'s glowing pool heals you.'] },
 ]);
 export const PRACTICE_STEP_IDS = Object.freeze(PRACTICE_STEPS.map((s) => s.id));
 export const LAST_HITS_NEEDED = 2;
