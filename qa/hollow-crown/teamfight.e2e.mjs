@@ -6,9 +6,11 @@
 // first FRAMES such frames at least 4 s apart are drawn with the camera on the player's hero. A judge in code:
 //  found   the player's hero is found: 30 or more of its id px are on screen, or its hidden-hero line (self
 //          yellow) shows 8 or more px. Its bar (self yellow fill) is logged.
-//  marks   team marks stay apart: every pixel the team rims change (outside the world UI drawn over them) is exactly the ally teal (#2f6a8a) or the
-//          enemy crimson (#7a1f24), and no unit's rim holds both colors (rim pixels grouped by the unit id
-//          under them). The units in a crowd (scene.js, dimmed) are logged.
+//  marks   team marks stay apart: every pixel the team rims change (outside the world UI drawn over them) is the ally teal (#2f6a8a) or its
+//          darker step (#1f3a5a), the enemy crimson (#7a1f24) or its darker step (#5a2e22), or ink (#0b0e24), and no unit's rim
+//          holds both teams' colors (rim pixels grouped by the unit id under them; ink belongs to neither team). Track U (graphics
+//          round 3) lets the team line take the darker step or ink where the team color would be lighter than the body or the
+//          ground (engine/render/unitmarks.js TEAM_RIM_DARK). The units in a crowd (scene.js, dimmed) are logged.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,7 +24,7 @@ const SIZES = (process.env.SIZES || '1280x720,390x844').split(',').map((s) => s.
 const FRAMES = Number(process.env.FRAMES || 4);
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const UNIT_ID0 = 140, UNIT_IDS = 116;
-const ALLY = 0x2f6a8a, ENEMY = 0x7a1f24, SELF = 0xffe066;
+const ALLY = 0x2f6a8a, ENEMY = 0x7a1f24, SELF = 0xffe066, ALLY_D = 0x1f3a5a, ENEMY_D = 0x5a2e22, INK = 0x0b0e24;
 
 let passed = 0, failed = 0;
 async function check(name, fn) {
@@ -119,18 +121,20 @@ for (const [W, H] of SIZES) {
       return note;
     });
     await check(`${label}: teal and crimson team marks stay apart`, async () => {
-      let ally = 0, enemy = 0, mixed = 0;
+      let ally = 0, enemy = 0, ink = 0, mixed = 0;
       const per = new Map();
       for (let i = 0; i < w * h; i++) {
         const c = (g.fin[i * 4] << 16) | (g.fin[i * 4 + 1] << 8) | g.fin[i * 4 + 2], o = (g.off[i * 4] << 16) | (g.off[i * 4 + 1] << 8) | g.off[i * 4 + 2];
         if (c === o || g.ui[i * 4 + 2] > 76) continue; // unchanged, or under the world UI (bars, names, numbers)
-        if (c === ALLY) ally++; else if (c === ENEMY) enemy++; else { mixed++; continue; }
+        let team;
+        if (c === ALLY || c === ALLY_D) { ally++; team = 0; } else if (c === ENEMY || c === ENEMY_D) { enemy++; team = 1; }
+        else if (c === INK) { ink++; continue; } else { mixed++; continue; }
         const id = g.nor[i * 4 + 3];
         if (!per.has(id)) per.set(id, new Set());
-        per.get(id).add(c);
+        per.get(id).add(team);
       }
       const both = [...per.values()].filter((s) => s.size > 1).length;
-      const note = `rim px: teal ${ally}, crimson ${enemy}, other colors ${mixed}; units with rims ${per.size}, with both colors ${both}`;
+      const note = `rim px: teal ${ally}, crimson ${enemy} (each with its darker step), ink ${ink}, other colors ${mixed}; units with rims ${per.size}, with both colors ${both}`;
       assert(mixed === 0 && both === 0, note);
       return note;
     });

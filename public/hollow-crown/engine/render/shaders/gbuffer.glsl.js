@@ -178,79 +178,11 @@ int groundStep(vec3 rnd, int base, float c) {
   if (t < BLADE_D + BLADE_D_DIM * dim) return 2;
   return r < MID_LO + MID_C * c ? 1 : 0;
 }
-// Texel-rate detail (graphics round 3, track W, 2026-12-14; fix round after the critic; design.md "Ground detail
-// at the texel rate"). At the 'high' pixel size (uPix.z) a second layer is drawn over the blade marks at one
-// texel, on the world-anchored texel grid (anchored(): the camera pans by whole texels, so it holds still, as
-// the Bayer dither). The first try moved single texels one step (7% of the ground) and read as speckle, so the
-// layer now draws small whole shapes, every texel of them with a same-colour 4-neighbour (no lone pixels):
-// green ground: tufts (2 or 3 blades a step lighter over a foot a step darker), in clumps (vNoise.x);
-// earth (brown or grey soft ground): pebbles (a lit top over a shaded foot); paving: cracks (a stepped dark line) and pebbles.
-// A shape takes its steps from the mark under its foot (markStep at the anchor texel, found through the
-// screen derivatives of the world position), so it is one shape in one ramp, not cut by the marks. Shapes on
-// a light mark are left out, pebbles keep their shaded foot there (a curved shadow under a top of the light step). Colours stay the place's own
-// 3-step ramp. After t3ssel8r's 3D pixel-art grass (world-anchored blades on a texel grid), captainproton42's
-// pixel grass demo (each texel decides from a hash of its cell) and Saint11's / Pixel Logic's grass tufts and
-// texture clusters (shapes of 2 or more texels, a lit tip over a shaded foot, no lone pixels).
-// Shapes are 5 x 4 bit masks, bit (y * 5 + x), y up: L lighter, D darker.
-//   tuft A      tuft B      pebble A    pebble B    crack (D only)
-//   ..L..       ...L.       .....       .....       .....
-//   L.L.L       .L.L.       .....       .LL..       .....
-//   L.L.L       .L.L.       LL...       LL.D.       ..DDD
-//   .DDD.       .DDDD       DDD..       .DDD.       DDD..
-const int TUFT_L0 = 0x256a0, TUFT_D0 = 0xe, TUFT_L1 = 0x42940, TUFT_D1 = 0x1e;
-const int PEB_L0 = 0x60, PEB_D0 = 0x7, PEB_L1 = 0x1860, PEB_D1 = 0x10e;
-const int CRACK_D = 0x387;
-const float TUFT_LO = 0.35, TUFT_C = 0.5, PEBBLE_LO = 0.2, PEBBLE_C = 0.3, CRACK = 0.2, PAVE_PEBBLE = 0.14;
-int markStep(vec3 w, float seed) {
-  float tw = uCamFwd.w, zt = w.z * uDepth.z / tw, gx = floor(w.x * MARKS_X + zt * MARK_SLOPE);
-  vec2 g = vec2(gx, floor((zt + MARK_H * hash21(vec2(gx, 91.0))) / MARK_H));
-  vec3 rnd = markRand(g, seed);
-  float pn = vNoise.y + (rnd.z - 0.5) * PATCH_JIT;
-  return groundStep(rnd, pn < PATCH ? 1 : 0, vNoise.x);
-}
-int groundDetail(int s, uint m, vec3 mid, float seed, vec3 dwx, vec3 dwy) {
-  // Paving (stone, brick, glass) takes cracks and pebbles; other soft ground takes tufts where its ramp is
-  // green (grass is 'ground' or 'foliage' or 'moss' by place) and pebbles where it is earth.
-  bool paved = m == 0u || m == 1u || m == 8u, green = mid.g > mid.r && mid.g >= mid.b;
-  int kind = paved ? 2 : m == 3u || m == 7u ? -1 : green ? 0 : 1;
-  if (kind < 0) return s;
-  ivec2 a = anchored(ivec2(gl_FragCoord.xy));
-  ivec2 cs = kind == 0 ? ivec2(7, 6) : ivec2(8, 6);
-  ivec2 c = ivec2(floor(vec2(a) / vec2(cs))), o = a - c * cs;
-  vec3 r = markRand(vec2(c), 211.0 + float(kind) * 6.0);
-  int k = int(r.z * 1023.0);
-  int lm = 0, dm = 0;
-  if (kind == 0) {
-    if (r.x >= TUFT_LO + TUFT_C * vNoise.x) return s;
-    bool v = (k & 1) == 0; lm = v ? TUFT_L0 : TUFT_L1; dm = v ? TUFT_D0 : TUFT_D1;
-  } else if (kind == 1) {
-    if (r.x >= PEBBLE_LO + PEBBLE_C * vNoise.x) return s;
-    bool v = (k & 1) == 0; lm = v ? PEB_L0 : PEB_L1; dm = v ? PEB_D0 : PEB_D1;
-  } else {
-    if (r.x < CRACK) { dm = CRACK_D; }
-    else if (r.x < CRACK + PAVE_PEBBLE) { lm = PEB_L0; dm = PEB_D0; }
-    else return s;
-  }
-  ivec2 t = o - ivec2((k >> 1) % (cs.x - 4), (k >> 4) % (cs.y - 3));
-  if (t.x < 0 || t.y < 0 || t.x > 4 || t.y > 3) return s;
-  int bit = 1 << (t.y * 5 + t.x);
-  bool light = (lm & bit) != 0, dark = (dm & bit) != 0;
-  if (!light && !dark) return s;
-  // Steps from the mark under the shape's foot (texel (2, 0) of the shape).
-  vec2 d = vec2(2 - t.x, -t.y);
-  int sb = markStep(vWorld + dwx * d.x + dwy * d.y, seed);
-  // On a light mark a tuft would show only its foot (a dash of speckle): left out. A pebble keeps its shaded
-  // foot there, a small curved shadow under a lit top of the ground's own colour.
-  if (sb == 2 && kind == 0) return s;
-  return light ? min(sb + 1, 2) : max(sb - 1, 0);
-}
 
 void main() {
   vec3 n = normalize(gl_FrontFacing ? vNrm : -vNrm);
   vec3 col = vCol.rgb;
   uint mOut = vInfo.x;
-  // Screen derivatives of the world position (texel to world), outside any branch (track W detail layer).
-  vec3 dwx = dFdx(vWorld), dwy = dFdy(vWorld);
   if (vPat != 0u) {
     float tw = uCamFwd.w, zt = vWorld.z * uDepth.z / tw, gx = floor(vWorld.x * MARKS_X + zt * MARK_SLOPE);
     vec2 g = vec2(gx, floor((zt + MARK_H * hash21(vec2(gx, 91.0))) / MARK_H));
@@ -272,7 +204,6 @@ void main() {
     vec3 rnd = markRand(g, seed);
     float pn = vNoise.y + (rnd.z - 0.5) * PATCH_JIT;
     int s = groundStep(rnd, pn < PATCH ? 1 : 0, vNoise.x);
-    if (uPix.z > 0.5) s = groundDetail(s, matb & 31u, uGroundCols[int((pat >> 8) & 255u)], seed, dwx, dwy);
     col = uGroundCols[s == 0 ? int(pat & 255u) - 1 : s == 1 ? int((pat >> 8) & 255u) : int(pat >> 16)];
     mOut = matb;
   }

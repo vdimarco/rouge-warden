@@ -494,7 +494,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 
 ## Graphics round 3, track W: world detail at high pixels (2026-12-14)
 
-- [x] Ground detail layer at the texel rate at `high` (blades, pebbles, cracks in each place's ramp, world-anchored; shimmer, style, ground, ground-blend pass)
+- [x] ~~Ground detail layer at the texel rate at `high` (blades, pebbles, cracks in each place's ramp, world-anchored; shimmer, style, ground, ground-blend pass)~~ reverted in the round 3 integration (both critics: not visible at 1:1, more ground noise, +5% frame time)
 - [x] Tree canopies in shaded lumps with a lit and a shadow side (ash, bent, veil trees)
 - [x] F7 flat blue disc: crack lights stand on a `glow-crack` prop with a stepped warm pool
 - [x] Frame time measured (SwiftShader Medium +4 to +6%), before and after shots in `log/shots/hires3/w-*`
@@ -504,4 +504,15 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Medium dusk dot grid 0.38 (gate 0.3): the fog-edge Bayer threshold in lightpass.js is now a plain step; dusk.e2e Medium high 9/9 (0.25), Low 9/9 (0.24)
 - [x] Outline rule in render.e2e lane-dusk (track U: 15/15)
 - [ ] Mushroom caps and pines in the same lump style
-- [ ] Real GPU and phone frame time of the detail layer
+- [x] ~~Real GPU and phone frame time of the detail layer~~ (layer reverted)
+
+## Integration: graphics round 3 (tracks U and W, 2026-12-14)
+
+- [x] Node suite, every browser check in `qa/hollow-crown/` and `bot.mjs 10 normal 1` on the merged branch; compared with the known failures
+- [x] Reverted the texel-rate ground detail layer (`gbuffer.glsl.js` back to 1275a414): both critics judged it not visible at 1:1 and noisier (isolated px and ground runs); frame time -5% at every size; ground.e2e keeps its isolated-px gate
+- [x] Side-by-side shots against 1275a414 (day, dusk, night; 1920x1080 and 844x390 DPR 3) in `games/hollow-crown/log/shots/hires3/int3-*`
+- [x] One full match by touch at 844x390 and one with the mouse at 1280x720 to the end screen
+- [x] Player faction ring grows with the hero stage scale (mark.e2e 5/5); teamfight.e2e accepts each team's darker line step and ink (17/17)
+- [ ] Ground detail that reads at 1:1: redraw the main ground strokes at the texel rate instead of a sparse layer over classic-grid strokes, with isolated px at or under 1275a414
+- [ ] DPR 3 phones about 4% over 1275a414 and about 5 to 10% over 2bd31949 (from its recorded figures) in SwiftShader; real phone check (D10)
+

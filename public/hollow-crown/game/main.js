@@ -46,7 +46,7 @@ import { pickWeather } from './content/weather.js';
 import { HEROES } from './content/heroes.js';
 import { UNITS } from './content/units.js';
 import { abilityInfo, ABILITY_BY_ID } from './content/abilities.js';
-import { stageHeight } from './content/scale.js';
+import { stageHeight, HERO_STAGE, HERO_STAGE_PHONE } from './content/scale.js';
 import { RECIPES as PROP_RECIPES } from './content/models/props/index.js';
 import { RECIPES as HERO_RECIPES } from './content/models/heroes/index.js';
 import { RECIPES as UNIT_RECIPES } from './content/models/units/index.js';
@@ -2181,6 +2181,10 @@ export function boot(canvas, opts = {}) {
     }
     if (markIdx < 0 || !f.alive[markIdx]) return -1;
     markRing.x = markInk.x = f.x[markIdx]; markRing.z = markInk.z = f.z[markIdx];
+    // The radii were set under heroes at 1.15 times their height; they grow with the stage scale (track U:
+    // 1.25 desktop, 1.35 phones), so the larger body does not cover the ring (mark.e2e, integration round 3).
+    const k = (heroPhone ? HERO_STAGE_PHONE : HERO_STAGE) / 1.1; // a step past the body growth, so the ring shows as on 1275a414
+    markRing.r = 0.62 * k; markInk.r = 0.76 * k;
     markRing.color = MARK_COLOR[st.match.player.team] || MARK_COLOR[0];
     decals.push(markInk, markRing);
     return markIdx;

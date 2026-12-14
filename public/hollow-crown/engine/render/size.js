@@ -41,7 +41,8 @@ export const MAX_DPR = 3;
 // DPR 3 phone (MAX_DPR). A DPR 2 cap on Medium was tried and cut: the browser stretched the 2x buffer 1.5x
 // (uneven 2 to 3 px texels with blended fringes, 43% more colours in a phone crop, HUD icons of uneven width),
 // the phone day read fell (look.mjs 844x390 day units.contrastL 0.178 -> 0.118) and the frame gain was small.
-// The DPR 3 cost was the upscale at 2.25 times the pixels; it is now one filtered tap (shaders/upscale.glsl.js).
+// The DPR 3 cost is the upscale over 2.25 times the pixels (shaders/upscale.glsl.js, unchanged): two cheaper
+// upscales were tried and gave no gain in SwiftShader, so the cost stays open for a real phone (D10).
 export const DPR_CAP = Object.freeze({ high: MAX_DPR, medium: MAX_DPR, low: MAX_DPR });
 export function canvasDpr(dpr, quality) {
   return Math.min(DPR_CAP[quality] ?? MAX_DPR, Math.max(1, typeof dpr === 'number' && dpr > 0 ? dpr : 1));
