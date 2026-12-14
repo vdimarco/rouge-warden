@@ -337,7 +337,11 @@ void main() {
     vec2 fs = vec2(textureSize(uFog, 0)), fu = wp.xz * uFogScale * fs + 0.5, fi = floor(fu), ff = fu - fi;
     ff = ff * ff * (3.0 - 2.0 * ff);
     vec2 f = texture(uFog, (fi + ff - 0.5) / fs).rg;
-    float t = 0.5 + (bayer4(q) - 0.5) * 0.12;
+    // The contour is a plain 0.5 threshold of the smooth-sampled fog (track U fix round, 2026-12-14). A 4 x 4
+    // Bayer jitter of it (+-0.06) left lone dark texels on alternate cells where a lamp pool meets the fog at
+    // dusk, the dot grid of dusk.e2e (Medium, high pixels: 0.38 against a gate of 0.3; traced by track W). The
+    // smooth sampling above already gives the contour its shape, so the dither added only the lattice.
+    float t = 0.5;
     if (f.r < t) {
       float l = dot(c, vec3(0.3, 0.59, 0.11));
       // P5C (R5): at night unknown ground keeps a dim cool shape and is never a black band (R4: the top
