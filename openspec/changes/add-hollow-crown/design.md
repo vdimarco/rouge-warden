@@ -581,6 +581,8 @@ Next for ground detail (not done): draw the main ground strokes themselves at th
 
 ## Graphics round 4, track G: ground strokes at the texel rate (2026-12-14)
 
+Reverted in the round 4 integration: the critic of the fix round (05523196) found the ground not visibly finer at 1:1 (about 2% of frame pixels changed; only lit light blades lost a texel column), one frame with isolated px over the base, 844x390 dusk unit contrast under the base and +1 to +4% frame time, so `gbuffer.glsl.js` is 355f7ad6's again. What follows records the design and the measurements. A next attempt should redraw path borders, paving joints and the dirt strokes as well as the grass blades, keep the classic shapes, and add no texture read.
+
 Three rounds of "higher res" left most of the screen unchanged: the ground at 'high' was still the classic mark mosaic (8 marks a tile, 3 texels wide at 1920x1080 and about 2.6 at 844x390 DPR 3, 8 texels tall), every mark one of three ramp steps by its own hash, so grass, dirt and paving read as a field of 3-texel slabs. Two sparse detail layers on top of it failed (not visible at 1:1, isolated px up 6 to 21%). This track redraws the main strokes themselves at 'high' and adds nothing on top.
 
 Sources. Raymond Schlitter (Slynyrd), *Pixelblog 2: Texture* and *Pixelblog 20: Top Down Tiles*: a ground texture is a few clusters of thin strokes on a base colour field, with no orphan pixels; t3ssel8r's 3D pixel-art devlogs (texel-rate detail anchored to the world, so a pan by whole texels holds it still). The way a stroke gives texels to its neighbour on a world grid is our own; none of the shader sources we know draw it that way. Nothing copied from any game; the colours are each place's own three-step ramp (`GROUND_TABLE`), unchanged.

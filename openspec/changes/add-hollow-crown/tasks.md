@@ -513,11 +513,13 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Side-by-side shots against 1275a414 (day, dusk, night; 1920x1080 and 844x390 DPR 3) in `games/hollow-crown/log/shots/hires3/int3-*`
 - [x] One full match by touch at 844x390 and one with the mouse at 1280x720 to the end screen
 - [x] Player faction ring grows with the hero stage scale (mark.e2e 5/5); teamfight.e2e accepts each team's darker line step and ink (17/17)
-- [x] Ground detail that reads at 1:1: redraw the main ground strokes at the texel rate instead of a sparse layer over classic-grid strokes, with isolated px at or under 1275a414 (graphics round 4, track G below)
+- [ ] Ground detail that reads at 1:1: redraw the main ground strokes at the texel rate instead of a sparse layer over classic-grid strokes, with isolated px at or under 1275a414 (tried in graphics round 4, track G below; reverted in the round 4 integration)
 - [ ] DPR 3 phones about 4% over 1275a414 and about 5 to 10% over 2bd31949 (from its recorded figures) in SwiftShader; real phone check (D10)
 
 
 ## Graphics round 4, track G: ground strokes at the texel rate (2026-12-14)
+
+Reverted in the round 4 integration (its last critic failed the fix round; `gbuffer.glsl.js` is 355f7ad6's again). The items below record what was built and measured.
 
 - [x] Main ground strokes (grass, dirt, paving, moss, sand) drawn at `high` with texel-size steps in `gbuffer.glsl.js`, same marks, lean, length, density and ramps; no layer on top; classic sizes and Low unchanged (fix round: the classic marks kept, light blades 2 texels at 1080p, clump, patch and blend read at each mark's column middle; the first pass's noise-blob clumps and texture read removed)
 - [x] look.mjs gates against 355f7ad6 (1920x1080 and 844x390 DPR 3, Medium, high, seed 3): ground mean run at or over the base in every frame; isolated px at or under in 41 of 42 frames (one frame 9 texels over) and in all 84 frames of seeds 5 and 7
@@ -534,3 +536,15 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Result header from the player's row: "Time 9:30   Brannoc 0/2/0"; the hero record in words ("Record: 1 win, 0 losses") on its own line where the rows keep full height; no "N-N"
 - [x] Checks: info.test result header, info.e2e result header and phone controls present at 44 css px
 - [x] Before and after shots in `games/hollow-crown/log/shots/hires4/track-h-*`; frame time (SwiftShader Medium) unchanged
+
+## Integration: graphics round 4 (tracks G and H, 2026-12-14)
+
+- [x] Reverted track G (`gbuffer.glsl.js` back to 355f7ad6): its last critic failed the fix round (not visibly finer at 1:1, isolated px over the base in one frame, 844x390 dusk unit contrast under the base, +1 to +4% frame time)
+- [x] Kept track H (its critic passed it)
+- [x] Node suite, every browser check in `qa/hollow-crown/` and `bot.mjs 10 normal 1`; only known failures, nothing new to revert
+- [x] look.mjs and frame time against 355f7ad6 (frames pixel-identical; frame time within noise)
+- [x] Side-by-side shots against 355f7ad6 (day, dusk, night; 1920x1080 and 844x390 DPR 3, 1:1 crops) in `games/hollow-crown/log/shots/hires4/int4-*`
+- [x] Full matches to the end screen: touch at 844x390, touch at 390x844 portrait, mouse at 1280x720; the result header matches the player's row each time
+- [ ] Ground strokes at the texel rate that read at 1:1 (open after two reverted attempts)
+- [ ] Mushroom caps and pines in the cluster canopy style
+- [ ] Real GPU and phone frame time (D10)
