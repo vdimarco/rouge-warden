@@ -470,3 +470,11 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] Real phone and real GPU frame time for High at DPR 3 (D10)
 - [x] Round 2 fix (critic of 344d9b1c): no snap up to a coarser whole scale; one area cap for Medium and High; phones and 1440p keep at least their 2bd31949 texel rows (render.test); name plates back to their earlier size; shots in `games/hollow-crown/log/shots/hires3/`
 - [ ] DPR 3 phones cost +13% frame time in SwiftShader against 2bd31949 (drawing buffer); needs a real-device check (D10)
+
+## Integration: graphics round 2 (2026-12-14)
+
+- [x] Node suite, the browser checks in STATUS.md, touch-play, heroes-read, render, light, perf, dusk and `bot.mjs 10 normal 1` on e39a7f91: known failures only, nothing reverted
+- [x] One full match by touch at 844x390 (DPR 3, high pixels) to the result screen, all skill points spent on the +; one full match with the mouse at 1280x720 to the result screen
+- [ ] Decide the DPR 3 drawing buffer on a real phone (about +13% frame time in SwiftShader); cap Medium at DPR 2 if it costs there
+- [ ] Real phone and real GPU checks
+

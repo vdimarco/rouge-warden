@@ -4349,3 +4349,15 @@ Integrator for the phone-controls workflow. Branch `ccr-28a2d560-ogn4gz` at f9b6
 - Not changed: desktop 1080p (the critic's "marginal" finding; its texels and scale are the same as 2bd31949, the round 2 ink line, pool band and classic bar size stay), night unit contrast (0.177 against 0.189 on 50caf877, from the round 2 builder; not re-measured, 1080p and 720p frames are unchanged by this fix).
 - Checks (port 8772): render.test 24/24, render.e2e 14/15 (known: lane-dusk outline darker 71.0%), fighters 19/19, light 12/12, perf 11/11, mobile 119/119, touch-play 58/58, heroes-read 69/69, layout 21/21.
 - Not run: real phone, real GPU, OpenSpec CLI (not installed).
+
+## 2026-12-14 Integration: graphics round 2
+
+- Branch head e39a7f91 (344d9b1c round 2, e39a7f91 its fix, on 2bd31949). The integrator changed no game code and reverted nothing: every failure below was there before.
+- Node suite (38 files): all pass except hitfeel.test (GC flake, known) and sim.test, which failed once with 795 B a tick while browser checks ran beside it and passed 27/27 twice alone.
+- Browser checks on port 8772: touch-play 58/58, heroes-read 69/69, controls 16/16, input 22/23 (Space held, known), hud 32/32, mobile 119/119, touch 20/20, layout 21/21, hud-feedback 10/11 (clink timing under load, known), match 5/5, teamfight 17/17, shop-world 20/20, screens 9/9, dusk 9/9, shimmer 8/8, style 16/16, light 12/12, fighters 19/19, night-read 6/6, ground 2/2, ground-blend 3/3, render 14/15 (lane-dusk outline darker 71.0%, known), ui 6/9 (fonts, title style, keyboard focus, known), places 8/10 (palette fit, light pools, known). perf.e2e alone 11/11, worst median 40.1 ms (gate 52).
+- `bot.mjs 10 normal 1`: 10 of 10 end 7:00 to 10:00; fails kill leader (5 of 9, 56%) and core build (4.57 of 5, 39 of 60 full), the same as the last integration.
+- Touch match, 844x390, iPhone 13 landscape preset (DPR 3, touch), Medium, high pixels (1013x468 texels at 2.5 device px), touch events only from the title on. Run 1: Defeat at 9:45 (Crownstone), hero level 12, all 12 skill points spent on the level-up +, 204 tap casts, 59 sword-button attacks, no page error. Run 2 (with an auto-attack event count): Victory at 9:24, 7 of 7 points on the +, but the scripted stick steered straight at the nearest enemy and left the hero against its own gate wall for most of the match, so only 2 auto attack starts. That run says nothing either way about auto attack; touch-play.e2e covers it.
+- Mouse match, 1280x720 (960x540 texels at 1.33), mouse only (menus by click, right click to move and attack, ability and + clicks on the panel): Victory at 8:10, 12 of 12 points on the panel +, no auto attack command, no page error.
+- Not decided here: the DPR 3 drawing buffer costs about 13% in SwiftShader on DPR 3 phones (e39a7f91 report) and only sharpens the HUD. It stays until a real phone shows the cost; then cap Medium at DPR 2.
+- Graphics score (integrator's judgement): 6.5 of 10, unchanged. Not run: real phone, real GPU, OpenSpec CLI (not installed).
+
