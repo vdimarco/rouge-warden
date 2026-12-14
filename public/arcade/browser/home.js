@@ -200,6 +200,7 @@
         behavior: instant || still.matches ? 'instant' : 'smooth',
       });
   }
+  let travel = 0;
   function fit() {
     copy.style.translate = 'none';
     const portrait = innerWidth <= innerHeight;
@@ -226,6 +227,14 @@
       copy.style.fontSize = Math.max(12, parseFloat(getComputedStyle(copy).fontSize) * 0.92) + 'px';
       head.style.setProperty('--fitted', (px *= 0.9) + 'px');
     }
+    // A portrait title has less room to move. Keep both ends of the
+    // transition clear of the fixed header and chapter controls.
+    const titleTop = head.getBoundingClientRect().top;
+    const playBottom = link.getBoundingClientRect().bottom;
+    travel = Math.max(
+      0,
+      Math.min(innerHeight * 0.2, (titleTop - top) * 1.6, (railTop - playBottom - 8) * 1.6),
+    );
   }
   const journey = $('#journey');
   const position = $('#position');
@@ -342,7 +351,7 @@
     copy.style.opacity = alpha;
     copy.style.pointerEvents = alpha < 0.6 ? 'none' : '';
     copy.style.translate =
-      still.matches || !distance ? 'none' : '0 ' + (Math.round(offset) - offset) * 32 + 'vh';
+      still.matches || !distance ? 'none' : '0 ' + (Math.round(offset) - offset) * travel + 'px';
     $('#air').style.opacity = alpha;
   }
 
