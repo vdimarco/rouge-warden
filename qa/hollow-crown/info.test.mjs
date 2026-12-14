@@ -6,6 +6,8 @@
 //   with seconds left, debuffs first.
 // - tips: ability and item tooltip text has CD, MANA, RANGE and DAMAGE where the data has them.
 // - hud model: the top-bar score is the sum of each team's K column.
+// - result header (track H): the player's numbers under the title are the player's row (K/D/A), and the
+//   hero's win-loss record is in words, never 'N-N' (it read as a score: 'BRANNOC 1-0' over a 0/2/0 row).
 // - shop: the recommended row has no item twice and none the hero holds; the grid skips them.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,7 +18,7 @@ import { createMatch } from '../../public/hollow-crown/game/view/match.js';
 import { abilityTip, itemTip, abilityNumbers } from '../../public/hollow-crown/game/ui/card.js';
 import { BANNER_TEXT, MOMENT_SOUND, STATUS_TEXT } from '../../public/hollow-crown/game/ui/text.js';
 import { recommended } from '../../public/hollow-crown/game/ui/shop.js';
-import { whyText } from '../../public/hollow-crown/game/ui/screens/result.js';
+import { whyText, headerLines, kdaOf } from '../../public/hollow-crown/game/ui/screens/result.js';
 import { ITEMS, ITEM_IDS, BUILDS } from '../../public/hollow-crown/game/content/items.js';
 import { HEROES } from '../../public/hollow-crown/game/content/heroes.js';
 import { applyStatus, queueDamage } from '../../public/hollow-crown/engine/sim/index.js';
@@ -195,6 +197,29 @@ await check('time limit (R6 P6F fix): endState counts the buildings the rules co
   assert.equal(whyText({ winner: 1, reason: 'time', end: { standing: [9, 9], hp: [5, 5], kills: [4, 3], ruleKills: [4, 6] } }), 'Time ran out');
   assert.equal(whyText({ winner: 1, reason: 'time', end: { standing: [9, 9], hp: [5, 5], kills: [3, 3], ruleKills: [3, 4] } }), 'Time ran out');
   return `${why} (rules ${rulesUp.join(':')}, hp ${rulesHp.map((x) => x.toFixed(2)).join(':')})`;
+});
+
+await check('result header (track H): the K/D/A under the title is the player row; the record is in words', () => {
+  const rows = [
+    { hero: 'brannoc', team: 0, kills: 0, deaths: 2, assists: 0, self: true },
+    { hero: 'ysolde', team: 0, kills: 3, deaths: 0, assists: 1 },
+    { hero: 'pell', team: 1, kills: 2, deaths: 1, assists: 0 },
+  ];
+  const p = { won: true, hero: 'brannoc', time: 570, rows };
+  const h = headerLines(p, { played: 1, won: 1 });
+  assert.equal(h.kda, kdaOf(rows[0]));
+  assert.equal(h.kda, '0/2/0');
+  assert.ok(h.line.endsWith('Brannoc 0/2/0'), h.line);
+  assert.ok(!/\d+-\d+/.test(h.line) && !/\d+-\d+/.test(h.record), `${h.line} | ${h.record}`);
+  assert.equal(h.record, 'Record: 1 win, 0 losses');
+  // a later row edit (the rows are the one source) shows in the header too
+  rows[0].kills = 4; rows[0].assists = 2;
+  assert.ok(headerLines(p, null).line.endsWith(' 4/2/2'));
+  assert.equal(headerLines(p, null).record, '');
+  assert.equal(headerLines(p, { played: 3, won: 1 }).record, 'Record: 1 win, 2 losses');
+  // no rows: the time alone
+  assert.equal(headerLines({ time: 61 }, null).line, 'Time 1:01');
+  return `${h.line} | ${h.record}`;
 });
 
 await check('shop: no item twice in the recommended row, none already held, none again in the grid', () => {

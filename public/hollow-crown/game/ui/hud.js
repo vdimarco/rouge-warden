@@ -225,10 +225,20 @@ function portrait(ui, x, y, s, p) {
   ui.fonts.num.draw(ui.batch, lt, bx + ((bw - ui.fonts.num.measure(lt).w) >> 1), by + 1, 0xffd27aff, NO_O);
 }
 
+// Track H (2026-12-14): where 'now/max' is wider than the bar (the 320 css portrait strip, which gave
+// room to recall), the bar shows the current value alone; the fill still shows the share of the max.
+// (the short strings are kept, so a frame makes no garbage)
+const SHORT_BAR = new Map();
+function fitBar(ui, t, w) {
+  if (ui.fonts.num.width(t) <= w - 2) return t;
+  let s = SHORT_BAR.get(t);
+  if (s === undefined) { if (SHORT_BAR.size > 64) SHORT_BAR.clear(); s = t.slice(0, t.indexOf('/')); SHORT_BAR.set(t, s); }
+  return s;
+}
 function bars(ui, x, y, w, p, hpH, mpH) {
-  BAR_O.id = 'hud:hp'; BAR_O.text = ratio('hp', Math.ceil(p.hp || 0), p.hpMax | 0);
+  BAR_O.id = 'hud:hp'; BAR_O.text = fitBar(ui, ratio('hp', Math.ceil(p.hp || 0), p.hpMax | 0), w);
   ui.bar(x, y, w, hpH, p.hpMax ? p.hp / p.hpMax : 0, N.self, BAR_O);
-  BAR_O.id = 'hud:mana'; BAR_O.text = ratio('mana', Math.floor(p.mana || 0), p.manaMax | 0);
+  BAR_O.id = 'hud:mana'; BAR_O.text = fitBar(ui, ratio('mana', Math.floor(p.mana || 0), p.manaMax | 0), w);
   ui.bar(x, y + hpH + 1, w, mpH, p.manaMax ? p.mana / p.manaMax : 0, 0x4a8affff, BAR_O); // mana
 }
 

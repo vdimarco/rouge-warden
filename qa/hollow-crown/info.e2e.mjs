@@ -14,7 +14,9 @@
 // - The Lights setting changes the number of lights drawn (64, 128, 256 with 300 test lights).
 // - Result screen: the title clears the top edge, the column headers do not touch, the top-bar score is
 //   the sum of the K column.
-// - Phones (390x844, 360x640, 320x568): lasting HUD blocks cover at most 30% of the screen rows.
+// - Phones (390x844, 360x640, 320x568): lasting HUD blocks cover at most 30% of the screen rows, with
+//   every control there and at least 44 css px (track H: recall moved onto the hero strip row).
+// - Result header (track H): the K/D/A under the title is the player's row, no 'N-N' record.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -305,6 +307,26 @@ await check('result at 1280x720: title clears the top edge, headers apart, top-b
   return `title top ${title.css.y} css px; ${cols.length} headers, smallest gap ${gap} css px; score ${score.top.join(':')} = K ${sumK.join(':')}`;
 });
 
+// Track H: a touch match showed 'BRANNOC 1-0' under the title over a 0/2/0 row ('1-0' was the hero's
+// win-loss record from the profile). The line now takes the player's K/D/A from the player's row.
+await check('result header: the K/D/A under the title is the player row; no N-N record that reads as a score', async () => {
+  await page.evaluate(() => {
+    const a = window.__hcApp, m = a.match, rows = a.st.hud.rows(), winner = m.player.team;
+    for (const r of rows) if (r.self) { r.kills = 0; r.deaths = 2; r.assists = 0; }
+    window.__hc.goto('result', { won: true, draw: false, side: 'emberhold', hero: m.player.heroId, difficulty: m.difficulty, size: m.size, time: 570, rows, winner, reason: 'crownstone' });
+  });
+  await step(1);
+  const ws = await widgets('result:');
+  const line = ws.find((w) => w.id.startsWith('result:time:')), rec = ws.find((w) => w.id.startsWith('result:record:'));
+  const self = await app(() => { const p = window.__hcApp.flow.params; const r = p.rows.find((x) => x.self); return `${r.kills | 0}/${r.deaths | 0}/${r.assists | 0}`; });
+  const lineText = line ? line.id.slice('result:time:'.length) : '';
+  await shot('result-header');
+  assert(line, 'no header line');
+  assert(lineText.endsWith(' ' + self), `header '${lineText}', row ${self}`);
+  assert(!/\d+-\d+/.test(lineText) && !(rec && /\d+-\d+/.test(rec.id)), `a dash score: '${lineText}' ${rec ? rec.id : ''}`);
+  return `'${lineText}' (row ${self})${rec ? `; '${rec.id.slice('result:record:'.length)}'` : ''}`;
+});
+
 await check('no page errors', async () => {
   assert(errors.length === 0, errors.slice(0, 3).join(' | '));
 });
@@ -360,6 +382,13 @@ for (const [W, H] of [[390, 844], [360, 640], [320, 568]]) {
     const b = await share(5);
     assert(a.rects >= 10, `${a.rects} HUD rects`);
     assert(a.pct <= 30, `3v3: ${a.pct.toFixed(1)}% of the height`);
+    // track H: nothing a player needs went away to fit, and every control is still a 44 css px target
+    const ws = await pg.evaluate(() => window.__hc.ui().map((w) => ({ id: w.id, css: w.css })));
+    const need = ['touch:attack', 'touch:Q', 'touch:W', 'touch:E', 'touch:R', 'touch:recall', 'touch:holdFast', 'touch:shop', 'touch:pause', 'hud:hero', 'hud:hp', 'hud:mana', 'hud:gold', 'hud:minimap'];
+    const miss = need.filter((id) => !ws.some((w) => w.id === id || (id === 'hud:minimap' && /minimap/.test(w.id || ''))));
+    assert(miss.length === 0, 'missing ' + miss.join(','));
+    const small = ws.filter((w) => /^touch:[^:]+$/.test(w.id || '') && Math.min(w.css.w, w.css.h) < 44 - 0.5);
+    assert(small.length === 0, 'under 44 css px: ' + small.map((w) => `${w.id} ${w.css.w.toFixed(0)}x${w.css.h.toFixed(0)}`).join(', '));
     return `3v3 ${a.pct.toFixed(1)}% of the height (${a.rects} blocks); 5v5 ${b.pct.toFixed(1)}%`;
   });
   await c.close();

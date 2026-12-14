@@ -578,3 +578,12 @@ Measured on the same seed-3 match (look.mjs, Medium, pixels high, 7 spots; 1275a
 
 Next for ground detail (not done): draw the main ground strokes themselves at the texel rate at 'high' rather than add a sparse layer over classic-grid strokes, and gate it on look.mjs isolated px at or under 1275a414.
 
+
+## Track H: the portrait phone HUD in 30% and one result header (2026-12-14)
+
+- Why the phone HUD grew past 30%: the phone controls fix of 2026-12-14 gave phones a recall button and placed it at the left edge under the top band. That made a third band of 44 css rows (390x844: top band 78 rows, recall 44, bottom band 152), so the covered rows rose from 27.3, 28.4 and 29.2% to 32.5, 35.3 and 37.0% at 390x844, 360x640 and 320x568.
+- Fix: recall joins Hold Fast and shop at the right end of the hero strip row, 6 css px apart, in the same order on every portrait size (recall, Hold Fast, shop). The bands are the two of the R4 P4E design again: 27.3, 28.4 and 29.2%. Nothing is folded away and every control stays 44 css px or more.
+- The hero strip loses 50 css px. At 320 css wide its bars are 20 UI px, narrower than "650/651"; there the HP and mana bars show the current value alone (the fill still shows the share of the max). Wider strips keep "now/max". The short strings are cached, so the HUD still makes no garbage a frame.
+- Other placements were measured and dropped: recall in the top band does not fit at 320 (minimap 64 + recall 44 + score 80 + heads 100 + pause 44 > 320 css); recall in the ability row has no room on the folded layouts (the bag takes the left end); recall behind the bag would hide a control a player needs.
+- Why the result header disagreed with the rows: the line under VICTORY read `Time 9:30   BRANNOC 1-0`, where `1-0` was the hero's win-loss record from the profile, not a score. Next to a 0/2/0 row it read as a kill score that did not match. Now `headerLines(p, rec)` in `result.js` builds the line from the player's own row with the K/D/A column's own formatter (`kdaOf`), so the rows are the one source; the record is a separate line in words ("Record: 1 win, 0 losses"), shown only where the table keeps its full row height.
+- No rendering technique is involved (HUD placement and text), so no outside source applies.

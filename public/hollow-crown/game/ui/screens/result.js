@@ -61,6 +61,27 @@ export function whyText(p = {}) {
   return '';
 }
 
+// Track H (2026-12-14): the lines under the title. In a touch match the old line read
+// 'Time 9:30   BRANNOC 1-0' while Brannoc's row showed 0/2/0: '1-0' was the hero's win-loss record from
+// the profile, and it read as a score. Now the player's numbers under the title come from the player's
+// own row through the K/D/A column's own formatter (one source of truth: the rows), and the record is
+// a separate line in words, never two numbers joined by a dash.
+//   headerLines(p, rec) -> { time, kda, line, record }  (rec: profile().hero(p.hero) or null)
+export const kdaOf = COLS[0][1];
+export function headerLines(p = {}, rec = null) {
+  const me = (p.rows || []).find((r) => r && r.self) || null;
+  const time = `Time ${clock(p.time || 0)}`;
+  const hero = (me && me.hero) || p.hero;
+  const kda = me ? kdaOf(me) : '';
+  const line = me ? `${time}   ${shortName(hero)} ${kda}` : time;
+  let record = '';
+  if (rec && rec.played) {
+    const w = rec.won | 0, l = Math.max(0, (rec.played | 0) - w);
+    record = `Record: ${w} ${w === 1 ? 'win' : 'wins'}, ${l} ${l === 1 ? 'loss' : 'losses'}`;
+  }
+  return { time, kda, line, record };
+}
+
 export const screen = {
   id: 'result',
   draw(ui, L, s) {
@@ -77,20 +98,25 @@ export const screen = {
     const TOP = scale > 1 ? 12 : 6;
     ui.label(word, S.x + Math.floor(S.w / 2), S.y + TOP, { font: 'title', bevel: true, scale, align: 'center', id: 'result:word' });
     let y = S.y + TOP + 11 * scale + 6;
-    const rec = p.hero ? profile().hero(p.hero) : null;
-    const line = rec && rec.played ? `Time ${clock(p.time || 0)}   ${shortName(p.hero)} ${rec.won}-${rec.played - rec.won}` : `Time ${clock(p.time || 0)}`;
-    text(ui, line, S.x + Math.floor(S.w / 2), y, { align: 'center', color: 'dim', outline: true, id: 'result:time' });
-    y += 10;
-    const why = whyText(p);
-    if (why) { text(ui, fit(ui, why, S.w - 8), S.x + Math.floor(S.w / 2), y, { align: 'center', outline: true, id: 'result:why' }); y += 10; }
-    // table: the player's team first, each team under a header (R5 P5F: faction name and team kills),
-    // each row the hero's head, a faction stripe and the hero's name, then the numbers.
     const rows = p.rows || [];
     const meRow = rows.find((r) => r.self);
     const myTeam = meRow ? meRow.team | 0 : (FACTIONS[side] ? FACTIONS[side].team : 0);
     const blocks = [myTeam, 1 - myTeam].map((t) => rows.filter((r) => (r.team | 0) === t)).filter((b) => b.length);
     const buttonsH = isTouch(L) && S.w < 260 ? 3 * (bh + 3) : bh + 4;
     const headsH = blocks.length * TEAM_HEAD_H;
+    const hd = headerLines(p, p.hero ? profile().hero(p.hero) : null);
+    const why = whyText(p);
+    // the id carries the words, so checks can read what the player reads (as result:name does)
+    text(ui, fit(ui, hd.line, S.w - 8), S.x + Math.floor(S.w / 2), y, { align: 'center', color: 'dim', outline: true, id: 'result:time:' + hd.line });
+    y += 10;
+    // the record line only where the rows keep their full height with it (the title's Profile page has it too)
+    if (hd.record && (S.y + S.h - buttonsH - 4 - y - (why ? 20 : 10) - 22 - headsH) / Math.max(1, rows.length) >= 12) {
+      text(ui, fit(ui, hd.record, S.w - 8), S.x + Math.floor(S.w / 2), y, { align: 'center', color: 'dim', outline: true, id: 'result:record:' + hd.record });
+      y += 10;
+    }
+    if (why) { text(ui, fit(ui, why, S.w - 8), S.x + Math.floor(S.w / 2), y, { align: 'center', outline: true, id: 'result:why' }); y += 10; }
+    // table: the player's team first, each team under a header (R5 P5F: faction name and team kills),
+    // each row the hero's head, a faction stripe and the hero's name, then the numbers.
     const rowH = Math.max(9, Math.min(12, Math.floor((S.y + S.h - buttonsH - 4 - y - 22 - headsH) / Math.max(1, rows.length))));
     let cols = columnWidths(ui, rows);
     const headW = 12;
