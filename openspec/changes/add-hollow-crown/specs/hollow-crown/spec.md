@@ -434,6 +434,18 @@ The game SHALL play with mouse and keyboard (right-click move and attack, A atta
 - WHEN an enemy creep comes within the hero's attack range, and no enemy tower covers the fight
 - THEN the hero attacks it with no tap, the target shows the target mark, enemy heroes that hit the player come first, then creeps, then heroes, then buildings, and the hero drops the target once it leaves a short leash (2.5 tiles past reach)
 
+#### Scenario: Auto attack follows the input device
+
+- GIVEN a desktop browser used with a mouse, in a window short enough for the phone layout (for example 1100x480), and Auto attack on TOUCH
+- WHEN an enemy creep stands in the idle hero's attack range
+- THEN the hero does not attack it by itself; on a phone (a coarse pointer, or after a touch) the same hero attacks it
+
+#### Scenario: Nothing covers a level-up button
+
+- GIVEN a phone in any supported layout (Playwright iPhone 13, iPhone SE, Pixel 7 and Galaxy S9+ presets in both orientations, 320x568, 360x640 and their landscape) at match start, with a free skill point, the first-match hint and the TAP TO SHOP sign showing
+- WHEN the HUD is drawn
+- THEN no panel (hint, shop sign, HUD block or other control) covers a level-up + or another touch control, and the hint is not over the hero's feet; check: `touch-play.e2e.mjs` start checks
+
 #### Scenario: Touch attack button
 
 - GIVEN a phone and a match in progress

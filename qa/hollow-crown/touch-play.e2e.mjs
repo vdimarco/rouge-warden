@@ -17,15 +17,20 @@
 //  - with the shop open, a tap on its panel gives no world order;
 //  - the recall button starts a recall;
 //  - no page errors.
-// Then on a desktop (1280x720, mouse, no touch) the idle hero does not attack by itself (Auto attack TOUCH).
+// Match start on each device of LAYOUTS (Playwright presets in both orientations, 320x568, 360x640 and their
+// landscape; hasTouch, isMobile), with the first-match hint and the shop sign showing: no panel (hint, shop sign,
+// HUD block, other control) covers a level-up + or another touch control, and the hint is off the hero's feet.
+// Then on a desktop (1280x720 and a short 1100x480 window, mouse, no touch) the idle hero does not attack by
+// itself (Auto attack TOUCH follows the input device, not the window size).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-const SIZES = (process.env.SIZES || '390x844,844x390,360x640,568x320').split(',').map((s) => { const [w, h] = s.split('x').map(Number); return { name: s, width: w, height: h }; });
+const SIZES = (process.env.SIZES ?? '390x844,844x390,360x640,568x320').split(',').filter(Boolean).map((s) => { const [w, h] = s.split('x').map(Number); return { name: s, width: w, height: h }; });
 const SHOTS = process.env.SHOTS || '';
+const LAYOUTS = (process.env.LAYOUTS ?? 'iPhone 13,iPhone 13 landscape,iPhone SE,iPhone SE landscape,Pixel 7,Pixel 7 landscape,Galaxy S9+,Galaxy S9+ landscape,320x568,568x320,360x640,640x360').split(',').filter(Boolean);
 const MIN = 44;
 
 let passed = 0, failed = 0;
@@ -277,10 +282,49 @@ async function play(browser, S) {
   await ctx.close();
 }
 
+// Match start on a device: nothing covers a level-up + or a touch control, with the hint and the shop sign up.
+async function startLayout(browser, d) {
+  const { devices } = require('playwright');
+  const o = devices[d] ? { ...devices[d] } : (() => { const [w, h] = d.split('x').map(Number); return { viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true }; })();
+  const ctx = await browser.newContext(o);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(SITE + '/hollow-crown/?test&seed=4&quality=low');
+  await page.waitForFunction(() => window.__hc && window.__hc.ready, null, { timeout: 120000 });
+  await page.evaluate(() => window.__hc.ready);
+  await page.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'brannoc', seed: 4 }));
+  await page.evaluate(() => { window.__hc.step(30); window.__hc.render(); });
+  await check(`start ${d} (${o.viewport.width}x${o.viewport.height}): hint and shop sign up, nothing covers a + or a control`, async () => {
+    const ps = (await page.evaluate(() => window.__hc.ui())).filter((w) => (w.kind === 'panel' || w.kind === 'button') && w.css && w.css.w > 0);
+    const ctl = ps.filter((w) => /^touch:[^:]+$/.test(w.id || '') && w.kind === 'panel' && w.id !== 'touch:knob' && w.id !== 'touch:cancel');
+    const levels = ctl.filter((w) => /^touch:level[QWER]$/.test(w.id));
+    const hint = ps.find((w) => w.id === 'hint:move'), sign = ps.find((w) => w.id === 'shop:sign:panel');
+    assert(levels.length >= 1, 'no level-up + with a free point at match start');
+    assert(hint, 'the first-match hint is not up');
+    const hits = [];
+    for (const c of ctl) for (const w of ps) {
+      if (w === c || !w.id || w.id === c.id || w.id.startsWith(c.id + ':')) continue;
+      if (/^touch:/.test(w.id) && !ctl.includes(w)) continue; // a control's own parts
+      if (overlap(c.css, w.css)) hits.push(c.id + ' x ' + w.id);
+    }
+    const h = await page.evaluate(() => window.__hc.heroScreen());
+    const onHero = [hint, sign].filter((a) => a && h && h.feet && h.feet[0] > a.css.x && h.feet[0] < a.css.x + a.css.w && h.feet[1] > a.css.y && h.feet[1] < a.css.y + a.css.h);
+    assert(!hits.length, [...new Set(hits)].join('; '));
+    assert(!onHero.length, onHero.map((a) => a.id).join(', ') + ' over the hero');
+    assert(!errors.length, errors.slice(0, 2).join(' | '));
+    return `${levels.length} +, hint ${[hint.css.x, hint.css.y, hint.css.w, hint.css.h].map(Math.round)}` + (sign ? `, sign ${[sign.css.x, sign.css.y].map(Math.round)}` : '');
+  });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/start-${d.replace(/\W+/g, '_')}.png` });
+  await ctx.close();
+}
+
 async function desktop(browser) {
-  const S = { name: '1280x720', width: 1280, height: 720 };
+  for (const S of [{ name: '1280x720', width: 1280, height: 720 }, { name: '1100x480', width: 1100, height: 480 }]) await desktopAt(browser, S);
+}
+async function desktopAt(browser, S) {
   const { ctx, page, errors } = await open(browser, S, false);
-  await check('desktop 1280x720: the idle hero does not attack by itself (Auto attack: touch only)', async () => {
+  await check(`desktop ${S.name}: the idle hero does not attack by itself (Auto attack: touch only)`, async () => {
     const id = await page.evaluate((src) => {
       const kind = (0, eval)('(' + src + ')')();
       const a = window.__hcApp, m = a.match, w = m.ctx.world, f = w.f, i = w.idx(m.player.id);
@@ -301,6 +345,7 @@ async function main() {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const browser = await chromium.launch({ args: ARGS });
   for (const S of SIZES) await play(browser, S);
+  for (const d of LAYOUTS) await startLayout(browser, d);
   if (process.env.DESKTOP !== '0') await desktop(browser);
   await browser.close();
   console.log(`\n${passed} passed, ${failed} failed`);

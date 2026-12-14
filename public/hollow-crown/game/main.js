@@ -989,13 +989,20 @@ export function boot(canvas, opts = {}) {
   }
 
   // ---------- auto attack and the touch attack button (phone controls fix, 2026-12-14) ----------
-  // Setting 'autoAttack': 'auto' (default) is on for touch screens and off with a mouse; 'on' / 'off' for both.
+  // Setting 'autoAttack': 'auto' (default) is on with touch controls on a touch device, off with a mouse; 'on' / 'off' for both.
   // A bot-played hero (?bot) is left to its bot.
   const ATTACK_SEEK = 12; // tiles: how far the attack button looks for a foe
   function autoAttackOn() {
     const v = settings.get('autoAttack');
     if (st.match && st.match.playerBot) return false;
-    return v === 'on' || (v !== 'off' && !!st.touch);
+    return v === 'on' || (v !== 'off' && !!st.touch && touchDevice());
+  }
+  // 'auto' follows the input device, not the window size: a mouse in a short desktop window keeps the
+  // desktop rule (no auto attack). Before any pointer, a coarse primary pointer (a phone or tablet) counts.
+  const coarse = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null;
+  function touchDevice() {
+    if (input.lastPointer) return input.lastPointer === 'touch';
+    return !!(coarse && coarse.matches);
   }
   const seenBy = (j) => !!(st.mirror && st.mirror.f.seen[j] === 1);
   const autoOpts = { seen: seenBy, tick: 0 };
@@ -1283,6 +1290,8 @@ export function boot(canvas, opts = {}) {
     decals.push(pulseInk, pulseRing);
   }
   const HINT_TOUCH = ['Tap the ground to move', 'Tap a foe to attack'];
+  // with Auto attack on (the phone default) the hero hits foes in reach by itself
+  const HINT_AUTO = ['Tap the ground to move', 'Your hero attacks foes in reach'];
   const HINT_MOUSE = ['Click the ground to move', 'Q W E R cast', 'Space centers the camera'];
   const HINT_LAST = 25, HINT_AFTER = 3; // seconds shown at most; seconds after the first move
   function drawHint(L, dt) {
@@ -1294,13 +1303,35 @@ export function boot(canvas, opts = {}) {
     if (h.t > HINT_LAST || (h.moved >= 0 && h.t - h.moved > HINT_AFTER)) { st.hint = null; return; }
     const H = hudLayout(L, layOpts(st.touch));
     const area = H.clear || { x: L.safe.x, y: L.safe.y + Math.floor(L.safe.h * 0.22), w: L.safe.w, h: L.safe.h };
-    const maxW = Math.min(area.w - 8, 200);
-    const lines = [];
-    for (const t of st.touch ? HINT_TOUCH : HINT_MOUSE) for (const l of wrap(ui, t, maxW - 12)) lines.push(l);
-    let w = 0;
-    for (const l of lines) w = Math.max(w, ui.fonts.word.measure(l).w);
-    const pw = w + 12, ph = lines.length * 10 + 8;
-    const y = dodgeSelf(L, area.x + Math.floor((area.w - pw) / 2), area.y + 4, pw, ph, false, 0), x = DODGE.x;
+    // On touch the clear part can be a narrow strip (568 x 320: one word a line, over the hero). There the hint
+    // tries a few wrap widths, each from the top of the clear part and from the safe area's lower left corner,
+    // moved off the HUD and the touch controls (the level-up + included; critic: it hid + W and + E) and then
+    // off the own hero. The first clear of both wins; else the first clear of the HUD and the controls.
+    const Sa = L.safe, texts = st.touch ? (autoAttackOn() ? HINT_AUTO : HINT_TOUCH) : HINT_MOUSE;
+    const widths = st.touch ? [Math.min(200, Math.max(area.w - 8, Sa.w - 16)), 150, 110, 90] : [Math.min(area.w - 8, 200)];
+    let lines = null, pw = 0, ph = 0, x = 0, y = 0, grade = -1;
+    for (let n = 0; n < widths.length && grade < 2; n++) {
+      const ls = [];
+      for (const t of texts) for (const l of wrap(ui, t, widths[n] - 12)) ls.push(l);
+      let w = 0;
+      for (const l of ls) w = Math.max(w, ui.fonts.word.measure(l).w);
+      const bw = w + 12, bh = ls.length * 10 + 8;
+      const starts = [[Math.max(Sa.x + 2, Math.min(area.x + Math.floor((area.w - bw) / 2), Sa.x + Sa.w - 2 - bw)), area.y + 4]];
+      if (st.touch) starts.push([Sa.x + 2, Sa.y + Sa.h - 2 - bh]);
+      for (const [sx, sy] of starts) {
+        let x0 = sx, y0 = sy;
+        if (st.touch) { y0 = offHud(L, x0, y0, bw, bh, null); x0 = DODGE.x; }
+        const yy = dodgeSelf(L, x0, y0, bw, bh, true, 0), xx = DODGE.x;
+        let g = 1;
+        for (let j = 0; g && j < staticN; j++) if (hitsR(xx, yy, bw, bh, STATIC_R[j])) g = 0;
+        if (g && !(selfZoneOn && hitsR(xx, yy, bw, bh, SELF_ZONE))) g = 2;
+        if (!st.touch) g = 2;
+        if (g > grade) { grade = g; lines = ls; pw = bw; ph = bh; x = xx; y = yy; }
+        if (grade === 2) break;
+      }
+    }
+    LASTX[0] = x; LASTY[0] = y;
+    notePassing(x, y, pw, ph);
     ui.panel(x, y, pw, ph, { style: 'plain', id: 'hint:move' });
     for (let i = 0; i < lines.length; i++) ui.label(lines[i], x + Math.floor(pw / 2), y + 5 + i * 10, { align: 'center', color: i ? 'text' : 'gold', id: 'hint:line:' + i });
   }
@@ -1432,8 +1463,11 @@ export function boot(canvas, opts = {}) {
     const tw = ui.fonts.word.measure(text).w;
     const pw = tw + 20, ph = 14;
     const x0 = Math.round(P[0] - pw / 2), y0 = Math.round(P[1] - ph);
-    const y = dodgeSelf(L, x0, y0, pw, ph, false, 5), x = DODGE.x;
+    let y = dodgeSelf(L, x0, y0, pw, ph, false, 5), x = DODGE.x;
     const Sa = L.safe;
+    // never over a touch control or a shown level-up + (critic: TAP TO SHOP covered + E on 863 x 360)
+    if (st.touch) for (let j = 0; j < staticN; j++) if (hitsR(x, y, pw, ph, STATIC_R[j])) { y = offHud(L, x, y, pw, ph, null); x = DODGE.x; break; }
+    for (let j = 0; j < staticN; j++) if (hitsR(x, y, pw, ph, STATIC_R[j])) return;
     if (x < Sa.x || y < Sa.y || x + pw > Sa.x + Sa.w || y + ph > Sa.y + Sa.h) return;
     const out = st.hudOut;
     if (out && out.rects) for (const k in out.rects) {
@@ -1652,6 +1686,8 @@ export function boot(canvas, opts = {}) {
       add(tl.attack); for (const c of tl.abilities || []) add(c); for (const c of tl.buttons || []) add(c);
       if (!(tl.itemsFolded && !tl.itemsOpen)) for (const c of tl.items || []) add(c);
       if (tl.bag) add(tl.bag);
+      // the level-up + buttons that show this frame (hud.js draws them while a point is free and no spell aims)
+      if (tl.levels && !(st.tc && st.tc.aiming)) for (const c of tl.levels) if (canLevelSlot(c.slot)) add(c);
     }
     // the own label of the last frame, and the hero's feet
     const m = st.match;

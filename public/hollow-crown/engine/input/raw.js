@@ -25,6 +25,8 @@ export function createInput(target, opts = {}) {
 
   const input = {
     target, keys, pointers, mouse, wheel, events, pads,
+    // The kind of the last pointer that pressed ('touch' or 'mouse'; a mouse move counts too), null before any.
+    lastPointer: null,
     focused: typeof document !== 'undefined' && document.hasFocus ? document.hasFocus() : true,
     isDown: (code) => !!(keys.get(code) && keys.get(code).down),
     wasPressed: (code) => !!(keys.get(code) && keys.get(code).pressed),
@@ -85,6 +87,7 @@ export function createInput(target, opts = {}) {
     // A second mouse button pressed or let go while another is held comes as a move with a button.
     if (kind === 'move' && type === 'mouse' && ev.button >= 0) kind = p.buttons & (BUTTON_BIT[ev.button] || 0) ? 'down' : 'up';
     if (type === 'mouse') { mouse.x = x; mouse.y = y; mouse.buttons = p.buttons; mouse.inside = true; mouse.seen = true; }
+    if (kind === 'down' || (kind === 'move' && type === 'mouse')) input.lastPointer = type;
     if (kind === 'down') {
       p.down = true; p.startX = x; p.startY = y;
       if (target.setPointerCapture && ev.pointerId !== undefined) try { target.setPointerCapture(ev.pointerId); } catch { /* synthetic events have no capture */ }

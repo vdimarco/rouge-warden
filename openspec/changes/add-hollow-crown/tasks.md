@@ -426,7 +426,8 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Recall button on touch (landscape top-left row, portrait under the minimap)
 - [x] The unit card hides while aiming or while the ping wheel is open; the hover ring shows the hero's target on touch
 - [x] `touch-play.e2e.mjs` at 390x844, 844x390, 360x640 and 568x320 with real touch events, plus a desktop check that auto attack stays off
-- [ ] First-match hint on short landscape screens (one word a line, toasts over it and the hero)
+- [x] Critic fixes: Auto attack TOUCH follows the input device (the last pointer, else a coarse primary pointer), not the window size, so a mouse in a short desktop window gets no auto attack; the first-match hint and the TAP TO SHOP sign move off every touch control and shown level-up + (the hint tries narrower wraps and the lower left corner, and keeps off the hero); the touch hint says the hero attacks foes in reach when Auto attack is on; `touch-play.e2e.mjs` checks match start on 12 phone layouts with the hint and the shop sign up, and a 1100x480 mouse window
+- [ ] First-match hint on short landscape screens: toasts can still cover it
 - [ ] Pinch zoom and two-finger camera pan on touch
 - [ ] Real-phone check of the controls
 
