@@ -54,7 +54,7 @@ bool inCap(ivec2 q, vec4 b) {
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   sz = textureSize(uNrm, 0) - 1;
-  // Line width as the composite's outline (LW = round(detail) texels, at most 2): the Low capsule edge and
+  // Line width as the composite's outline (LW = uPix.y: round(detail) texels, at most 2; 1 at 'high'): the Low capsule edge and
   // the night halo keep the classic on-screen thickness on the fine grid. The dashed hidden-hero edge stays
   // one texel (it once drew after the name plates and a wider dash crossed the hero's own label; the plates now draw after this pass).
   int LW = clamp(int(uPix.y + 0.5), 1, 2);

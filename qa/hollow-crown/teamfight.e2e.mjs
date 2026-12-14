@@ -40,7 +40,7 @@ for (const [W, H] of SIZES) {
   const page = await browser.newPage({ viewport: { width: W, height: H } });
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-  await page.goto(`${SITE}/hollow-crown/?test&quality=high`);
+  await page.goto(`${SITE}/hollow-crown/?test&quality=high${process.env.PIXELS ? '&pixels=' + process.env.PIXELS : ''}`);
   await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
   await page.evaluate(() => window.__hc.ready);
   await page.evaluate(async () => {

@@ -11,7 +11,7 @@ export const FRAME_LAYOUT = [
   ['uSky', 'vec4'], ['uGround', 'vec4'], ['uShadowTint', 'vec4'], ['uHaze', 'vec4'],
   ['uTime', 'vec4'],       // seconds, seconds stepped to 1/8 s, frame dt, 0
   ['uDepth', 'vec4'],      // near, far, pitch sin, pitch cos
-  ['uPix', 'vec4'],        // detail (texels a base texel, size.js), round(detail) (whole), 0, 0
+  ['uPix', 'vec4'],        // detail (texels a base texel, size.js), unit line width in texels (size.js line), 1 at 'high' (size.js thin), 0
 ];
 export const FRAME_BINDING = 0;
 

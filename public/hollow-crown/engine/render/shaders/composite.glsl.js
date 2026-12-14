@@ -3,6 +3,12 @@
 //   fine grid they keep the classic on-screen thickness (one base texel). Scenery lines (trees, towers,
 //   bridges, props, creases) are one texel on every grid: on fine they are half as thick as a unit's, so
 //   heroes read before the scenery (playtest follow-up "who the heroes are": the wide night tree lines).
+//   At 'high' (uPix.y 1, uPix.z 1; high-res pass 2026-12-14) unit lines are 1 texel, sized in device pixels
+//   (Ben Golus, "The Quest for Very Wide Outlines": size the line in screen pixels, not in render texels),
+//   and only the outer silhouette (outline 2, against another object or the sky) keeps the ink or team line.
+//   A unit's own inner lines (outline 1: a near part over a far part of itself) are sel-out, its own colour
+//   times SEL_OUT (Pedro Medeiros/Saint11 selout; Michal Dvorak, Pixel Logic), so the outline is no longer
+//   darker and heavier than the figure inside it.
 // - Outer outline, 1 px (LW px), near side only: a pixel is darkened when a 4-neighbour is clearly farther
 //   (second difference of linear depth, so smooth slopes never trigger) or is another object with
 //   a depth step. Color: the pixel's albedo darkened and pushed toward ink #0b0e24, never lighter
@@ -237,6 +243,8 @@ void main() {
         }
       }
     }
+    // High-res sel-out (uPix.z): a unit's inner line takes its own colour one step down, not ink.
+    if (unit && outline == 1 && uPix.z > 0.5) { outline = 0; selOut = true; c *= SEL_OUT; edge.b = 1.0; hit = bvec4(false); }
     if (outline > 0) {
       // the darkest lit neighbour across the line caps the outline color
       if (hit.x) farL = min(farL, luma(texelFetch(uLitTex, q0, 0).rgb));
@@ -398,7 +406,10 @@ void main() {
     if (nightW < 0.5 && !bg && !unit && !water && !fx && outline == 0 && id == TERRAIN && lit0.b >= lit0.r) {
       float sh = 1.0 - litPx.a;
       // A world-anchored hash, not the Bayer cell: Bayer cells on dark dusk ground read as a dot grid (P3E).
-      float hb = fract(sin(dot(vec2(A), vec2(12.9898, 78.233))) * 43758.5453);
+      // Clustered in base texels (high-res pass): over detail 1 the hash cell is one base texel (round(D)
+      // texels), so a speck is one classic pixel, not 1-texel salt (Lucas Pope, Obra Dinn devlog, dither
+      // stuck to the world; Christoph Peters, "Free blue noise textures", 2016, on clustered thresholds).
+      float hb = fract(sin(dot(vec2(fdiv(A, max(1, int(uPix.x + 0.5)))), vec2(12.9898, 78.233))) * 43758.5453);
       if (hb >= clamp((sh - LIGHT_EDGE0) / (LIGHT_EDGE1 - LIGHT_EDGE0), 0.0, 1.0)) {
         c *= 1.0 - sh;
         if (lit) { ramp = homeRamp(alb, place); lit = false; edgeLit = false; }
@@ -470,7 +481,7 @@ void main() {
     // R3 P3E (M-DUSK): on dusk ground the threshold is a world-anchored hash, not the Bayer cell. Next to
     // the violet shadow ramp the Bayer cells read as a grid of violet dots; the hash breaks runs the same
     // way with no grid.
-    float bt = uPlaceInfo.w > 0.0 && id == TERRAIN ? fract(sin(dot(vec2(A), vec2(12.9898, 78.233))) * 43758.5453) : b;
+    float bt = uPlaceInfo.w > 0.0 && id == TERRAIN ? fract(sin(dot(vec2(fdiv(A, max(1, int(uPix.x + 0.5)))), vec2(12.9898, 78.233))) * 43758.5453) : b;
     if (grad && r.z > 0.4 && bt < (r.z - 0.4) * 5.0) sel = int(r.y); // only near the midpoint
     c = texelFetch(uPalCol, ivec2(sel, place), 0).rgb;
     // Unit kind for the cleanup pass: 1 interior, 2 outline (no match), 3 rim (a match; a lone rim

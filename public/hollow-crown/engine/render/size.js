@@ -8,20 +8,29 @@
 // (shaders/upscale.glsl.js). D is in quarter steps, at most B (a texel is never under one device pixel),
 // and the fine area is capped (MAX_FINE_AREA) for phones and the frame budget. Low graphics keeps D at
 // LOW_DETAIL (the software frame budget, perf.e2e).
+// High (user 2026-12-14, "higher res"): 'high' picks D by texel rows, not a fixed x2: D = B * HIGH_ROWS / short,
+// rounded up to a quarter step, so every screen gets about 540 rows of texels (1920x1080: 960x540 at exactly
+// 2 device px; 1280x720: 960x540 at 1.33; 2560x1440: 960x540 at 2.67). Of that step and the next one up, a
+// whole or half device-pixel scale is preferred (the sharp-bilinear upscale is then exact nearest or an even
+// 2-column pattern). The area is capped at MAX_HIGH_AREA (phones: 1688x780 device px gives D 1.75). Unit lines
+// are 1 texel at 'high' (line in the result), round(D) texels elsewhere.
 // The target gets a 1-texel margin on every side for the sub-texel shift.
 import { CONFIG } from '../core/config.js';
 
-const TARGET = { fine: 240, small: 300, medium: 240, large: 180 };
+const TARGET = { high: 240, fine: 240, small: 300, medium: 240, large: 180 };
 const DETAIL = { fine: 2 };
-export const PIXEL_SIZES = Object.freeze(['fine', 'small', 'medium', 'large']);
+export const PIXEL_SIZES = Object.freeze(['high', 'fine', 'small', 'medium', 'large']);
 const MAX_AREA = 160000;
 export const MAX_FINE_AREA = 440000;
+export const HIGH_ROWS = 540;
+export const MAX_HIGH_AREA = 560000;
 export const LOW_DETAIL = 1;
 
 // deviceW, deviceH in device pixels (DPR already applied and capped).
-// opts: { pixelSize: 'fine'|'small'|'medium'|'large' (default medium), quality: 'low'|..., detail: number }
+// opts: { pixelSize: 'high'|'fine'|'small'|'medium'|'large' (default medium), quality: 'low'|..., detail: number }
 // -> { low:[w,h] with margin, view:[w,h] without, scale (device px a texel), base (B, whole),
-//      detail (D), margin: 1 }
+//      detail (D), line (unit outline width in texels), thin ('high' with D over 1: 1-texel unit lines,
+//      inner unit lines in sel-out), margin: 1 }
 export function lowResSize(deviceW, deviceH, opts = {}) {
   const target = TARGET[opts.pixelSize] || CONFIG.lowResTarget;
   const k = target / CONFIG.lowResTarget;
@@ -43,13 +52,22 @@ export function lowResSize(deviceW, deviceH, opts = {}) {
   }
   while (area(s) > maxArea && s < 64) s++;
 
+  const high = opts.pixelSize === 'high' && opts.detail === undefined;
   let d = opts.detail ?? DETAIL[opts.pixelSize] ?? 1;
+  if (high) {
+    const q = (v) => Math.ceil(v * 4 - 1e-9) / 4;
+    const neat = (dd) => { const r = (s / dd) * 2; return Math.abs(r - Math.round(r)) < 1e-6; };
+    d = q((s * HIGH_ROWS) / short);
+    if (!neat(d) && neat(d + 0.25)) d += 0.25;
+  }
   if (opts.quality === 'low') d = Math.min(d, LOW_DETAIL);
   d = Math.max(1, Math.min(d, s));
   const cells = (n, dd) => Math.ceil((n * dd) / s - 1e-9);
   const fineArea = (dd) => (cells(deviceW, dd) + 2) * (cells(deviceH, dd) + 2);
-  while (d > 1 && fineArea(d) > MAX_FINE_AREA) d = Math.max(1, Math.ceil(d * 4 - 1) / 4);
+  const cap = high ? MAX_HIGH_AREA : MAX_FINE_AREA;
+  while (d > 1 && fineArea(d) > cap) d = Math.max(1, Math.ceil(d * 4 - 1) / 4);
   const scale = s / d;
   const vw = cells(deviceW, d), vh = cells(deviceH, d);
-  return { low: [vw + 2, vh + 2], view: [vw, vh], scale, base: s, detail: d, margin: 1 };
+  const line = high ? 1 : Math.max(1, Math.round(d));
+  return { low: [vw + 2, vh + 2], view: [vw, vh], scale, base: s, detail: d, line, thin: high && d > 1, margin: 1 };
 }

@@ -80,6 +80,27 @@ check('pixelSize fine: twice the texels of medium at the same framing, sharp-bil
   }
 });
 
+check('pixelSize high: about 540 texel rows, whole or half scale preferred, capped area, 1-texel lines', () => {
+  const hd = lowResSize(1920, 1080, { pixelSize: 'high' });
+  assert.equal(hd.base, 5); assert.equal(hd.detail, 2.5); assert.equal(hd.scale, 2); assert.deepEqual(hd.view, [960, 540]);
+  assert.equal(hd.line, 1);
+  const m = lowResSize(1280, 720, { pixelSize: 'high' });
+  assert.equal(m.base, 3); assert.equal(m.detail, 2.25); assert.deepEqual(m.view, [960, 540]);
+  const q = lowResSize(2560, 1440, { pixelSize: 'high' });
+  assert.deepEqual(q.view, [960, 540]);
+  const phone = lowResSize(1688, 780, { pixelSize: 'high' });
+  assert.equal(phone.detail, 1.75, 'phone capped by area'); assert.ok(phone.detail > lowResSize(1688, 780, { pixelSize: 'fine' }).detail);
+  const low = lowResSize(1280, 720, { pixelSize: 'high', quality: 'low' });
+  assert.equal(low.detail, 1, 'Low graphics keeps the classic grid'); assert.equal(low.scale, 3);
+  assert.equal(lowResSize(1920, 1080, { pixelSize: 'fine' }).line, 2, 'fine keeps round(D) lines');
+  for (let w = 200; w <= 4000; w += 53) for (const asp of [0.46, 0.75, 1.78, 2.2]) {
+    const h = Math.max(120, Math.round(w / asp)), r = lowResSize(w, h, { pixelSize: 'high' }), f = lowResSize(w, h, { pixelSize: 'fine' });
+    assert.ok(r.scale >= 1 && r.detail >= 1 && r.detail <= r.base && Number.isInteger(r.detail * 4), `detail ${r.detail} at ${w}x${h}`);
+    assert.ok(r.low[0] * r.low[1] <= 560000 || r.detail === 1, `area ${r.low} at ${w}x${h}`);
+    assert.ok(r.view[0] * r.view[1] >= f.view[0] * f.view[1] * 0.95 || r.detail === 1, `high has fewer texels than fine at ${w}x${h}`);
+  }
+});
+
 // ---- pixel camera ----
 check('camera snap: remainder in [-0.5, 0.5] texels and snapped is whole texels', () => {
   const cam = createPixelCamera({ pitchDeg: 50, pxPerTile: 14 });

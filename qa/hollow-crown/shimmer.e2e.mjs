@@ -130,6 +130,29 @@ await check('fine pixels (scale 1.5, sharp-bilinear): a pan keeps static pixels 
   return `${fine.frames} frames at low ${fine.low.join('x')} x${fine.scale}; ${fine.compared} pixel pairs, ${fine.canvasCompared} canvas samples, 0 changed`;
 });
 
+// 3c. High pixels (user 2026-12-14, "higher res"): pixelSize 'high' aims at 540 texel rows. On a 1920x1080
+// canvas that is 960x540 at exactly 2 device px (whole: the upscale is plain nearest); on 1280x720 it is
+// 960x540 at 1.333 (sharp-bilinear). Both pans keep static pixels and follow frac * S. Allowed: at most
+// 3 changed pixels a million pairs, all ground marks (material ground, no edge): at D 2.25 and 2.5 (24.75 and
+// 27.5 texels a tile) a mark-cell edge of the G-buffer pattern (floor of world x and texel row) can pass
+// through a texel centre, and float rounding of the interpolated world position flips it (18 of 58M pairs at
+// 1280x720, 122 at 1920x1080; the classic and fine grids have 0). About one grass texel a second at 1080p.
+// The pan runs at 2.9 tiles/s: at 3 tiles/s and scale 4/3 the sub-texel remainders never put a sampled
+// device pixel inside one texel in both frames (0 canvas samples).
+for (const [w, h, want] of [[1920, 1080, 2], [1280, 720, 4 / 3]]) {
+  await page.evaluate(([w, h]) => { const c = document.getElementById('c'); c.style.width = w + 'px'; c.style.height = h + 'px'; window.tb.r.setPixelSize('high'); }, [w, h]);
+  const hp = await pan(2.9, 4);
+  await check(`high pixels at ${w}x${h} (scale ${want.toFixed(3)}): a pan keeps static pixels and follows frac * S`, async () => {
+    assert.ok(Math.abs(hp.scale - want) < 1e-6, `scale ${hp.scale}`);
+    assert.ok(hp.compared > hp.frames * 1000, `compared only ${hp.compared}`);
+    assert.ok(hp.mismatched <= hp.compared * 3e-6, `${hp.mismatched} of ${hp.compared} pixels changed`);
+    assert.ok(hp.canvasCompared > 1000, `canvas samples ${hp.canvasCompared}`);
+    // the same ground-mark flips, seen by the sparse canvas samples (every 5th column, 7th row)
+    assert.ok(hp.canvasMismatch <= Math.ceil(hp.mismatched / 10), `${hp.canvasMismatch} canvas pixels did not follow frac * S`);
+    return `${hp.frames} frames at low ${hp.low.join('x')} x${hp.scale.toFixed(3)}; ${hp.compared} pixel pairs (${hp.mismatched} changed), ${hp.canvasCompared} canvas samples (${hp.canvasMismatch} changed)`;
+  });
+}
+
 // 4. lane-dusk on the game page. Frame pairs are aligned by the whole-texel shift that matches best.
 const game = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 const gameErrors = [];

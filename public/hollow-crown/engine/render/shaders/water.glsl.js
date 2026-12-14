@@ -154,7 +154,7 @@ void main() {
   }
 
   // Foam: this water pixel touches the bank (a 4-neighbour of terrain whose scene is above the plane).
-  // The line is LW = round(detail) texels wide (at most 2), so on the fine grid it keeps the classic
+  // The line is LW = uPix.y texels wide (round(detail), at most 2; 1 at 'high'), so on the fine grid it keeps the classic
   // on-screen width of one base texel; the broken line is the next LW texels, its dither cells LW wide.
   int LW = clamp(int(uPix.y + 0.5), 1, 2);
   float foam = 0.0;
@@ -171,10 +171,29 @@ void main() {
       if (bayer4(ab + ivec2(int(t * 4.0), 0)) < 0.35 && bank(q, h)) foam = 0.5;
     }
   }
+  // Foam gate (high-res pass; Roystan, "Toon Water Shader", foam from depth with an object mask): no foam
+  // within 2 texels of an object that stands over the water (the bridge, its piers, props), so the bridge
+  // foot gets no white band.
+  if (foam > 0.0) {
+    for (int i = 0; i < 8; i++) {
+      ivec2 q = clampPix(p + N[i & 3] * (1 + (i >> 2)));
+      int qi = int(texelFetch(uNrmTex, q, 0).a * 255.0 + 0.5);
+      if (qi != TERRAIN && texelFetch(uDepthTex, q, 0).r < 1.0) { foam = 0.0; break; }
+    }
+  }
+  // Glints (high-res pass; t3ssel8r water devlog, stepped highlights): a short dash of 2 or 3 texels along x
+  // at a hashed point of a 1/4-tile world cell, about one cell in 330 a time step, not a 1/7-tile speck.
+  // Sized in texels (uCamFwd.w: world size of a texel), so they keep their shape at every pixel size.
   float glint = 0.0;
   if (uFull != 0 && band > 0 && foam == 0.0) {
-    float g = hash21(floor(vWorld.xz * 7.0) + vec2(0.0, floor(t * 3.0) * 17.0));
-    if (g > 0.994) glint = 1.0;
+    vec2 gc = floor(vWorld.xz * 4.0), gu = fract(vWorld.xz * 4.0);
+    float g = hash21(gc + vec2(0.0, floor(t * 3.0) * 17.0));
+    if (g > 0.997) {
+      vec2 at = vec2(hash21(gc + vec2(5.0, 9.0)), hash21(gc + vec2(13.0, 2.0))) * 0.6 + 0.2;
+      float tw = max(uCamFwd.w, 1e-4), dx = (gu.x - at.x) * 0.25 / tw, dz = (gu.y - at.y) * 0.25 * max(uDepth.z, 0.2) / tw;
+      float len = g > 0.9985 ? 3.0 : 2.0;
+      if (dx >= 0.0 && dx < len && abs(dz) < 0.5) glint = 1.0;
+    }
   }
   vec3 lightCol = key + uSky.rgb * 0.3;
   // Foam color follows the mood's light, with a floor so at night it stays clearly lighter than the

@@ -109,6 +109,7 @@ float sunShadow(vec3 wp, vec3 n, ivec2 q) {
 }
 
 const float FOLIAGE_RIM = 1.2, FOLIAGE_SKY = 0.3;
+const float UNIT_LIGHT_W = 0.35, UNIT_LIGHT_SHARE = 0.6, UNIT_LIGHT_FLOOR = 0.12; // units under a lamp (high-res pass)
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 const float FOG_FLOOR_NIGHT = 0.1;   // unknown fog of war at night: luma floor (P5C)
 const vec3 FOG_LIFT = vec3(0.62, 0.72, 1.0); // a cool night blue
@@ -241,6 +242,17 @@ void main() {
       float plev = lv > 0.99 ? 1.0 : 0.5;
       vec3 pamb = lv > 0.99 ? uSky : mix(uGround, uSky, 0.65);
       lc = alb.rgb * (pamb * uAmbK + hue * plev * 0.9);
+      // Units under a lamp (high-res pass, lamp glare): the light is added on top of the sun value, not
+      // in its place, through a soft shoulder (Reinhard et al. 2002, "Photographic Tone Reproduction for
+      // Digital Images", L / (1 + L / W) on the point-light part only), and its share of the pixel is
+      // capped at UNIT_LIGHT_SHARE, so the sun's form bands and the albedo stay and the warm hue shows.
+      if (isUnit) {
+        vec3 P = max(lc - c, vec3(0.0));
+        P /= 1.0 + luma(P) / UNIT_LIGHT_W;
+        float cap = UNIT_LIGHT_SHARE / (1.0 - UNIT_LIGHT_SHARE) * max(sunL, UNIT_LIGHT_FLOOR), pl = luma(P);
+        if (pl > cap) P *= cap / pl;
+        lc = c + P;
+      }
     }
     // A light never darkens: it can only lift the pixel (R0b CR-style 10).
     float ll = luma(lc);

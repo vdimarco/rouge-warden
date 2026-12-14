@@ -59,7 +59,8 @@ async function grab(name) {
     const hc = window.__hc;
     hc.debug({ palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, hud: false });
     hc.scene(name); hc.step(45);
-    const flip = (r) => { const w = r.w, h = r.h, out = new Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w * 4; x++) out[y * w * 4 + x] = r.data[(h - 1 - y) * w * 4 + x]; return out; };
+    // Uint8Array: five plain arrays of a 962x542 frame ('high' pixels) crashed the page's reply.
+    const flip = (r) => { const w = r.w, h = r.h, out = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w * 4; x++) out[y * w * 4 + x] = r.data[(h - 1 - y) * w * 4 + x]; return out; };
     const fin = hc.readLowRes(), nor = hc.readPass('normal'), edg = hc.readPass('edges');
     const lights = hc.lights();
     hc.debug({ lights: false }); hc.render();

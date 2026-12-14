@@ -398,3 +398,19 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] `ground-blend.e2e.mjs`: straight edge share and flat unknown fog; perf.e2e inside its gate
 - [x] Before and after shots, day and night, 1280x720 and 390x844 (`games/hollow-crown/shots/feedback-followup/ground-*`)
 - [ ] Real-device check of the blend's cost on a phone GPU
+
+## High pixels (playtest follow-up 2026-12-14, "higher res")
+
+- [x] Look up higher internal resolution under a pixel look, outline width in screen pixels, sel-out, tone shoulders, toon water foam and clustered thresholds; name the sources in `design.md`
+- [x] Pixel size `high` by texel rows (540), whole or half scale preferred, area cap; default on Medium and High; Low keeps the classic grid (`size.js`, `render.test.mjs`)
+- [x] Settings version 3: high added and default, the old default moves once, other choices kept; Low shows MEDIUM (`settings.js`, `text.js`, `meta.test.mjs`); `?test` opens on fine
+- [x] 1-texel unit lines and sel-out inner unit lines at high (`composite.glsl.js`, `index.js` `uPix`)
+- [x] Lamp light on units capped with a soft shoulder (`lightpass.js`)
+- [x] River glint dashes and no foam by the bridge (`water.glsl.js`); dusk hashes in base texels (`composite.glsl.js`)
+- [x] shimmer.e2e high pans at 1920x1080 and 1280x720; PIXELS for dusk, teamfight and heroes-read
+- [x] Frame time before and after at Medium (+11% at 720p, +20% at 1080p, under the 25% line); perf.e2e in its gate
+- [x] Before and after shots in `games/hollow-crown/log/shots/hires/`
+- [ ] Night lamp pool rays at high (38% with 3 or 4 shades, gate 45)
+- [ ] fighters.e2e in base pixels so it can gate the high grid
+- [ ] Real-device frame time of high on a laptop and a phone GPU
+

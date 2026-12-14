@@ -71,23 +71,29 @@ await test('colorblind: a toggle in the settings screen, saved, read live (no ap
   const r = applySettings(createSettings(null), {});
   assert.ok(!r.missing.includes('colorblind'));
 });
-await test('pixel size: fine is the default, an old save of medium moves to fine once, a new choice of medium stays', () => {
-  assert.equal(SETTINGS_DEFAULTS.pixelSize, 'fine');
-  assert.equal(createSettings(memory()).get('pixelSize'), 'fine');
+await test('pixel size: high is the default, an old save of the old default moves to high once, a new choice stays', () => {
+  assert.equal(SETTINGS_DEFAULTS.pixelSize, 'high');
+  assert.equal(createSettings(memory()).get('pixelSize'), 'high');
   const old = memory(); old.setItem(SETTINGS_STORAGE, JSON.stringify({ pixelSize: 'medium', master: 0.5 }));
   const st = createSettings(old);
-  assert.equal(st.get('pixelSize'), 'fine', 'a save from before version 2 with medium');
+  assert.equal(st.get('pixelSize'), 'high', 'a save from before version 2 with medium');
   assert.equal(st.get('master'), 0.5);
+  const v2 = memory(); v2.setItem(SETTINGS_STORAGE, JSON.stringify({ pixelSize: 'fine', v: 2 }));
+  assert.equal(createSettings(v2).get('pixelSize'), 'high', 'a version 2 save of the old default fine');
+  const v2m = memory(); v2m.setItem(SETTINGS_STORAGE, JSON.stringify({ pixelSize: 'medium', v: 2 }));
+  assert.equal(createSettings(v2m).get('pixelSize'), 'medium', 'medium chosen in version 2 is kept');
   const large = memory(); large.setItem(SETTINGS_STORAGE, JSON.stringify({ pixelSize: 'large' }));
   assert.equal(createSettings(large).get('pixelSize'), 'large', 'another old choice is kept');
   const s = memory(), n = createSettings(s);
+  assert.equal(n.set('pixelSize', 'fine'), true);
+  assert.equal(createSettings(s).get('pixelSize'), 'fine', 'fine chosen now is kept after a reload');
   assert.equal(n.set('pixelSize', 'medium'), true);
   assert.equal(createSettings(s).get('pixelSize'), 'medium', 'medium chosen now is kept after a reload');
-  assert.ok(ROWS.some((r) => r.key === 'pixelSize' && r.options.includes('fine')));
+  assert.ok(ROWS.some((r) => r.key === 'pixelSize' && r.options.includes('high') && r.options.includes('fine')));
 });
 await test('pixel size on Low graphics: the settings show what the frame draws (medium for fine), with a note', async () => {
   const { lowResSize } = await import(new URL('../engine/render/size.js', G));
-  for (const g of ['low', 'medium', 'high']) for (const px of ['fine', 'small', 'medium', 'large']) {
+  for (const g of ['low', 'medium', 'high']) for (const px of ['high', 'fine', 'small', 'medium', 'large']) {
     const r = pixelSizeShown(g, px);
     // the shown name draws the same grid as the choice at that level (1280x720)
     const a = lowResSize(1280, 720, { pixelSize: px, quality: g }), b = lowResSize(1280, 720, { pixelSize: r.shown, quality: g });
@@ -96,6 +102,8 @@ await test('pixel size on Low graphics: the settings show what the frame draws (
   }
   assert.equal(pixelSizeShown('low', 'fine').shown, 'medium');
   assert.equal(pixelSizeShown('medium', 'fine').shown, 'fine');
+  assert.equal(pixelSizeShown('low', 'high').shown, 'medium');
+  assert.equal(pixelSizeShown('high', 'high').shown, 'high');
 });
 await test('team cue: enemy heroes get a notched ring, allies a closed ring, the player none', () => {
   assert.equal(NOTCHES.ally, 0); assert.equal(NOTCHES.enemy, 4);

@@ -7,7 +7,7 @@
 // Check scenes (?scene=<name>, __hc.scene) are the engine testbeds of view/scenes.js; they run on their
 // stand-in world and do not touch the match.
 // URL: ?test (window.__hc, loop stepped by __hc.step), ?scene=<name>, ?seed=<n>, ?quality=high|medium|low,
-// ?pixels=fine|small|medium|large (pixel size at boot; the default is fine, under ?test as well),
+// ?pixels=high|fine|small|medium|large (pixel size at boot; the default is high, fine under ?test),
 // ?debug (F-key toggles and the perf HUD without ?test).
 import { createLoop, createRng, CONFIG, createLog, hex } from '../engine/core/index.js';
 import { createRenderer, lastLabels } from '../engine/render/index.js';
@@ -350,8 +350,11 @@ export function boot(canvas, opts = {}) {
     // ?pixels=<name> wins at boot. Under ?test the default is the player's default (fine), so the checks see
     // what a player sees (pixel-size follow-up, 2026-12-13); a check tuned on the classic grid asks for
     // ?pixels=medium.
+    // Under ?test the boot default stays 'fine' (high-res pass, 2026-12-14), so the checks that count texels
+    // keep their numbers; ?pixels=high or a saved choice opens on 'high'.
     pixelSize: (v, boot) => {
       if (boot && o.pixels) v = o.pixels;
+      else if (boot && o.test && v === 'high' && !savedSetting('pixelSize')) v = 'fine';
       renderer.setPixelSize(v); if (!boot) onResize();
     },
     lights: (v) => { st.lightCap = v | 0; }, // applied in the lighting.setLights wrapper above

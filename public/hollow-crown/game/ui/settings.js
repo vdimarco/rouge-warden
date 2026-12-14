@@ -5,7 +5,7 @@ export const SETTINGS_STORAGE = 'hollow-crown:settings';
 export const SETTINGS_DEFAULTS = Object.freeze({
   master: 0.8, music: 0.7, effects: 0.8,
   edgePan: true, quickCast: true, damageNumbers: true,
-  graphics: 'medium', pixelSize: 'fine', lights: 256, shadows: true, reducedMotion: false,
+  graphics: 'medium', pixelSize: 'high', lights: 256, shadows: true, reducedMotion: false,
   colorblind: false,
 });
 // Settings read where they are used, every frame, with no app handler (R5 P5F): colorblind is read by
@@ -17,16 +17,17 @@ export const LIVE_SETTINGS = Object.freeze(['colorblind']);
 // this and the quality preset).
 export const SETTINGS_CHOICES = Object.freeze({
   graphics: ['low', 'medium', 'high'],
-  pixelSize: ['fine', 'small', 'medium', 'large'], // fine: twice the pixels of medium, same framing (engine/render/size.js)
+  // high: about 540 rows of texels on any screen; fine: twice the pixels of medium; same framing (engine/render/size.js)
+  pixelSize: ['high', 'fine', 'small', 'medium', 'large'],
   lights: [64, 128, 256],
 });
 
 // The pixel size the renderer really draws for a graphics level (engine/render/size.js LOW_DETAIL): Low keeps
 // the classic grid, so 'fine' draws as 'medium' there (fine on Low was 72.5 ms a frame in SwiftShader against
 // the 52 ms gate, log/HISTORY.md 2026-12-13). The settings screen shows this, so it never says 'fine' while
-// the frame has the big pixels. -> { shown, note } (note: a line for the screen, or null)
+// the frame has the big pixels. 'high' draws as 'medium' on Low as well. -> { shown, note } (note: a line for the screen, or null)
 export function pixelSizeShown(graphics, pixelSize) {
-  if (graphics === 'low' && pixelSize === 'fine') return { shown: 'medium', note: 'Low graphics: medium pixels' };
+  if (graphics === 'low' && (pixelSize === 'fine' || pixelSize === 'high')) return { shown: 'medium', note: 'Low graphics: medium pixels' };
   return { shown: pixelSize, note: null };
 }
 
@@ -40,7 +41,9 @@ const valid = (key, v) => {
 
 // Saved settings version. Version 2 (user 2026-12-13, "they're too pixel"): pixelSize 'fine' became the
 // default; a save from before it that kept the old default 'medium' moves to 'fine' once.
-export const SETTINGS_VERSION = 2;
+// Version 3 (user 2026-12-14, "higher res"): pixelSize 'high' became the default; a save from before it that
+// kept the old default ('fine' in v2, 'medium' before v2) moves to 'high' once. A choice made after that stays.
+export const SETTINGS_VERSION = 3;
 
 // storage: anything with getItem / setItem (localStorage by default; null keeps settings in memory).
 export function createSettings(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
@@ -63,7 +66,8 @@ export function createSettings(storage = typeof localStorage !== 'undefined' ? l
       try {
         const raw = JSON.parse(storage.getItem(SETTINGS_STORAGE) || '{}');
         for (const k of Object.keys(SETTINGS_DEFAULTS)) if (valid(k, raw[k])) values[k] = raw[k];
-        if ((raw.v | 0) < 2 && raw.pixelSize === 'medium') values.pixelSize = 'fine';
+        const v = raw.v | 0;
+        if ((v < 2 && raw.pixelSize === 'medium') || (v < 3 && raw.pixelSize === 'fine')) values.pixelSize = 'high';
       } catch { /* broken JSON: keep defaults */ }
       return s;
     },

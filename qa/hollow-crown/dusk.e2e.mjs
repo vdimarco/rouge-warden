@@ -191,7 +191,7 @@ if (isMain) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.on('pageerror', (e) => errors.push(e.message));
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
-  await page.goto(`${SITE}/hollow-crown/?test&quality=${QUALITY}&seed=3`);
+  await page.goto(`${SITE}/hollow-crown/?test&quality=${QUALITY}&seed=3${process.env.PIXELS ? '&pixels=' + process.env.PIXELS : ''}`);
   await page.waitForFunction(() => window.__hc, null, { timeout: 90000 });
   await page.evaluate(async () => { await window.__hc.ready; });
   await page.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'sela', bot: true, lock: false, seed: 3, size: 5 }));

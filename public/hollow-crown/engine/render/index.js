@@ -102,7 +102,7 @@ export function createRenderer(canvas, opts = {}) {
 
   // scale: device px a texel (may be fractional); base: the whole-number classic scale (UI and zoom steps are
   // measured in base texels); detail: texels a base texel (size.js).
-  const size = { css: [0, 0], device: [0, 0], low: [0, 0], view: [0, 0], scale: 1, base: 1, detail: 1 };
+  const size = { css: [0, 0], device: [0, 0], low: [0, 0], view: [0, 0], scale: 1, base: 1, detail: 1, line: 1, thin: false };
   // viewCull and shadowCache (R2 GFX-perf, default on): the G-buffer view cull and the Low shadow map
   // cache, off for before and after reads. passTimes (R2 GFX-perf): each timed pass waits for the GPU (gl.finish) before and after, and its wall
   // time goes in stats.passMs. For SwiftShader and other targets with no timer queries; it slows the frame.
@@ -520,7 +520,7 @@ export function createRenderer(canvas, opts = {}) {
     const d = glc.resize(cssW, cssH, dpr);
     const s = lowResSize(d.w, d.h, { pixelSize, quality: qualityName });
     size.css[0] = cssW; size.css[1] = cssH; size.device[0] = d.w; size.device[1] = d.h; size.scale = s.scale;
-    size.base = s.base; size.detail = s.detail;
+    size.base = s.base; size.detail = s.detail; size.line = s.line; size.thin = s.thin;
     size.view[0] = s.view[0]; size.view[1] = s.view[1];
     if (s.low[0] !== size.low[0] || s.low[1] !== size.low[1] || !gbuf) {
       size.low[0] = s.low[0]; size.low[1] = s.low[1];
@@ -552,7 +552,8 @@ export function createRenderer(canvas, opts = {}) {
     liftMaskOnly = nightW > 0 && debug.palette && !debug.lights && lights.length > 0;
     frame.set('uTime', [time, Math.floor(time * 8) / 8, dt, nightW + (liftMaskOnly ? 2 : 0)]);
     frame.set('uDepth', [c.near, c.far, Math.sin(c.pitch), Math.cos(c.pitch)]);
-    frame.set('uPix', [size.detail, Math.max(1, Math.round(size.detail)), 0, 0]);
+    // y: unit line width in texels (size.js line: 1 at 'high', round(detail) elsewhere); z: 1 at 'high' (thin).
+    frame.set('uPix', [size.detail, size.line, size.thin ? 1 : 0, 0]);
     frame.upload();
     frame.bind(FRAME_BINDING);
   }
