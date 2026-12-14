@@ -15,6 +15,9 @@ flat in uvec2 vInfo;
 uniform highp sampler2D uDepthTex;
 uniform sampler2D uLitTex;
 uniform sampler2D uNrmTex;     // G-buffer normal: a = object id
+#ifdef POOL
+uniform sampler2D uSeedTex;    // light pass glow seed: alpha under 0.5 is fog of war (lightpass.js)
+#endif
 uniform int uFull;           // 1 = full water (refraction, glints), 0 = flat bands
 layout(location = 0) out vec4 oLit;
 layout(location = 1) out vec4 oInfo;  // band / 3, foam, 0 (b is the effects cover, see index.js), 1
@@ -67,6 +70,12 @@ const float POOL_RIM = 1.1;  // rim depth in texels' worth of height (bank slope
 // The rim is the shallow band, lit like the bands, scaled so it lands on one water-ramp step above the body.
 // At 1.0 it fell between two steps and the composite dithered the 1 to 2 texel rim into isolated dots.
 const float POOL_RIM_K = 0.9;
+// Round 5 fix (critic: dusk pool bodies mottled). The pools are shallow (0.1 to 0.6 under the level), so a
+// band edge at 0.3 with +-0.4 of jitter crossed most of a pool's body and broke it into light and mid patches.
+// The body now has one edge, at POOL_CORE, where a pool deepens toward its middle, and the jitter there is
+// +-POOL_JIT/2 x BAND_JIT (0.12): the edge is still a ragged curve, but it no longer cuts islands.
+const float POOL_CORE = 0.45;
+const float POOL_JIT = 0.6;
 float vnoise(vec2 q) {
   vec2 i = floor(q), f = q - i;
   f = f * f * (3.0 - 2.0 * f);
@@ -90,7 +99,14 @@ void main() {
   const bool pool = false;
 #endif
   bool full = uFull != 0 && !pool;
-  vec2 dz = vec2(dFdx(self), dFdy(self));      // the plane's depth slope, taken before any discard
+#ifdef POOL
+  // Round 5 fix: fog of war. The light pass marks fogged pixels in the glow seed's alpha (0 unknown, 1/255
+  // explored; the composite reads the same test as fogPx), and the composite does not fog water pixels.
+  // A pool in fog is left out, so the fogged ground under it shows: in fog a pool looks like the fogged
+  // jungle round it, as on 43994ddf, and never shows what is in it now (bright water across fogged jungle
+  // read as seen ground). The river keeps its old look (out of this change).
+  if (texelFetch(uSeedTex, p, 0).a < 0.5) discard;
+#endif
   // Dry ground under a pool plane (terrain more than POOL_WOB over it) leaves before the noise is made.
   if (pool && scene < self - 1e-6 && linDepth(self - scene) * uDepth.z > POOL_WOB) discard;
   float wn = pool ? vnoise(vWorld.xz / POOL_WOB_S + vec2(31.0, 7.0)) : 0.5;
@@ -107,10 +123,11 @@ void main() {
   // edge is a ragged line of 2 to 3 px steps (pixelcore scenes.md 8.15: water bands follow the bank, not a grid).
   // Pools take a stronger jitter from the shore's value noise (wn, no second noise read) instead: on a small pool the 1/4-tile cells read
   // as a checker of square blocks, and the band edges over the square dip ran straight.
-  below += pool ? (wn - 0.5) * BAND_JIT * 2.0 : (hash21(floor(vWorld.xz * 4.0) + vec2(17.0, 3.0)) - 0.5) * BAND_JIT;
+  below += pool ? (wn - 0.5) * BAND_JIT * POOL_JIT : (hash21(floor(vWorld.xz * 4.0) + vec2(17.0, 3.0)) - 0.5) * BAND_JIT;
   int band = below < 0.3 ? 0 : below < 0.8 ? 1 : below < 1.6 ? 2 : 3;
-  // A pool's body is a step darker than river water of its depth, so the shallow tone is left for its rim.
-  if (pool) band = min(band + 1, 3);
+  // A pool's body is a step darker than river water of its depth, so the shallow tone is left for its rim:
+  // two body tones (B1 shallow, B2 core) split at POOL_CORE.
+  if (pool) band = below < POOL_CORE ? 1 : 2;
   vec3 col = band == 0 ? B0 : band == 1 ? B1 : band == 2 ? B2 : B3;
   // Light the water like a surface facing up: ambient plus key, banded.
   vec3 key = uKey.rgb * uSunDir.w;

@@ -30,6 +30,8 @@ export function createWaterPass(gl) {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, src.color[0].tex); gl.uniform1i(p.u.uLitTex, 1);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, nrmTex.tex); gl.uniform1i(p.u.uNrmTex, 2);
     gl.uniform1i(p.u.uFull, full ? 1 : 0);
+    // Pools only: the glow seed (src attachment 1), whose alpha marks fog of war.
+    if (p.u.uSeedTex) { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, src.color[1].tex); gl.uniform1i(p.u.uSeedTex, 3); }
   }
   return {
     build() {

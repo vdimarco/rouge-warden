@@ -568,3 +568,6 @@ Reverted in the round 4 integration (its last critic failed the fix round; `gbuf
 - [x] shimmer, dusk, render, light, places (known 8/10), fighters, layout, controls, mobile, touch-play, heroes-read, input (known 22/23), node suite
 - [x] Shardfen 1:1 pairs (left 43994ddf, right now) at day, dusk and night, 1920x1080 and 844x390: `games/hollow-crown/log/shots/hires5/s-pools-*`
 - [ ] River deep-band edges rounded with value-noise jitter (step 4 of the brief, optional; not done)
+- [x] Fix round (critic of 434d5989): pools respect fog of war. The pool build reads the light pass's glow seed (alpha under 0.5 is fog) and leaves fogged pixels to the fogged ground; fog-on frames at 100:50, 105:40 and 88:72 (day, dusk, night, 1920x1080 and 844x390 DPR 3) are pixel-identical to 43994ddf, and pools still show in vision. pools.e2e gate 7 (fog on, a friendly creep at the spot): 0% of fogged pixels are pool water (434d5989: 1.2 to 6.0%), seen water 2.7 to 6.7% of the frame
+- [x] Fix round: calm pool bodies (one band edge at POOL_CORE 0.45 with +-0.12 jitter; the doubled jitter mottled the dusk bodies). look.mjs (fog on, Medium high, seed 3, 1280x720 and 844x390 DPR 3): isolated px, colours, water tones, foamStraight back to the 43994ddf figures in every frame (crossing 844x390 day 3.08, dusk 2.37, night 2.46)
+

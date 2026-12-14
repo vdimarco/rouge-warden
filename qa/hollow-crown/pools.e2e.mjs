@@ -18,6 +18,11 @@
 // 5. At the off-river spots the pools have a rim (band 0 in the water info): at least RIM % of their pixels.
 // 6. Pan (day, time held): of the pixels that are water in both frames of a 2.5 x 1.5 tile camera move,
 //    aligned by the projected shift, at most PAN_CHANGED % change colour (the pools hold still).
+// 7. Fog of war (fix round, critic of 434d5989: pools drew unfogged, as bright teal blobs across fogged jungle).
+//    Fog on, day and dusk, a friendly creep put down at the spot so part of the frame is seen and part fogged:
+//    of the frame's fogged pixels (glow seed alpha under 0.5, the composite's fogPx test) at most FOG_WET % are
+//    drawn by the water pass (the river may cross 88:72, so only the off-river spots), and the seen part
+//    still shows pool water (at least SEEN_WET % of the frame).
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -26,7 +31,7 @@ const { chromium } = require('playwright');
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const GAME = process.env.GAME || 'hollow-crown';
 const SIZES = (process.env.SIZES || '1920x1080x1,844x390x3').split(',').map((s) => s.split('x').map(Number));
-const PIT = 1.5, STRAIGHT = 20, RUN = 6, DARK_L = 40, PAN_CHANGED = 0.5, RIM = 3;
+const PIT = 1.5, STRAIGHT = 20, RUN = 6, DARK_L = 40, PAN_CHANGED = 0.5, RIM = 3, FOG_WET = 0.05, SEEN_WET = 0.5;
 const SPOTS = [[100, 50], [105, 40], [88, 72]];
 // 43994ddf, pit pixels with luma under 40 (%), per size key, mood and spot.
 const BASE_DARK = {
@@ -126,6 +131,32 @@ for (const [vw, vh, dpr] of SIZES) {
   const panShare = pan.both ? 100 * pan.changed / pan.both : 100;
   check(`${key} pools hold still on a pan (at most ${PAN_CHANGED}% of pool pixels change)`, pan.both > 1000 && panShare <= PAN_CHANGED,
     `shift ${pan.dx},${pan.dy}: ${pan.changed} of ${pan.both} pool pixels changed (${panShare.toFixed(2)}%); other pixels ${pan.groundChanged} of ${pan.ground} (${(100 * pan.groundChanged / Math.max(1, pan.ground)).toFixed(2)}%)`);
+  // Fog of war (gate 7).
+  await page.evaluate(() => window.__hc.debug({ fog: true }));
+  for (const mood of ['day', 'dusk']) {
+    await page.evaluate((m) => { const hc = window.__hc; hc.setMood(m); hc.step(30); }, mood);
+    for (const [x, z] of SPOTS.slice(0, 2)) {
+      const r = await page.evaluate(([x, z]) => {
+        const hc = window.__hc, a = window.__hcApp, m = a.match;
+        const H = m.rules.state().heroes.filter(Boolean).map((h) => h.hero);
+        const kind = m.ctx.kindList.map((k) => k && k.name).find((n) => n && !H.includes(n) && !/tower|crown|well|stone|fountain|maw/i.test(n));
+        const id = hc.spawn(kind, m.player.team, x + 3, z);
+        hc.camera(x, z); hc.step(6); hc.render();
+        const g = hc.readPass('glow'), wa = hc.readPass('water'), N = g.w * g.h;
+        let fog = 0, fogWet = 0, seenWet = 0;
+        for (let i = 0; i < N; i++) {
+          const wet = wa.data[i * 4 + 3] > 127;
+          if (g.data[i * 4 + 3] < 128) { fog++; if (wet) fogWet++; } else if (wet) seenWet++;
+        }
+        hc.kill(id);
+        return { fogShare: +(100 * fog / N).toFixed(1), fogWet: fog ? +(100 * fogWet / fog).toFixed(2) : 0, seenWet: +(100 * seenWet / N).toFixed(2) };
+      }, [x, z]);
+      const tag = `${key} fog ${mood} ${x}:${z}`;
+      all.push({ size: key, dpr, mood, spot: `${x}:${z}`, fogOn: true, ...r });
+      check(`${tag} no pool water in fog of war (at most ${FOG_WET}% of fogged pixels)`, r.fogShare > 5 && r.fogWet <= FOG_WET, `fog ${r.fogShare}% of the frame, water in it ${r.fogWet}%`);
+      check(`${tag} pools still show where seen (at least ${SEEN_WET}% of the frame)`, r.seenWet >= SEEN_WET, `seen water ${r.seenWet}% of the frame`);
+    }
+  }
   check(`${key} no page error`, errors.length === 0, errors.slice(0, 3).join(' | '));
   await page.close();
 }
