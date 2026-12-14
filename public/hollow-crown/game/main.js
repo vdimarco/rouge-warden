@@ -212,7 +212,7 @@ export function boot(canvas, opts = {}) {
   const pad = createPadControls({ menu: true });
   const banners = createBanners(), feed = createFeed();
   const moments = createMoments();
-  // The drawing buffer's DPR (renderer size.dpr: size.js canvasDpr caps Medium and Low at 2), so the HUD layout
+  // The drawing buffer's DPR (renderer size.dpr: size.js canvasDpr), so the HUD layout
   // and the canvas agree; before the first resize, the window's (capped).
   const dpr = () => renderer.size.dpr || Math.min(MAX_DPR, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
 
@@ -2251,7 +2251,7 @@ export function boot(canvas, opts = {}) {
       const was = renderer.quality;
       const dprWas = renderer.size.dpr;
       renderer.setQuality(name); lighting.setQuality(name);
-      if (renderer.size.dpr !== dprWas) relayout(); // Medium and Low cap the buffer at DPR 2 (size.js canvasDpr)
+      if (renderer.size.dpr !== dprWas) relayout(); // a quality with another buffer DPR cap (size.js canvasDpr)
       if (was !== renderer.quality && st.worldShown && !String(st.worldShown).startsWith('scene:')) view.setModels(models); // rebuild units at the new detail
     },
     // Frame figures: fps, frameMs, median and p95 come from frame-to-frame times in play mode and are

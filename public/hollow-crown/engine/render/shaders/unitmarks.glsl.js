@@ -37,11 +37,8 @@ uniform sampler2D uHeroId;            // hero pass id
 uniform highp sampler2D uHeroDepth;   // hero pass depth
 uniform vec3 uRim[3];                 // team outline colors: ally, enemy, self
 uniform vec3 uRimD[2];                // their darker step: ally, enemy
-uniform sampler2D uLit;               // lit colour before the palette pick (the composite's input)
+uniform sampler2D uLit;               // a copy of the final colour after the composite and the unit cleanup
 uniform int uHasLit;
-uniform sampler2D uIdx;               // the composite's palette index (r index, g place): its final colour
-uniform sampler2D uPalCol;            // palette colours (x index, y place)
-uniform int uHasIdx;
 uniform vec3 uHid[4];                 // hidden outline colors: no team, ally, enemy, self
 uniform ivec3 uOn;                    // team outline on, hidden outline (0 off, 1 hero pass, 2 proxy on Low), hero night halo on
 // Low (R4 P4A fix, perf): no hero pass. Each hero is a capsule on the low-res grid: uHB (centre x, feet y,
@@ -62,11 +59,8 @@ float lumaOf(vec3 c) {
   float s = 0.0883024619 * q.r + 0.2817188376 * q.g + 0.6299787005 * q.b;
   return 0.2104542553 * pow(l, 1.0 / 3.0) + 0.793617785 * pow(m, 1.0 / 3.0) - 0.0040720468 * pow(s, 1.0 / 3.0);
 }
-// The colour the composite (with its palette pick) left at q: the outline rule is judged on that.
-vec3 finalAt(ivec2 q) {
-  if (uHasIdx != 0) { vec4 v = texelFetch(uIdx, q, 0); return texelFetch(uPalCol, ivec2(int(v.r * 255.0 + 0.5), int(v.g * 255.0 + 0.5)), 0).rgb; }
-  return texelFetch(uLit, q, 0).rgb;
-}
+// The final colour at q (the composite's palette pick, after the unit cleanup): the outline rule is judged on that.
+vec3 finalAt(ivec2 q) { return texelFetch(uLit, q, 0).rgb; }
 int heroAt(ivec2 q) { return int(texelFetch(uHeroId, clamp(q, ivec2(0), sz), 0).r * 255.0 + 0.5); }
 bool inCap(ivec2 q, vec4 b) {
   vec2 c = vec2(q) + 0.5;

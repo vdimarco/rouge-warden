@@ -113,10 +113,12 @@ float sunShadow(vec3 wp, vec3 n, ivec2 q) {
 const float FOLIAGE_RIM = 1.2, FOLIAGE_SKY = 0.3;
 const float UNIT_LIGHT_W = 0.35, UNIT_LIGHT_SHARE = 0.66, UNIT_LIGHT_FLOOR = 0.16; // units under a lamp (high-res pass; graphics round 2: share 0.6 -> 0.66, floor 0.12 -> 0.16)
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
-// Unit night read (track U): the actor fill's night add (light/index.js ACTOR_NIGHT x), the night light floor,
-// the step over a pool's floor lightness, the mid albedo the pool estimate uses, and the rim's gain and add.
-const float ACTOR_NIGHT_X = 0.3, UNIT_NIGHT_FLOOR = 0.2, UNIT_POOL_STEP = 1.25, POOL_MID_L = 0.25, UNIT_FLOOR_PULL = 0.5;
-const float UNIT_RIM_GAIN = 0.7, UNIT_RIM_ADD = 0.4, UNIT_RIM_DAY = 0.0;
+// Unit night read (track U): the actor fill's night add (light/index.js ACTOR_NIGHT x), the night light floor and
+// its pull, and the rim's gain (a share of the pixel's lightness, added in the albedo's hue).
+const float ACTOR_NIGHT_X = 0.3, UNIT_NIGHT_FLOOR = 0.26, UNIT_POOL_FLOOR = 0.2, UNIT_FLOOR_PULL = 0.5;
+const float UNIT_RIM_GAIN = 0.7;
+// The albedo's hue at lightness 1 (a dark albedo is not blown up past a fixed gain).
+vec3 unitHue(vec3 a) { return a / max(luma(a), 0.08); }
 bool sameUnit(ivec2 q, int oid) {
   vec4 m = texelFetch(uNormal, clamp(q, ivec2(0), ivec2(uLow) - 1), 0);
   return (int(m.b * 255.0 + 0.5) & 128) != 0 && int(m.a * 255.0 + 0.5) == oid;
@@ -280,36 +282,39 @@ void main() {
     c += alb.rgb * uActor.x;
     float lu = luma(c);
     if (lu < uActor.y) c = lu > 1e-3 ? c * (uActor.y / lu) : alb.rgb * uActor.y / max(luma(alb.rgb), 1e-3);
-    // Unit night read (track U, 2026-12-14). Dim weight: the actor fill's share of its night value (dusk
-    // about 0.4, night 1, day 0).
+    // Unit night read (track U, 2026-12-14; fix round 2026-12-14). Dim weight: the actor fill's share of its
+    // night value (dusk about 0.4, night 1, day 0). By day the block is skipped (no cost, no change).
     float dimW = clamp(uActor.x / ACTOR_NIGHT_X, 0.0, 1.0);
-    {
-      // Light floor: a unit is a value step above the ground round it. Off a pool that is a fixed floor;
-      // in a lamp pool it is the pool's own floor lightness (the floor formula above at the pool's summed
-      // falloff, on a mid albedo) times UNIT_POOL_STEP, so a creep in a lamp pool is not a dark cut-out
-      // on the lit ring and not a flat pale shape either (the composite picks it in its own ramp).
-      float poolL = pw > 0.0 ? (POOL_MID_L * 0.8 + 0.2) * POOL_HUE_L * (${POOL_BASE} + ${1 - POOL_BASE} * min(pw, 1.0)) * uPoolK : 0.0;
-      float fl = max(UNIT_NIGHT_FLOOR, poolL * UNIT_POOL_STEP) * dimW;
-      // A soft floor: a pixel under it moves UNIT_FLOOR_PULL of the way up, so the unit's own form bands keep
-      // their order (a hard floor turned every dark band into one flat value).
+    if (dimW > 0.0) {
+      // Light floor: off a lamp pool a unit is a value step above the dark ground (UNIT_NIGHT_FLOOR); in a pool
+      // (by its summed falloff) the floor eases to UNIT_POOL_FLOOR, which only keeps the darkest bands off the
+      // ink. The lamp already lifts the unit there (the capped addition above) and the unit keeps its own darker
+      // value on the lit ring: a floor raised over the pool (1.25x its value) lifted red bodies into the
+      // palette's orange ramp (critic: Sela's dress one flat clipped orange), and so did 0.26 inside the pool;
+      // no floor in the pool let 4 dark pixels fall to ink (render.e2e clash-night). The lift is the albedo's own
+      // hue (a neutral moon fill on the unit's ramp), not a scale of the lit colour; a soft floor
+      // (UNIT_FLOOR_PULL of the way) keeps the form bands.
+      float fl = mix(UNIT_NIGHT_FLOOR, UNIT_POOL_FLOOR, min(pw, 1.0)) * dimW;
       lu = luma(c);
-      if (lu < fl) { float t = lu + (fl - lu) * UNIT_FLOOR_PULL; c = lu > 1e-3 ? c * (t / lu) : alb.rgb * t / max(luma(alb.rgb), 1e-3); }
+      if (lu < fl) c += unitHue(alb.rgb) * ((fl - lu) * UNIT_FLOOR_PULL);
       // One-texel rim on the light-facing silhouette (pixel-art rim or back light: Saint11's rim-light and
       // selout notes, Ronja's toon rim (n.l-masked), done in screen space as Ben Golus sizes lines: the texel
       // just inside the unit's line on the side that faces the lamp, else the moon, takes a lighter value.
       // The composite still draws the line itself (team colour inside ink at 'high'), so the rim sits inside it.
+      // The rim adds light in the albedo's hue tinted by the light, so it reads as a lit edge, not a clip.
+      // (A hue-keeping rescale of channels over 1 was tried and dropped: lamp-lit pale Kilnguards went from
+      // the clamp's pale yellow to saturated orange, and dusk unit contrast fell.)
+      int oid = int(nm.a * 255.0 + 0.5);
       vec3 to = rimBest > LAMP_RIM_T ? rimPos : wp + uSunDir * 4.0;
       vec4 c0 = uViewProj * vec4(wp, 1.0), c1 = uViewProj * vec4(to, 1.0);
       vec2 sd = c1.xy / c1.w - c0.xy / c0.w;
       float sl = length(sd);
       if (sl > 1e-5) {
         ivec2 st = ivec2(round(sd / sl));
-        int oid = int(nm.a * 255.0 + 0.5);
         if (sameUnit(p + st * uLine, oid) && !sameUnit(p + st * (uLine + 1), oid)) {
           vec3 hue = rimBest > LAMP_RIM_T ? rimHue : uKeyColor;
-          float rw = max(dimW, UNIT_RIM_DAY);   // by day a third of the night rim, toward the sun
-          vec3 rc = c * (1.0 + UNIT_RIM_GAIN * rw) + alb.rgb * hue * UNIT_RIM_ADD * rw;
-          if (luma(rc) > luma(c)) c = rc;
+          vec3 h = unitHue(alb.rgb) * mix(vec3(1.0), hue / max(luma(hue), 1e-3), 0.5);
+          c += h * (max(luma(c), UNIT_NIGHT_FLOOR) * UNIT_RIM_GAIN * dimW);
         }
       }
     }

@@ -116,18 +116,11 @@ check('pixelSize high: about 540 texel rows, whole scale down when it fits, neve
   }
 });
 
-check('drawing-buffer DPR: Medium and Low at most 2, High at most 3; a DPR 3 phone on Medium keeps the rows of 2bd31949', () => {
-  assert.equal(canvasDpr(3, 'medium'), 2); assert.equal(canvasDpr(3, 'low'), 2); assert.equal(canvasDpr(3, 'high'), 3);
+check('drawing-buffer DPR: every quality keeps a DPR 3 phone\'s physical pixels (the DPR 2 Medium cap was cut)', () => {
+  for (const q of ['low', 'medium', 'high']) assert.equal(canvasDpr(3, q), 3);
   assert.equal(canvasDpr(4, 'high'), MAX_DPR); assert.equal(canvasDpr(1.5, 'medium'), 1.5); assert.equal(canvasDpr(undefined, 'medium'), 1);
-  assert.equal(canvasDpr(2.625, 'medium'), 2);
   const at = (w, h, dpr, quality) => { const d = canvasDpr(dpr, quality); return lowResSize(Math.round(w * d), Math.round(h * d), { pixelSize: 'high', quality }); };
-  // iPhone 13 landscape: 2bd31949 drew 987x457 (with margin), e39a7f91 1015x470 at DPR 3
-  assert.ok(at(844, 390, 3, 'medium').view[1] >= 455, `iPhone 13 Medium ${at(844, 390, 3, 'medium').view}`);
-  assert.ok(at(390, 844, 3, 'medium').view[0] >= 455, `iPhone 13 portrait Medium ${at(390, 844, 3, 'medium').view}`);
-  assert.ok(at(915, 412, 2.625, 'medium').view[1] >= 455, `Pixel 7 Medium ${at(915, 412, 2.625, 'medium').view}`);
-  // High keeps the DPR 3 buffer and its sizes
-  assert.deepEqual(at(844, 390, 3, 'high').view, lowResSize(2532, 1170, { pixelSize: 'high', quality: 'high' }).view);
-  // desktop (DPR 1) is the same on every quality
+  assert.deepEqual(at(844, 390, 3, 'medium').view, lowResSize(2532, 1170, { pixelSize: 'high', quality: 'medium' }).view);
   assert.deepEqual(at(1920, 1080, 1, 'medium').view, at(1920, 1080, 1, 'high').view);
 });
 

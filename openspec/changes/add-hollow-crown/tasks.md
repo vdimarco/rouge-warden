@@ -484,9 +484,12 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Night floor and lamp- or moon-side rim on units (`lightpass.js`): look.mjs 1080p Medium unit contrast day 0.186, dusk 0.194, night 0.220 (50caf877 0.184 / 0.139 / 0.189, head 0.187 / 0.183 / 0.177)
 - [x] Team line judged on the final palette colours, with a darker team step (`unitmarks`): render.e2e 15/15, outline rule lane-dusk 98.9%, clash-night 98.3%, night 98.6% (was 71%)
 - [x] Heroes 1.25x their display height on desktop, 1.35x on phones (was 1.15); creeps unchanged; fighters.e2e sets aside a hero strip a static in front cuts
-- [x] Medium and Low draw at DPR 2 at most (`canvasDpr`), High keeps DPR 3; DPR 3 phones on Medium back to 2bd31949 frame time and texel rows (render.test)
+- [x] ~~Medium and Low draw at DPR 2 at most (`canvasDpr`)~~ cut in the fix round (see below)
 - [x] Before and after shots, side-by-side pairs in `games/hollow-crown/log/shots/hires3/track-u-*`
-- [ ] Phone day unit contrast in look.mjs on the DPR 2 grid (0.152; head at DPR 3 0.213); real phone (D10)
+- [x] Fix round (critic of b8c346b3): night floor no longer lifts units over a lamp pool (Sela's dress keeps its red; floor 0.26 off pools, 0.2 in them, lift in the albedo's hue); night block skipped by day
+- [x] Fix round: team line judged on a copy of the final colour after the unit cleanup; render.e2e outline rule 100% in lane-dusk, clash-night and night
+- [x] Fix round: DPR 2 cap on Medium cut (softer phone world, phone day read 0.178 -> 0.118 with it); every quality keeps DPR 3; phone day read back to 0.178 (W alone 0.178)
+- [ ] DPR 3 phones on Medium: the full-canvas upscale costs about 12 ms in SwiftShader (fill-bound; one-tap and early-out upscales tried, no gain); real phone frame time (D10)
 - [ ] Real GPU and real phone frame time
 
 ## Graphics round 3, track W: world detail at high pixels (2026-12-14)

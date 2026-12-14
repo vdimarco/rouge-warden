@@ -97,8 +97,8 @@ export function createUnitMarks(gl) {
       gb.drawGroups(heroProg, groups, ids, viewProj, bonesTex, stats, false, true, 0, false);
       gl.disable(gl.DEPTH_TEST);
     },
-    // dst: framebuffer over the final color only. t: { normal, depth, edges, lit } textures (lit: the lit colour the
-    // composite read); boxes as the unit cleanup's.
+    // dst: framebuffer over the final color only. t: { normal, depth, edges, lit } textures (lit: a copy of the final
+    // colour after the unit cleanup); boxes as the unit cleanup's.
     draw(dst, t, boxes, n, o, stats) {
       if (!n || (!o.rims && !o.hidden && !o.halo)) return;
       dst.bind();
@@ -108,14 +108,12 @@ export function createUnitMarks(gl) {
       bindTex(0, 'uNrm', t.normal); bindTex(1, 'uDepthTex', t.depth); bindTex(2, 'uEdge', t.edges);
       bindTex(3, 'uTeam', teamTex.tex); bindTex(4, 'uHeroId', heroT.color[0].tex); bindTex(5, 'uHeroDepth', heroT.depth.tex);
       bindTex(6, 'uLit', t.lit || t.normal);
-      bindTex(7, 'uIdx', t.idx || t.normal); bindTex(8, 'uPalCol', t.pal || t.normal);
       rects.set(boxes.subarray(0, n * 4));
       gl.uniform4fv(marksProg.u.uRects, rects);
       gl.uniform2f(marksProg.u.uSize, dst.w, dst.h);
       gl.uniform3fv(marksProg.u.uRim, rim);
       gl.uniform3fv(marksProg.u.uRimD, rimD);
       gl.uniform1i(marksProg.u.uHasLit, t.lit ? 1 : 0);
-      gl.uniform1i(marksProg.u.uHasIdx, t.idx && t.pal ? 1 : 0);
       gl.uniform3fv(marksProg.u.uHid, hid);
       gl.uniform3i(marksProg.u.uOn, o.rims ? 1 : 0, o.hidden && M.heroes ? (proxy ? 2 : 1) : 0, o.halo ? 1 : 0);
       if (proxy && pn) { gl.uniform4fv(marksProg.u.uHB, pb); gl.uniform4fv(marksProg.u.uHI, pi); }

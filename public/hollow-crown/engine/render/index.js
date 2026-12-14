@@ -344,7 +344,7 @@ export function createRenderer(canvas, opts = {}) {
   }
 
   // Groups (in the drawn list) that hold a hero (R4 P4A, unitmarks.js). Reused array.
-  const heroIds = [], marksT = { normal: null, depth: null, edges: null, lit: null, idx: null, pal: null }, marksO = { rims: true, hidden: true };
+  const heroIds = [], marksT = { normal: null, depth: null, edges: null, lit: null }, marksO = { rims: true, hidden: true };
   function heroGroups(dl) {
     heroIds.length = 0;
     for (const id of dl.order) {
@@ -516,7 +516,7 @@ export function createRenderer(canvas, opts = {}) {
 
   function resize() {
     const cssW = canvas.clientWidth || canvas.width, cssH = canvas.clientHeight || canvas.height;
-    // Drawing-buffer DPR by quality (size.js canvasDpr: Medium and Low at most 2, High at most 3).
+    // Drawing-buffer DPR (size.js canvasDpr: at most MAX_DPR on every quality).
     const dpr = canvasDpr(typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, qualityName);
     const d = glc.resize(cssW, cssH, dpr);
     size.dpr = d.dpr;
@@ -811,8 +811,14 @@ export function createRenderer(canvas, opts = {}) {
       const nRects = unitRects(dl);
       timed('unitClean', () => comp.clean(finBoth, compT, compO, stats, cleanRects, nRects));
       if (marksOn) {
-        marksT.normal = gbuf.color[1].tex; marksT.depth = gbuf.depth.tex; marksT.edges = fin.color[1].tex; marksT.lit = litB.color[0].tex;
-        marksT.idx = debug.palette ? idxT.color[0].tex : null; marksT.pal = atlas.colorTex.tex;
+        // The team line judges the final colours (unitmarks.glsl.js finalAt): a copy of the final colour after the
+        // unit cleanup, which can move a unit's colour after the composite picked it (track U fix round: reading
+        // the composite's palette index missed those, render.e2e clash-night 97.3% with units darker in pools).
+        // viewT is free here (pass views draw after this).
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, finView.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, viewT.fb);
+        gl.blitFramebuffer(0, 0, size.low[0], size.low[1], 0, 0, size.low[0], size.low[1], gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        marksT.normal = gbuf.color[1].tex; marksT.depth = gbuf.depth.tex; marksT.edges = fin.color[1].tex; marksT.lit = viewT.color[0].tex;
         marksO.rims = debug.teamRims; marksO.hidden = debug.hiddenHeroes;
         // hero night halo from night weight 0.5 (night, or deep dusk; unitmarks.js)
         const nw = mood.weights ? (mood.weights.night || 0) + 0.5 * (mood.weights.dusk || 0) : mood.isNight || mood.name === 'night' ? 1 : 0;
