@@ -4375,6 +4375,7 @@ Round 2 critics: heroes read small and dark at night (Sela), night unit contrast
 - Shots: before and after at 1920x1080, 1280x720, 844x390 DPR 3 touch and 390x844 DPR 3 touch (lane fight, base, jungle, river; day, dusk, night); side-by-side pairs in `log/shots/hires3/track-u-*` (left before, right after), with a DPR 3 against DPR 2 HUD crop.
 - Sources: Saint11 outline and selout tutorials, Ronja Bohringer's rim light tutorial, Ben Golus "The Quest for Very Wide Outlines", Dvorak *Pixel Logic*, Reinhard 2002, Ottosson OKLab, MDN devicePixelRatio, Unity Pixel Perfect Camera (design.md, Track U).
 - Open: phone day contrast on the DPR 2 grid; Sela's hat still reads grey at night; real phone and GPU.
+- After merging track W (580d6f6c, world detail): render 15/15 (same outline figures), render.test 25/25, fighters size and night groups 11/11. look.mjs 1080p Medium day, dusk, night: seed 3 0.183 / 0.192 / 0.219, seed 5 0.178 / 0.19 / 0.257, seed 7 0.186 / 0.182 / 0.209. Day is now under 50caf877 (0.184, 0.185, 0.189) by about 2%: track W's ground alone, without this track, reads 0.183 and 0.182 on seeds 3 and 5 (head 0.187, 0.19), and this track does not change day light, so the drop comes from the new ground detail. Open for the integrator.
 
 ## 2026-12-14 Graphics round 3, track W (world detail at high pixels)
 
