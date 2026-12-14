@@ -11,7 +11,7 @@
 // ?debug (F-key toggles and the perf HUD without ?test).
 import { createLoop, createRng, CONFIG, createLog, hex } from '../engine/core/index.js';
 import { createRenderer, lastLabels } from '../engine/render/index.js';
-import { PIXEL_SIZES } from '../engine/render/size.js';
+import { PIXEL_SIZES, MAX_DPR } from '../engine/render/size.js';
 import { createLighting, createFogTextures } from '../engine/light/index.js';
 import { createInput, createActions, createPicker, createTouchControls, createPadControls } from '../engine/input/index.js';
 import { createUI, computeLayout, readSafeArea } from '../engine/ui/index.js';
@@ -209,7 +209,7 @@ export function boot(canvas, opts = {}) {
   const pad = createPadControls({ menu: true });
   const banners = createBanners(), feed = createFeed();
   const moments = createMoments();
-  const dpr = () => Math.min(2, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
+  const dpr = () => Math.min(MAX_DPR, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
 
   let rng = createRng(o.seed);
   let fxRng = rng.stream('fx');

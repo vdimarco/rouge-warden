@@ -31,7 +31,7 @@ import { createWaterPass } from './water.js';
 import { createFoliage } from './foliage.js';
 import { createParticles, PARTICLE_FLOATS } from './particles.js';
 import { createDecalPass } from './decals.js';
-import { createWorldUIPass, setLabelKeepOut } from './worldui.js';
+import { createWorldUIPass, setLabelKeepOut, uiScale } from './worldui.js';
 import { createGlowPass } from './glow.js';
 import { createCompositePass } from './composite.js';
 import { MAX_CLEAN_RECTS } from './shaders/composite.glsl.js';
@@ -619,7 +619,7 @@ export function createRenderer(canvas, opts = {}) {
   }
 
   // The world UI's camera: worldui.js projects bars and numbers with it (world point -> low-res pixel).
-  const uiCam = { m: null, w: 0, h: 0, px: 1, lpx: 1 };
+  const uiCam = { m: null, w: 0, h: 0, px: 1, lpx: 1, bw: 1, d: 0 };
   // Texels a pixel of the hero name labels: at least LABEL_CSS css px for the 5 rows of a letter (phones).
   const LABEL_CSS = 12;
 
@@ -653,7 +653,7 @@ export function createRenderer(canvas, opts = {}) {
       finUI.bind();
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-      uiCam.m = camInfo.viewProj; uiCam.w = size.low[0]; uiCam.h = size.low[1]; uiCam.px = Math.max(1, Math.round(size.detail));
+      uiCam.m = camInfo.viewProj; uiCam.w = size.low[0]; uiCam.h = size.low[1]; if (uiCam.d !== size.detail) { const us = uiScale(size.detail); uiCam.d = size.detail; uiCam.px = us.px; uiCam.bw = us.bw; } // on a size change only (no garbage a frame)
       { const cssTexel = size.scale / Math.max(1e-6, size.device[0] / Math.max(1, size.css[0])); uiCam.lpx = Math.max(uiCam.px, Math.ceil(LABEL_CSS / 5 / cssTexel - 1e-6)); }
       worldui.draw(f.bars, f.numbers, uiCam, stats); // projected inside worldui, no allocation
       gl.disable(gl.BLEND);

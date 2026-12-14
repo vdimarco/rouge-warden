@@ -30,9 +30,13 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-// Sizes, bar heights and line widths here are in classic pixels: medium by default (?test itself now opens on
-// fine, the real default; style.e2e and render.e2e cover fine). PIXELS=fine runs the same checks on the fine grid.
-const PIXELS = process.env.PIXELS || 'medium';
+// Sizes, bar heights and line widths here are in classic pixels (base texels). Graphics round 2: the check
+// runs on 'high', the players' default, and converts what it reads: a unit height in texels is divided by the
+// detail D (texels a base texel, camera info) and rounded, and a bar's fill height by the world UI's texels a
+// base texel (uiScale(D).px, worldui.js); match distances and blob sizes scale the same. PIXELS=medium or fine
+// runs the same checks on those grids (D 1 or 2).
+const PIXELS = process.env.PIXELS || 'high';
+const uiPx = (d) => { d = Math.max(1, d || 1); let m = Math.max(1, Math.round(d)); const f = Math.floor(d); if (m / d > 1.15 && f >= 1 && f / d >= 0.75) m = f; return m; };
 const SHOTS = process.env.SHOTS || path.join(ROOT, 'games/hollow-crown/log/shots/p4a');
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null;
@@ -70,7 +74,7 @@ const GRAB = `(() => {
     const flip = (r) => { const w = r.w, h = r.h, out = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) out.set(r.data.slice((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); return out; };
     hc.render();
     const fin = hc.readLowRes(), nor = hc.readPass('normal'), edg = hc.readPass('edges');
-    const res = { w: fin.w, h: fin.h, fin: Array.from(flip(fin)), nor: Array.from(flip(nor)), edg: Array.from(flip(edg)) };
+    const res = { detail: hc.cameraInfo().detail || 1, w: fin.w, h: fin.h, fin: Array.from(flip(fin)), nor: Array.from(flip(nor)), edg: Array.from(flip(edg)) };
     if (o.offFlags) { window.__dbg(o.offFlags); hc.render(); res.off = Array.from(flip(hc.readLowRes())); window.__dbg(o.onFlags); hc.render(); }
     return res;
   };
@@ -120,20 +124,22 @@ function bars(g) {
 // centre column (a bar is drawn centred on its unit). Bars in a clump are skipped: a bar that touches another
 // bar, or whose box (1 px margin) touches another unit's box, overlaps by design.
 function barChecks(g) {
+  const D = g.detail || 1, M = uiPx(D);
   const all = [...boxes(g).values()];
-  const bx = all.filter((b) => !b.cut && b.n >= 12);
+  const bx = all.filter((b) => !b.cut && b.n >= 12 * D * D);
   const hit = (a, b, m) => a.x0 - m <= b.x1 && b.x0 - m <= a.x1 && a.y0 - m <= b.y1 && b.y0 - m <= a.y1;
   const bs = bars(g);
   const rows = [];
   for (const b of bs) {
     const cx = (b.x0 + b.x1) / 2;
-    if (bs.some((o) => o !== b && hit(o, b, 2))) { if (process.env.BAR_DEBUG) console.log('bar near bar', JSON.stringify(b)); continue; }
+    if (bs.some((o) => o !== b && hit(o, b, 2 * M))) { if (process.env.BAR_DEBUG) console.log('bar near bar', JSON.stringify(b)); continue; }
     // the renderer puts a bar 2 to 4 px over its unit's head; a box 7 px or more under the bar is another unit
-    const cand = bx.filter((u) => u.x0 <= cx && u.x1 >= cx && u.y0 >= b.y1 - 8 && u.y0 <= b.y1 + 6);
+    const cand = bx.filter((u) => u.x0 <= cx && u.x1 >= cx && u.y0 >= b.y1 - 8 * D && u.y0 <= b.y1 + 6 * D);
     if (cand.length !== 1) { if (process.env.BAR_DEBUG) console.log('bar units', cand.length, JSON.stringify(b)); continue; }
     const u = cand[0];
-    if (all.some((o) => o !== u && hit(o, b, 1))) { if (process.env.BAR_DEBUG) console.log('bar touches unit', JSON.stringify(b)); continue; }
-    rows.push({ fillH: b.y1 - b.y0 + 1, barW: b.x1 - b.x0 + 3, unitW: u.x1 - u.x0 + 1, gap: u.y0 - b.y1 - 1, unitH: u.y1 - u.y0 + 1 });
+    if (all.some((o) => o !== u && hit(o, b, M))) { if (process.env.BAR_DEBUG) console.log('bar touches unit', JSON.stringify(b)); continue; }
+    // fill height in base texels (M texels each); widths and the gap in texels (both sides alike)
+    rows.push({ fillH: (b.y1 - b.y0 + 1) / M, barW: b.x1 - b.x0 + 1 + 2 * M, unitW: u.x1 - u.x0 + 1, gap: u.y0 - b.y1 - 1, unitH: u.y1 - u.y0 + 1 });
   }
   return rows;
 }
@@ -148,7 +154,7 @@ function sizeRows(g, units) {
   const kindOf = new Map(units.map((u) => [UNIT_ID0 + (u.i % UNIT_IDS), u.kind])), modelOf = new Map(units.map((u) => [UNIT_ID0 + (u.i % UNIT_IDS), u.model]));
   const all = [...boxes(g).values()];
   const hit = (a, b, m) => a.x0 - m <= b.x1 && b.x0 - m <= a.x1 && a.y0 - m <= b.y1 && b.y0 - m <= a.y1;
-  const rows = [];
+  const rows = [], D = g.detail || 1;
   for (const b of all) {
     const k = kindOf.get(b.id), kind = k === 'hero' ? 'hero' : k === 'creep' || k === 'caster' ? 'creep' : null;
     if (!kind) continue;
@@ -167,8 +173,8 @@ function sizeRows(g, units) {
     }
     // sliver: under 12 id px is the edge of a body behind a static (a bridge or rock over it cuts its top or
     // bottom, which the gap test cannot see); the bar check counts a box from 12 px the same way
-    const why = b.cut ? 'cut' : touch ? 'touch' : rowsHit < hgt ? 'gap' : b.n < 12 ? 'sliver' : null;
-    rows.push({ kind, h: hgt, why, model: modelOf.get(b.id) });
+    const why = b.cut ? 'cut' : touch ? 'touch' : rowsHit < hgt ? 'gap' : b.n < 12 * D * D ? 'sliver' : null;
+    rows.push({ kind, h: Math.round(hgt / D), why, model: modelOf.get(b.id) });
   }
   return rows;
 }
@@ -215,7 +221,8 @@ if (on('size') || on('bars') || on('rims') || on('band')) {
     for (const b of boxes(g).values()) {
       if (b.cut) continue;
       const k = kindOf.get(b.id);
-      if (k === 'hero') hs.hero.push(b.y1 - b.y0 + 1); else if (k === 'creep' || k === 'caster') hs.creep.push(b.y1 - b.y0 + 1);
+      const hb = Math.round((b.y1 - b.y0 + 1) / (g.detail || 1)); // base texels
+      if (k === 'hero') hs.hero.push(hb); else if (k === 'creep' || k === 'caster') hs.creep.push(hb);
     }
     sizes[name] = { g, hs };
   }
@@ -449,7 +456,8 @@ if (on('cast1') || on('bars') || on('size')) {
     const rows = barChecks(g);
     // a teamfight is a clump: only bars that touch no other bar or unit are matched (BAR_DEBUG=1 lists the
     // rest), so one matched bar is enough here; every bar blob of 6 px or more is at most 2 px tall.
-    const blobs = bars(g).filter((b) => b.n >= 6), tall = blobs.filter((b) => b.y1 - b.y0 + 1 > 2);
+    const M = uiPx(g.detail);
+    const blobs = bars(g).filter((b) => b.n >= 6 * M * M), tall = blobs.filter((b) => b.y1 - b.y0 + 1 > 2 * M);
     assert(tall.length === 0, `${tall.length} of ${blobs.length} bar blobs taller than 2 px: ${JSON.stringify(tall)}`);
     assert(rows.length >= 1, `only ${rows.length} bars matched to a unit at ${g.time.toFixed(0)} s (${g.ability})`);
     const bad = rows.filter((x) => x.fillH !== 2 || x.barW > x.unitW || x.gap < 0);

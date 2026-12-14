@@ -113,6 +113,7 @@ const float SEL_OUT = ${SEL_OUT.toFixed(3)};
 // Dusk shadow ramp: ground colors under DUSK_L (OKLab L) take the violet ramp, lit by DUSK_LIFT first.
 const float DUSK_L = 0.52, DUSK_LIFT = 1.4, DUSK_INK = 0.24, DUSK_INK_W = 0.2, DUSK_TOP = 0.4;
 const float POOL_INNER = ${POOL_INNER.toFixed(3)};
+const float POOL_MID = 0.62, POOL_MID_K = 0.72, POOL_MID_SOFT = 0.08; // graphics round 2: the middle band of a warm floor pool
 const float POOL_OUTER = 0.0, POOL_EDGE_SHARE = 0.1, POOL_EDGE_L = 0.08, POOL_SOFT = 0.35, POOL_EDGE_SOFT = 0.3;
 // R3 P3E (M-DUSK): no gradient dither in the dark (cast shadows, fog of war, dusk and night ground). There
 // the two ramp colors differ most in hue, so the Bayer cells read as a dot grid on a dark block. Dusk ground
@@ -347,6 +348,7 @@ void main() {
     bool lit = false;   // picked in a light's ramp
     bool edgeLit = false;   // ... on a pool's outer ring
     int lrW = 255;          // the pool map's light ramp here (255 none)
+    bool midBand = false;   // ... in the middle band of a warm floor pool (graphics round 2)
     // Fog of war (2026-12-14): the light pass leaves the glow seed's alpha under 0.5 there (0 unknown,
     // 1/255 explored). No light shows in fog, so no pool ramp is picked (lamp pools under the fog drew
     // dark half-tile blocks), and unknown ground picks in the ramp of its flat fog color, not of its own
@@ -377,7 +379,16 @@ void main() {
           // P5C (R5): the inner edge is a world-anchored dither over POOL_SOFT of falloff, so the light's ramp
           // fades into the ground's and a pool reads as light, not a flat stain with a hard rim.
           float hp = fract(sin(dot(vec2(A), vec2(39.3468, 11.135))) * 43758.5453);
-          if (pm.g >= POOL_INNER + hp * POOL_SOFT * 0.5 && poolL > uPoolInfo.y * lc && lc > 0.6 * poolL) { ramp = lr; lit = true; }
+          if (pm.g >= POOL_INNER + hp * POOL_SOFT * 0.5 && poolL > uPoolInfo.y * lc && lc > 0.6 * poolL) {
+            ramp = lr; lit = true;
+            // Graphics round 2 (night pools at 'high'): the inner rings of a warm floor pool are split by the
+            // falloff into a bright core and a middle band one ramp step down (c x POOL_MID_K before the
+            // pick), with one world-anchored dithered edge (the same hash over POOL_MID_SOFT of falloff). The
+            // light pass's 2/3 and full rings were about 0.8 apart in value, so both took the same ramp colour
+            // and the middle step showed only as 1-texel dither specks: 2 shades a ray. Stepped light in
+            // bands set by the falloff, as t3ssel8r's stepped lighting and Obra Dinn's world-anchored dither.
+            midBand = id == TERRAIN && lit0.r > lit0.b && pm.g < POOL_MID + (hp - 0.5) * POOL_MID_SOFT;
+          }
           // R3 P3E (M-LAMPS falloff): the outer ring of a floor pool, where the lamp gave at least
           // POOL_EDGE_SHARE of the lit value (light pass alpha), is matched in the light's ramp too. In the
           // ground's own ramp it was one lighter step of grass: a lime-green halo round every amber pool.
@@ -452,7 +463,15 @@ void main() {
         c *= 1.0 + nightW * (NIGHT_TOE * toe - NIGHT_SHOULDER * smoothstep(0.2, 0.35, lt));
       }
     }
+    if (midBand && lit) c *= POOL_MID_K;
     vec3 r = pick(clamp(c, 0.0, 1.0), place, ramp, grad, water);
+    // The middle band only steps down inside the light's ramp: where the ramp has no colour near the darker
+    // value (the pick below would fall back to the ground's ramp, a green fleck on a warm pool), it keeps
+    // the core's pick.
+    if (midBand && lit && luma(texelFetch(uPalCol, ivec2(int(r.x), place), 0).rgb) < luma(c) - 0.05) {
+      c /= POOL_MID_K;
+      r = pick(clamp(c, 0.0, 1.0), place, ramp, grad, water);
+    }
     // A light never darkens: when the light ramp's pick is clearly darker than the lit color, the
     // pixel keeps its material ramp (CR-style R0b 10).
     if (lit && luma(texelFetch(uPalCol, ivec2(int(r.x), place), 0).rgb) < luma(c) - 0.05) r = pick(clamp(c, 0.0, 1.0), place, homeRamp(alb, place), grad, false);

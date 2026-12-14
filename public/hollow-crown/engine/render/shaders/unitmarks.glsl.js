@@ -112,5 +112,20 @@ void main() {
       if (t >= 1 && t <= 3) { oCol = vec4(uHid[t], 1.0); return; }
     }
   }
+  // Outer ink at 'high' (graphics round 2; uPix.z): the unit line is 1 texel there (the team colour on the
+  // unit's own silhouette pixels), so a pixel just outside a unit (not a unit, a 4-neighbour is a unit pixel
+  // nearer than it) takes ink. The silhouette is then a team line inside an ink line, 2 texels in all, as the
+  // double outline of Pixel Logic (Michal Dvorak, 2018) and Saint11's outline notes, and as Ben Golus sizes
+  // a line in screen pixels: about 4 device px at 1080p, where the 1-texel line alone was 2.
+  if (uPix.z > 0.5 && !unit) {
+    float ds = texelFetch(uDepthTex, p, 0).r;
+    ivec2 E[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+    for (int k = 0; k < 4; k++) {
+      ivec2 qn = clamp(p + E[k], ivec2(0), sz);
+      vec4 q = texelFetch(uNrm, qn, 0);
+      if ((uint(q.b * 255.0 + 0.5) & 128u) == 0u) continue;
+      if (texelFetch(uDepthTex, qn, 0).r < ds) { oCol = vec4(INK, 1.0); return; }
+    }
+  }
   discard;
 }`;

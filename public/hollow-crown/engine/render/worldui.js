@@ -93,6 +93,21 @@ function grow() {
 // Bars and numbers are laid out in base texels (size.js): each base texel is M texels, drawn from the
 // anchor (OX, OY), so a finer target keeps their size on screen and their 1-texel ink edges grow with them.
 let M = 1, OX = 0, OY = 0;
+// BW: bar length factor, camera.bw (D / M): a bar w base texels long is round(w x BW) units of M texels,
+// so its length on screen is the classic length at any D (graphics round 2: M = round(D) made bars 20%
+// longer at 1080p, D 2.5 -> 3, and 11% shorter at 720p, D 2.25 -> 2).
+let BW = 1;
+// Texels a base texel for the world UI at detail D (graphics round 2): round(D), or floor(D) when round(D)
+// is over 15% too large and floor(D) at most 25% too small (D 2.5: 2, not 3), so bars, numbers and the level
+// glyph stay near their classic size and each of their pixels is a whole number of texels. Bars then take
+// their length from BW = D / M (uiScale().bw).
+export function uiScale(detail) {
+  const d = Math.max(1, detail || 1);
+  let m = Math.max(1, Math.round(d));
+  const f = Math.floor(d);
+  if (m / d > 1.15 && f >= 1 && f / d >= 0.75) m = f;
+  return { px: m, bw: d / m };
+}
 function rect(x, y, w, h, c) {
   if ((wN + 1) * RECT_FLOATS > wData.length) grow();
   const o = wN * RECT_FLOATS, D = wData;
@@ -134,7 +149,7 @@ function toBase() {
 }
 function barAt(b) {
   toBase();
-  const w = (b.w || 14) | 0, h = 2;
+  const w = Math.max(1, Math.round(((b.w || 14) | 0) * BW)), h = 2;
   const x = Math.round(P[0] - w / 2) | 0, y = Math.round(P[1]) | 0;
   const col = colorOf(b.team, C.ally);
   const hasMana = b.mana !== undefined;
@@ -417,6 +432,7 @@ export function buildWorldUI(bars, numbers, project, out) {
   wN = 0; lN = 0;
   const cam = typeof project === 'function' ? null : project;
   M = cam && cam.px > 1 ? cam.px | 0 : 1;
+  BW = cam && cam.bw > 0 ? cam.bw : 1;
   vW = cam ? cam.w : 1e6; vH = cam ? cam.h : 1e6;
   LU = cam && cam.lpx > M ? cam.lpx / M : 1;
   if (bars) for (let k = 0; k < bars.length; k++) {

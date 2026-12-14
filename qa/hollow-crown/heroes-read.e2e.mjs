@@ -230,7 +230,7 @@ async function main() {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
-    await page.goto(`${SITE}/hollow-crown/?test&quality=${QUALITY}&pixels=${process.env.PIXELS || 'fine'}`);
+    await page.goto(`${SITE}/hollow-crown/?test&quality=${QUALITY}&pixels=${process.env.PIXELS || 'high'}`);
     await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
     await page.evaluate(() => window.__hc.ready);
     await install(page);

@@ -55,7 +55,7 @@ export async function startPreview(canvas, opts = {}) {
   const log = []; // touch and HUD commands, for checks
   const st = { tick: 0, t: 0, unlocked: false, m: null, overlay: null, held: false, hud: null, L: null, last: null, fillText: 0 };
 
-  const dpr = () => Math.min(2, devicePixelRatio || 1);
+  const dpr = () => Math.min(3, devicePixelRatio || 1); // size.js MAX_DPR
   const safe = () => (safeOverride ? { top: safeOverride[0], right: safeOverride[1], bottom: safeOverride[2], left: safeOverride[3] } : readSafeArea());
   function relayout() {
     const w = canvas.clientWidth, h = canvas.clientHeight;

@@ -3,6 +3,7 @@
 // then rebuild every GPU object from source data on restored.
 import { createLog } from '../core/log.js';
 import { resetContext, destroyAll as destroyTracked } from './registry.js';
+import { MAX_DPR } from '../render/size.js';
 
 const log = createLog('gl');
 
@@ -110,9 +111,10 @@ export function createGL(canvas, opts = {}) {
   canvas.addEventListener('webglcontextlost', onLost, false);
   canvas.addEventListener('webglcontextrestored', onRestored, false);
 
-  // Size the drawing buffer in device pixels. DPR is capped at 2 (ARCHITECTURE 3.1).
+  // Size the drawing buffer in device pixels. DPR is capped at MAX_DPR (3; ARCHITECTURE 3.1 said 2, graphics
+  // round 2 raised it so a DPR 3 phone's buffer is its physical pixels and texels land on whole pixels).
   ctx.resize = (cssW, cssH, dpr = 1) => {
-    const d = Math.min(2, Math.max(1, dpr || 1));
+    const d = Math.min(MAX_DPR, Math.max(1, dpr || 1));
     const w = Math.max(1, Math.round(cssW * d)), h = Math.max(1, Math.round(cssH * d));
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;

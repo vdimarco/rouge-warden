@@ -455,3 +455,16 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] One full match by touch at 844x390 to the result screen (Victory 8:38, 12 of 12 points by +, 26 auto attack starts, 33 last hits, no page error); one full match with the mouse at 1280x720 to the Defeat screen at 9:23 (0 auto attack, 12 points by the panel +, no page error)
 - [ ] Real phone and real GPU checks
 
+
+## High pixels, round 2 (review of 97254fc2, 2026-12-14)
+
+- [x] Units at high: 1-texel team line inside a 1-texel outer ink line (`unitmarks.glsl.js`); unit contrast back over the head build at every mood (look.mjs)
+- [x] DPR cap 3 (`MAX_DPR`) and whole scales from 1.5 device px at high (`size.js`); Medium 560k, High 760k texels; HUD on whole physical pixels
+- [x] World bars, numbers and level glyph keep their classic size at every D (`worldui.js` `uiScale`)
+- [x] Warm floor pools step in 3 bands at high: night rays with 3 or 4 shades 55% (light.e2e gate 45)
+- [x] fighters.e2e measures in base pixels and runs on high; light, heroes-read and mobile default to high
+- [x] Frame time measured before and after (SwiftShader, Medium): desktop unchanged, phones faster; High at DPR 3 +38%
+- [x] Shots in `games/hollow-crown/log/shots/hires2/`
+- [ ] Night unit contrast still 6% under 50caf877 (look.mjs)
+- [ ] Ground detail at texel rate at high, tree canopy shading, F7 blue disc, Medium dusk dot grid, outline rule (render.e2e 71%)
+- [ ] Real phone and real GPU frame time for High at DPR 3 (D10)

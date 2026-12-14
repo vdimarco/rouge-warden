@@ -3,7 +3,7 @@
 // Run: node qa/hollow-crown/render.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { lowResSize } from '../../public/hollow-crown/engine/render/size.js';
+import { lowResSize, MAX_DPR } from '../../public/hollow-crown/engine/render/size.js';
 import { createPixelCamera } from '../../public/hollow-crown/engine/render/camera.js';
 import { buildPaletteLUT, lookupPalette, nearestPalette, DEFAULT_PALETTE, packAtlasTile, rampOf, autoRamps } from '../../public/hollow-crown/engine/render/palette.js';
 import { buildWorldUI, lastLabels, lastNumbers } from '../../public/hollow-crown/engine/render/worldui.js';
@@ -80,24 +80,32 @@ check('pixelSize fine: twice the texels of medium at the same framing, sharp-bil
   }
 });
 
-check('pixelSize high: about 540 texel rows, whole or half scale preferred, capped area, 1-texel lines', () => {
+check('pixelSize high: about 540 texel rows, whole scale from 1.5 device px, capped area, 1-texel lines', () => {
   const hd = lowResSize(1920, 1080, { pixelSize: 'high' });
   assert.equal(hd.base, 5); assert.equal(hd.detail, 2.5); assert.equal(hd.scale, 2); assert.deepEqual(hd.view, [960, 540]);
   assert.equal(hd.line, 1);
   const m = lowResSize(1280, 720, { pixelSize: 'high' });
   assert.equal(m.base, 3); assert.equal(m.detail, 2.25); assert.deepEqual(m.view, [960, 540]);
+  // graphics round 2: a scale of 1.5 device px or more is whole (2560x1440: 2.67 -> 3)
   const q = lowResSize(2560, 1440, { pixelSize: 'high' });
-  assert.deepEqual(q.view, [960, 540]);
+  assert.equal(q.scale, 3); assert.deepEqual(q.view, [854, 480]);
+  // a DPR 2 phone (844x390 css): 844x390 texels at exactly 2 device px (was D 1.75, 1.714 px, soft edges)
   const phone = lowResSize(1688, 780, { pixelSize: 'high' });
-  assert.equal(phone.detail, 1.75, 'phone capped by area'); assert.ok(phone.detail > lowResSize(1688, 780, { pixelSize: 'fine' }).detail);
+  assert.equal(phone.scale, 2, 'phone at a whole scale'); assert.deepEqual(phone.view, [844, 390]);
+  // a DPR 3 phone (MAX_DPR 3): Medium 3 px a texel (the 560k cap), High 2 px a texel (1266x585, MAX_HIGH_AREA_HQ)
+  const p3 = lowResSize(2532, 1170, { pixelSize: 'high', quality: 'medium' }), p3h = lowResSize(2532, 1170, { pixelSize: 'high', quality: 'high' });
+  assert.equal(p3.scale, 3); assert.deepEqual(p3.view, [844, 390]);
+  assert.equal(p3h.scale, 2); assert.deepEqual(p3h.view, [1266, 585]);
+  assert.equal(MAX_DPR, 3);
   const low = lowResSize(1280, 720, { pixelSize: 'high', quality: 'low' });
   assert.equal(low.detail, 1, 'Low graphics keeps the classic grid'); assert.equal(low.scale, 3);
   assert.equal(lowResSize(1920, 1080, { pixelSize: 'fine' }).line, 2, 'fine keeps round(D) lines');
-  for (let w = 200; w <= 4000; w += 53) for (const asp of [0.46, 0.75, 1.78, 2.2]) {
-    const h = Math.max(120, Math.round(w / asp)), r = lowResSize(w, h, { pixelSize: 'high' }), f = lowResSize(w, h, { pixelSize: 'fine' });
-    assert.ok(r.scale >= 1 && r.detail >= 1 && r.detail <= r.base && Number.isInteger(r.detail * 4), `detail ${r.detail} at ${w}x${h}`);
-    assert.ok(r.low[0] * r.low[1] <= 560000 || r.detail === 1, `area ${r.low} at ${w}x${h}`);
-    assert.ok(r.view[0] * r.view[1] >= f.view[0] * f.view[1] * 0.95 || r.detail === 1, `high has fewer texels than fine at ${w}x${h}`);
+  for (const quality of ['medium', 'high']) for (let w = 200; w <= 4000; w += 53) for (const asp of [0.46, 0.75, 1.78, 2.2]) {
+    const h = Math.max(120, Math.round(w / asp)), r = lowResSize(w, h, { pixelSize: 'high', quality }), f = lowResSize(w, h, { pixelSize: 'fine' });
+    assert.ok(r.scale >= 1 && r.detail >= 1 && r.detail <= r.base + 1e-9, `detail ${r.detail} at ${w}x${h}`);
+    assert.ok(r.scale < 1.5 - 1e-9 || Math.abs(r.scale - Math.round(r.scale)) < 1e-6, `scale ${r.scale} not whole at ${w}x${h}`);
+    assert.ok(r.low[0] * r.low[1] <= (quality === 'high' ? 760000 : 560000) * 1.05 || r.detail === 1, `area ${r.low} at ${w}x${h}`);
+    assert.ok(r.view[0] * r.view[1] >= f.view[0] * f.view[1] * 0.65 || r.detail === 1, `high has far fewer texels than fine at ${w}x${h}`);
   }
 });
 

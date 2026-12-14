@@ -18,7 +18,7 @@ Exports: `CONFIG`, `QUALITY`, `pickQuality`, `createAutoQuality`, `createLoop`, 
 
 Exports: `createGL`, `logCaps`, `LIMIT_RULES`, `program`, `vbo`, `ibo`, `dynamicBuffer`, `vao`, `tex2D`, `tex3D`, `depthTex`, `dataTexture`, `FORMATS`, `target`, `ubo`, `std140`, `createGpuTimer`, `drawFullscreen`, `FULLSCREEN_VS`, `track`, `generation`
 
-- `createGL(canvas, { attrs, onLost, onRestored })` -> `{ gl, caps, ext, resize(cssW, cssH, dpr), destroyAll }`. `caps` holds every `MAX_*`, `renderer`, `vendor`, `version`, `precision`, `extensions` and `has`. DPR is capped at 2.
+- `createGL(canvas, { attrs, onLost, onRestored })` -> `{ gl, caps, ext, resize(cssW, cssH, dpr), destroyAll }`. `caps` holds every `MAX_*`, `renderer`, `vendor`, `version`, `precision`, `extensions` and `has`. DPR is capped at 3 (`MAX_DPR` in `render/size.js`; was 2 before graphics round 2).
 - `program(gl, vs, fs, { defines, name })` -> `{ prog, u, block(name, binding) }`. Errors quote the source line.
 - `target(gl, { w, h, color: [formats], depth })` -> `{ fb, color, depth, bind, clear, invalidateDepth, resize }`.
 - `track(gl, kind, obj)` registers GPU objects; `generation(gl)` changes after a context restore.

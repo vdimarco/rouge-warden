@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
-const PIXELS = process.env.PIXELS || 'fine'; // pixel size of the game page (fine: the default since 2026-12-13)
+const PIXELS = process.env.PIXELS || 'high'; // pixel size of the game page (high: the players' default since 2026-12-14; graphics round 2)
 const SHOTS = process.env.SHOTS || path.join(ROOT, 'games/hollow-crown/log/shots/e3');
 const PAGE = SITE + '/hollow-crown/__light_check.html';
 const BED = SITE + '/hollow-crown/__light_bed.js';
@@ -517,31 +517,35 @@ await check('pool on the real scene: lamp rays in lane-dusk show 3 or 4 shades (
         if (riv(x, z) < 3.5 && Math.hypot(x - 64, z - 64) > 3.2) continue;
         lamps.push(hc.project(x, 0, z));
       }
-      return { w: fin.w, h: fin.h, fin: arr(fin), off: arr(off), nor: arr(nor), edg: arr(edg), lamps };
+      return { w: fin.w, h: fin.h, fin: arr(fin), off: arr(off), nor: arr(nor), edg: arr(edg), lamps, detail: hc.cameraInfo().detail || 1 };
     }, mood);
     const { w, h } = g;
+    // Graphics round 2: the ray reach, the frame margin and the run lengths were set in fine texels (D 2 at
+    // 1280x720). They now scale with the detail D, so a ray covers the same ground (35 base texels) at every
+    // pixel size; on 'high' (D 2.25) the 70-texel ray stopped short of the outer rings.
+    const f = g.detail / 2, K = Math.round(70 * f), MARG = Math.round(25 * f), RUN = Math.max(2, Math.round(2 * f)), SAME = Math.max(4, Math.round(4 * f)), LIT = Math.round(6 * f);
     const at = (buf, x, y, c) => buf[((h - 1 - y) * w + x) * 4 + c];       // y from the top
     const col = (buf, x, y) => (at(buf, x, y, 0) << 16) | (at(buf, x, y, 1) << 8) | at(buf, x, y, 2);
     const shades = [];
     for (const [sx, sy] of g.lamps) {
-      if (!(sx > 25 && sx < w - 25 && sy > 25 && sy < h - 25)) continue;
+      if (!(sx > MARG && sx < w - MARG && sy > MARG && sy < h - MARG)) continue;
       for (let ang = 0; ang < 360; ang += 30) {
         const du = Math.cos(ang * Math.PI / 180), dv = Math.sin(ang * Math.PI / 180);
         const seq = [];
         let same = 0, lit = 0;
-        for (let k = 3; k < 70; k++) {
+        for (let k = 3; k < K; k++) {
           const x = Math.round(sx + du * k), y = Math.round(sy + dv * k);
           if (x < 0 || y < 0 || x >= w || y >= h) break;
           if (at(g.nor, x, y, 3) !== 1 || at(g.edg, x, y, 0) > 0) { seq.push(null); continue; }
           const c = col(g.fin, x, y), unlit = c === col(g.off, x, y);
           same = unlit ? same + 1 : 0;
-          if (same >= 4) break;
+          if (same >= SAME) break;
           seq.push(unlit ? null : c);
           if (!unlit) lit++;
         }
-        if (lit < 6) continue;
+        if (lit < LIT) continue;
         const runs = new Set();
-        for (let i = 0; i < seq.length;) { let j = i; while (j < seq.length && seq[j] === seq[i]) j++; if (seq[i] !== null && j - i >= 2) runs.add(seq[i]); i = j; }
+        for (let i = 0; i < seq.length;) { let j = i; while (j < seq.length && seq[j] === seq[i]) j++; if (seq[i] !== null && j - i >= RUN) runs.add(seq[i]); i = j; }
         shades.push(runs.size);
       }
     }
