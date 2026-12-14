@@ -37,6 +37,19 @@ const WHOLE_SLACK = 1.05;
 export const LOW_DETAIL = 1;
 // Device pixel ratio cap (graphics round 2: was 2, so a DPR 3 phone drew a 2x buffer the browser stretched 1.5x).
 export const MAX_DPR = 3;
+// Drawing-buffer DPR by graphics quality (track U, 2026-12-14). High keeps the physical pixels of a DPR 3
+// phone (MAX_DPR). Medium and Low cap the buffer at DPR 2: on a DPR 3 phone the full-ratio buffer cost about
+// 12 to 13% frame time (SwiftShader, e39a7f91 against 2bd31949) for the upscale, the world UI and the HUD at
+// 2.25 times the pixels and 4% more texels, and the world has nearly the same texel rows either way (the texel
+// count follows the short side and the area cap). The browser stretches the DPR 2 buffer 1.5x; at 'high' the texel scale is then
+// fractional (1.5 to 1.8 device px a texel) and drawn sharp-bilinear (shaders/upscale.glsl.js), the rows of
+// 2bd31949 (iPhone 13: 985x455, was 1013x468 at DPR 3; the critics saw no gain from the 3% more rows). MDN "Window.devicePixelRatio" (canvas backing store) and the Unity 2D Pixel Perfect
+// Camera documentation (a reference resolution, upscaled) are the sources; none of them caps by quality,
+// that part is our frame budget.
+export const DPR_CAP = Object.freeze({ high: MAX_DPR, medium: 2, low: 2 });
+export function canvasDpr(dpr, quality) {
+  return Math.min(DPR_CAP[quality] ?? MAX_DPR, Math.max(1, typeof dpr === 'number' && dpr > 0 ? dpr : 1));
+}
 
 // deviceW, deviceH in device pixels (DPR already applied and capped).
 // opts: { pixelSize: 'high'|'fine'|'small'|'medium'|'large' (default medium), quality: 'low'|..., detail: number }

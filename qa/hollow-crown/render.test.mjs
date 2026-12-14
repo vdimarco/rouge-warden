@@ -3,7 +3,7 @@
 // Run: node qa/hollow-crown/render.test.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { lowResSize, MAX_DPR } from '../../public/hollow-crown/engine/render/size.js';
+import { lowResSize, MAX_DPR, canvasDpr } from '../../public/hollow-crown/engine/render/size.js';
 import { createPixelCamera } from '../../public/hollow-crown/engine/render/camera.js';
 import { buildPaletteLUT, lookupPalette, nearestPalette, DEFAULT_PALETTE, packAtlasTile, rampOf, autoRamps } from '../../public/hollow-crown/engine/render/palette.js';
 import { buildWorldUI, lastLabels, lastNumbers } from '../../public/hollow-crown/engine/render/worldui.js';
@@ -114,6 +114,21 @@ check('pixelSize high: about 540 texel rows, whole scale down when it fits, neve
     assert.ok(r.low[0] * r.low[1] <= 560000 * 1.05 || r.detail === 1, `area ${r.low} at ${w}x${h}`);
     assert.ok(r.view[0] * r.view[1] >= f.view[0] * f.view[1] * 0.65 || r.detail === 1, `high has far fewer texels than fine at ${w}x${h}`);
   }
+});
+
+check('drawing-buffer DPR: Medium and Low at most 2, High at most 3; a DPR 3 phone on Medium keeps the rows of 2bd31949', () => {
+  assert.equal(canvasDpr(3, 'medium'), 2); assert.equal(canvasDpr(3, 'low'), 2); assert.equal(canvasDpr(3, 'high'), 3);
+  assert.equal(canvasDpr(4, 'high'), MAX_DPR); assert.equal(canvasDpr(1.5, 'medium'), 1.5); assert.equal(canvasDpr(undefined, 'medium'), 1);
+  assert.equal(canvasDpr(2.625, 'medium'), 2);
+  const at = (w, h, dpr, quality) => { const d = canvasDpr(dpr, quality); return lowResSize(Math.round(w * d), Math.round(h * d), { pixelSize: 'high', quality }); };
+  // iPhone 13 landscape: 2bd31949 drew 987x457 (with margin), e39a7f91 1015x470 at DPR 3
+  assert.ok(at(844, 390, 3, 'medium').view[1] >= 455, `iPhone 13 Medium ${at(844, 390, 3, 'medium').view}`);
+  assert.ok(at(390, 844, 3, 'medium').view[0] >= 455, `iPhone 13 portrait Medium ${at(390, 844, 3, 'medium').view}`);
+  assert.ok(at(915, 412, 2.625, 'medium').view[1] >= 455, `Pixel 7 Medium ${at(915, 412, 2.625, 'medium').view}`);
+  // High keeps the DPR 3 buffer and its sizes
+  assert.deepEqual(at(844, 390, 3, 'high').view, lowResSize(2532, 1170, { pixelSize: 'high', quality: 'high' }).view);
+  // desktop (DPR 1) is the same on every quality
+  assert.deepEqual(at(1920, 1080, 1, 'medium').view, at(1920, 1080, 1, 'high').view);
 });
 
 // ---- pixel camera ----

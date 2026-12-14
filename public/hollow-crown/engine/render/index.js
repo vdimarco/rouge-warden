@@ -18,7 +18,7 @@ import { createLog } from '../core/log.js';
 import { QUALITY, pickQuality } from '../core/quality.js';
 import { hex } from '../core/color.js';
 import { createGL, program, target, tex2D, dataTexture, ubo, createGpuTimer, drawFullscreen, FULLSCREEN_VS, track } from '../gl/index.js';
-import { lowResSize } from './size.js';
+import { lowResSize, canvasDpr } from './size.js';
 import { createPixelCamera } from './camera.js';
 import { FRAME_LAYOUT, FRAME_BINDING } from './shaders/common.glsl.js';
 import { BASICLIGHT_FS } from './shaders/basiclight.glsl.js';
@@ -102,7 +102,7 @@ export function createRenderer(canvas, opts = {}) {
 
   // scale: device px a texel (may be fractional); base: the whole-number classic scale (UI and zoom steps are
   // measured in base texels); detail: texels a base texel (size.js).
-  const size = { css: [0, 0], device: [0, 0], low: [0, 0], view: [0, 0], scale: 1, base: 1, detail: 1, line: 1, thin: false };
+  const size = { css: [0, 0], device: [0, 0], low: [0, 0], view: [0, 0], scale: 1, base: 1, detail: 1, line: 1, thin: false, dpr: 1 };
   // viewCull and shadowCache (R2 GFX-perf, default on): the G-buffer view cull and the Low shadow map
   // cache, off for before and after reads. passTimes (R2 GFX-perf): each timed pass waits for the GPU (gl.finish) before and after, and its wall
   // time goes in stats.passMs. For SwiftShader and other targets with no timer queries; it slows the frame.
@@ -344,7 +344,7 @@ export function createRenderer(canvas, opts = {}) {
   }
 
   // Groups (in the drawn list) that hold a hero (R4 P4A, unitmarks.js). Reused array.
-  const heroIds = [], marksT = { normal: null, depth: null, edges: null }, marksO = { rims: true, hidden: true };
+  const heroIds = [], marksT = { normal: null, depth: null, edges: null, lit: null, idx: null, pal: null }, marksO = { rims: true, hidden: true };
   function heroGroups(dl) {
     heroIds.length = 0;
     for (const id of dl.order) {
@@ -516,8 +516,10 @@ export function createRenderer(canvas, opts = {}) {
 
   function resize() {
     const cssW = canvas.clientWidth || canvas.width, cssH = canvas.clientHeight || canvas.height;
-    const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
+    // Drawing-buffer DPR by quality (size.js canvasDpr: Medium and Low at most 2, High at most 3).
+    const dpr = canvasDpr(typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, qualityName);
     const d = glc.resize(cssW, cssH, dpr);
+    size.dpr = d.dpr;
     const s = lowResSize(d.w, d.h, { pixelSize, quality: qualityName });
     size.css[0] = cssW; size.css[1] = cssH; size.device[0] = d.w; size.device[1] = d.h; size.scale = s.scale;
     size.base = s.base; size.detail = s.detail; size.line = s.line; size.thin = s.thin;
@@ -785,7 +787,7 @@ export function createRenderer(canvas, opts = {}) {
       gl.disable(gl.DEPTH_TEST);
       timed('light', () => {
         if (lighting && lighting.lightPass) {
-          lighting.lightPass({ albedo: gbuf.color[0], normal: gbuf.color[1], depth: gbuf.depth, w: size.low[0], h: size.low[1] }, camInfo, debug.fog ? fog : null, litA);
+          lighting.lightPass({ albedo: gbuf.color[0], normal: gbuf.color[1], depth: gbuf.depth, w: size.low[0], h: size.low[1], line: size.line }, camInfo, debug.fog ? fog : null, litA);
           frame.bind(FRAME_BINDING);
         } else basicLight();
       });
@@ -809,7 +811,8 @@ export function createRenderer(canvas, opts = {}) {
       const nRects = unitRects(dl);
       timed('unitClean', () => comp.clean(finBoth, compT, compO, stats, cleanRects, nRects));
       if (marksOn) {
-        marksT.normal = gbuf.color[1].tex; marksT.depth = gbuf.depth.tex; marksT.edges = fin.color[1].tex;
+        marksT.normal = gbuf.color[1].tex; marksT.depth = gbuf.depth.tex; marksT.edges = fin.color[1].tex; marksT.lit = litB.color[0].tex;
+        marksT.idx = debug.palette ? idxT.color[0].tex : null; marksT.pal = atlas.colorTex.tex;
         marksO.rims = debug.teamRims; marksO.hidden = debug.hiddenHeroes;
         // hero night halo from night weight 0.5 (night, or deep dusk; unitmarks.js)
         const nw = mood.weights ? (mood.weights.night || 0) + 0.5 * (mood.weights.dusk || 0) : mood.isNight || mood.name === 'night' ? 1 : 0;

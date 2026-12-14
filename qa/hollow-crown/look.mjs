@@ -17,6 +17,9 @@
 //     --no-title                  skip the title frame
 //     --fog on|off                fog of war (default on, as a player sees it; off grades the art under it)
 //     --warm N                    ticks before the first frame (default 900, 30 s, as light.e2e)
+//     --viewport WxH              css viewport (default 1280x720); --dpr N device scale factor (default 1)
+//     --pixels NAME               pixel size (?pixels=, e.g. high); default: the ?test default (fine)
+//     --game DIR                  game folder under the site (default hollow-crown; an A/B copy, e.g. hc-base)
 //     --bars on|off               world health bars and numbers (default on, as a player sees it; off grades the
 //                                 art alone: bars over units and ground count as shared unit and ground colors)
 //   It starts a bot match (Sela, Emberhold) with ?test hooks, steps the warm-up, stops the camera follow,
@@ -48,7 +51,8 @@
 //                 4-neighbour among unit px (render.e2e speckle, limit 3%). heights: box heights of the
 //                 unit objects by object id (median, max), a rough check of LOCKED 20-24 px heroes and
 //                 12-15 px creeps. contrastL: median over units of |mean OKLab L of the unit interior -
-//                 mean L of the terrain px in a 3 px ring round its box|
+//                 mean L of the terrain px in a 3 px ring round its box|; lighter: share of those units lighter than
+//                 their ring (%)
 //   water         live only. Water px = water pass info a > 0.5; foam = info g > 0. share: water px in the
 //                 frame; tones: distinct final colors on water px; flat8: water px in row runs of one color of
 //                 8 or more (flat blobs, R2-CR-game-7); foamStraight: foam px in a horizontal or vertical
@@ -84,6 +88,10 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--fog') opt.fog = argv[++i];
   else if (a === '--bars') opt.bars = argv[++i];
   else if (a === '--warm') opt.warm = Number(argv[++i]);
+  else if (a === '--viewport') opt.viewport = argv[++i];
+  else if (a === '--dpr') opt.dpr = Number(argv[++i]);
+  else if (a === '--pixels') opt.pixels = argv[++i];
+  else if (a === '--game') opt.game = argv[++i];
   else if (a.startsWith('--')) { console.error('unknown option ' + a); process.exit(2); }
   else opt.files.push(a);
 }
@@ -278,7 +286,7 @@ function liveMetrics(fin, nrm, edg, wat, lights, depthBg) {
       if (hit) shared++;
     }
   }
-  const heights = [], contrast = [];
+  const heights = [], contrast = [], signed = [];
   for (const b of boxes.values()) {
     const bh = b.y1 - b.y0 + 1; if (bh < 6) continue; // fragments at the frame edge or behind props
     heights.push(bh);
@@ -288,13 +296,13 @@ function liveMetrics(fin, nrm, edg, wat, lights, depthBg) {
       if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) continue;
       const i = y * w + x; if (ground[i]) { gs += L(i); gn++; }
     }
-    if (gn >= 8) contrast.push(Math.abs(b.sumL / b.n - gs / gn));
+    if (gn >= 8) { contrast.push(Math.abs(b.sumL / b.n - gs / gn)); signed.push(b.sumL / b.n - gs / gn); }
   }
   heights.sort((a, b) => a - b);
   const pc = (a, b) => (b ? r2(100 * a / b, 1) : null);   // null when the set is empty (no unit in view)
   const units = { objects: heights.length, interior, sharedGround: pc(shared, interior), lone: pc(lone, interior),
     heights: { median: median(heights), p90: heights.length ? heights[Math.floor(heights.length * 0.9)] : null, max: heights.length ? heights[heights.length - 1] : null },
-    contrastL: r2(median(contrast), 3) };
+    contrastL: r2(median(contrast), 3), lighter: signed.length ? r2(100 * signed.filter((v) => v > 0).length / signed.length, 1) : null };
   const outline = { border, flagged: pc(flagged, border), rule: pc(rule, border), ruleInside: pc(ruleIn, ruleInN) };
   // water
   const isW = (i) => W[i * 4 + 3] > 127, isF = (i) => isW(i) && W[i * 4 + 1] > 0;
@@ -336,7 +344,8 @@ const { chromium } = require('playwright');
 const t0 = Date.now();
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const [VW, VH] = (opt.viewport || '1280x720').split('x').map(Number);
+const page = await browser.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: opt.dpr || 1 });
 page.on('pageerror', (e) => errors.push(e.message));
 if (opt.shots) fs.mkdirSync(opt.shots, { recursive: true });
 
@@ -365,8 +374,8 @@ async function grab(withLights) {
 }
 function save(name, img) { if (opt.shots) fs.writeFileSync(path.join(opt.shots, name), encodePng(img)); }
 
-const out = { mode: 'live', site: SITE, quality: opt.quality, seed: opt.seed, fog: opt.fog, bars: opt.bars || 'on', warm: opt.warm, viewport: '1280x720', title: null, frames: [], errors };
-await page.goto(`${SITE}/hollow-crown/?test&quality=${opt.quality}&seed=${opt.seed}`);
+const out = { mode: 'live', site: SITE, quality: opt.quality, seed: opt.seed, fog: opt.fog, bars: opt.bars || 'on', warm: opt.warm, viewport: `${VW}x${VH}`, dpr: opt.dpr || 1, pixels: opt.pixels || null, game: opt.game || 'hollow-crown', title: null, frames: [], errors };
+await page.goto(`${SITE}/${opt.game || 'hollow-crown'}/?test&quality=${opt.quality}&seed=${opt.seed}${opt.pixels ? '&pixels=' + opt.pixels : ''}`);
 await page.waitForFunction(() => window.__hc, null, { timeout: 90000 });
 await page.evaluate(async () => { await window.__hc.ready; });
 
@@ -442,7 +451,7 @@ await browser.close();
 
 // Means per mood over the spots, for the research table.
 const keys = [['colors'], ['runs', 'meanRun'], ['runs', 'share8'], ['runs', 'groundMeanRun'], ['runs', 'groundShare8'], ['steps25'], ['isolated'], ['nearBlack', 'luma40'], ['nearBlack', 'luma40r709'], ['nearBlack', 'planeDark'],
-  ['mood', 'meanL'], ['mood', 'green'], ['mood', 'warm'], ['mood', 'violet'], ['pools', 'share34'], ['pools', 'median'], ['units', 'sharedGround'], ['units', 'lone'], ['units', 'contrastL'], ['outline', 'flagged'], ['outline', 'rule'], ['outline', 'ruleInside'],
+  ['mood', 'meanL'], ['mood', 'green'], ['mood', 'warm'], ['mood', 'violet'], ['pools', 'share34'], ['pools', 'median'], ['units', 'sharedGround'], ['units', 'lone'], ['units', 'contrastL'], ['units', 'lighter'], ['outline', 'flagged'], ['outline', 'rule'], ['outline', 'ruleInside'],
   ['water', 'share'], ['water', 'tones'], ['water', 'flat8'], ['water', 'foamStraight']];
 out.byMood = {};
 for (const mood of opt.moods) {

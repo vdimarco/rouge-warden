@@ -137,11 +137,14 @@ export function parseOptions(search = typeof location !== 'undefined' ? location
   };
 }
 
+// Phone layout at the last relayout: heroes take the phone stage scale (content/scale.js HERO_STAGE_PHONE).
+// Meshes are sized when a unit is first drawn, so a window that crosses the phone size mid-match keeps them.
+let heroPhone = false;
 // Recipe models for the scene view (G2a, G2b, G2c).
 const MODELS = {
   recipes: { ...HERO_RECIPES, ...UNIT_RECIPES, ...STRUCT_RECIPES },
   build: buildRecipe,
-  displayHeight: (id) => stageHeight(id, !!HEROES[id]),
+  displayHeight: (id) => stageHeight(id, !!HEROES[id], heroPhone),
   structureLights, stageFor,
   // Unit lights: each hero's own light (HEROES[id].light), Cindermaw's furnace glow; creeps keep the
   // faction light of the view kinds; camp monsters have none.
@@ -209,7 +212,9 @@ export function boot(canvas, opts = {}) {
   const pad = createPadControls({ menu: true });
   const banners = createBanners(), feed = createFeed();
   const moments = createMoments();
-  const dpr = () => Math.min(MAX_DPR, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
+  // The drawing buffer's DPR (renderer size.dpr: size.js canvasDpr caps Medium and Low at 2), so the HUD layout
+  // and the canvas agree; before the first resize, the window's (capped).
+  const dpr = () => renderer.size.dpr || Math.min(MAX_DPR, typeof devicePixelRatio === 'number' ? devicePixelRatio : 1);
 
   let rng = createRng(o.seed);
   let fxRng = rng.stream('fx');
@@ -1187,6 +1192,7 @@ export function boot(canvas, opts = {}) {
     if (st.tc) st.tc.setLayout(st.tl);
     else st.tc = createTouchControls(st.tl, { hero: () => playerXZ(), mouse: false, blocked: (x, y) => overHud(x, y), canLevel: (slot) => canLevelSlot(slot) });
     st.touch = st.layout.name !== 'desktop';
+    heroPhone = st.layout.name !== 'desktop';
     fitCamera();
   }
   // Phones (Mobile package): the tile size and where the hero sits. The view shows at least as many
@@ -2243,7 +2249,9 @@ export function boot(canvas, opts = {}) {
     },
     setQuality(name) {
       const was = renderer.quality;
+      const dprWas = renderer.size.dpr;
       renderer.setQuality(name); lighting.setQuality(name);
+      if (renderer.size.dpr !== dprWas) relayout(); // Medium and Low cap the buffer at DPR 2 (size.js canvasDpr)
       if (was !== renderer.quality && st.worldShown && !String(st.worldShown).startsWith('scene:')) view.setModels(models); // rebuild units at the new detail
     },
     // Frame figures: fps, frameMs, median and p95 come from frame-to-frame times in play mode and are

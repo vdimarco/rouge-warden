@@ -23,17 +23,21 @@ import { MAX_CLEAN_RECTS } from './shaders/composite.glsl.js';
 // Team outline colors (ally, enemy, self) and hidden-hero colors (no team, ally, enemy, self).
 // null for self: the player's hero keeps its ink outline (its own ring and yellow bar mark it).
 export const TEAM_RIM = { ally: '#2f6a8a', enemy: '#7a1f24', self: null };
+// Darker step of each team line (track U, 2026-12-14; palette colours in every place palette): taken where the
+// team colour would be lighter than the unit's inside or the ground just outside (render.e2e outline rule,
+// LOCKED "Outlines": a line is never lighter than what it separates). Ally navy, enemy dark terracotta.
+export const TEAM_RIM_DARK = { ally: '#1f3a5a', enemy: '#5a2e22' };
 export const HIDDEN_LINE = { none: '#fff1c9', ally: '#5fd85f', enemy: '#ff4b4b', self: '#ffe066' };
 
 export function createUnitMarks(gl) {
   let heroProg, marksProg, vao, heroT = null, teamTex = null;
   const team = new Uint8Array(256 * 4);
   const rects = new Float32Array(MAX_CLEAN_RECTS * 4);
-  const rim = new Float32Array(9), hid = new Float32Array(12);
+  const rim = new Float32Array(9), rimD = new Float32Array(6), hid = new Float32Array(12);
   const pb = new Float32Array(MAX_HERO_PROXY * 4), pi = new Float32Array(MAX_HERO_PROXY * 4);
   let pn = 0, proxy = false;
   const put = (arr, k, c) => { const v = hex(c); arr[k * 3] = v[0]; arr[k * 3 + 1] = v[1]; arr[k * 3 + 2] = v[2]; };
-  ['ally', 'enemy'].forEach((n, k) => put(rim, k, TEAM_RIM[n]));
+  ['ally', 'enemy'].forEach((n, k) => { put(rim, k, TEAM_RIM[n]); put(rimD, k, TEAM_RIM_DARK[n]); });
   ['none', 'ally', 'enemy', 'self'].forEach((n, k) => put(hid, k, HIDDEN_LINE[n]));
   const bindTex = (unit, name, tex) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -93,7 +97,8 @@ export function createUnitMarks(gl) {
       gb.drawGroups(heroProg, groups, ids, viewProj, bonesTex, stats, false, true, 0, false);
       gl.disable(gl.DEPTH_TEST);
     },
-    // dst: framebuffer over the final color only. t: { normal, depth, edges } textures; boxes as the unit cleanup's.
+    // dst: framebuffer over the final color only. t: { normal, depth, edges, lit } textures (lit: the lit colour the
+    // composite read); boxes as the unit cleanup's.
     draw(dst, t, boxes, n, o, stats) {
       if (!n || (!o.rims && !o.hidden && !o.halo)) return;
       dst.bind();
@@ -102,10 +107,15 @@ export function createUnitMarks(gl) {
       gl.useProgram(marksProg.prog);
       bindTex(0, 'uNrm', t.normal); bindTex(1, 'uDepthTex', t.depth); bindTex(2, 'uEdge', t.edges);
       bindTex(3, 'uTeam', teamTex.tex); bindTex(4, 'uHeroId', heroT.color[0].tex); bindTex(5, 'uHeroDepth', heroT.depth.tex);
+      bindTex(6, 'uLit', t.lit || t.normal);
+      bindTex(7, 'uIdx', t.idx || t.normal); bindTex(8, 'uPalCol', t.pal || t.normal);
       rects.set(boxes.subarray(0, n * 4));
       gl.uniform4fv(marksProg.u.uRects, rects);
       gl.uniform2f(marksProg.u.uSize, dst.w, dst.h);
       gl.uniform3fv(marksProg.u.uRim, rim);
+      gl.uniform3fv(marksProg.u.uRimD, rimD);
+      gl.uniform1i(marksProg.u.uHasLit, t.lit ? 1 : 0);
+      gl.uniform1i(marksProg.u.uHasIdx, t.idx && t.pal ? 1 : 0);
       gl.uniform3fv(marksProg.u.uHid, hid);
       gl.uniform3i(marksProg.u.uOn, o.rims ? 1 : 0, o.hidden && M.heroes ? (proxy ? 2 : 1) : 0, o.halo ? 1 : 0);
       if (proxy && pn) { gl.uniform4fv(marksProg.u.uHB, pb); gl.uniform4fv(marksProg.u.uHI, pi); }

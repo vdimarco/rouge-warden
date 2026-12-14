@@ -256,7 +256,7 @@ export function createLighting(gl, renderer, opts = {}) {
       gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
       dst.bind();
       if (timer) timer.begin('light');
-      pass.draw(u, { albedo, normal, depth, shadow: shadow.texture, shadowDyn: shadow.dynTexture || shadow.texture, fog: f ? f.textures.fog : null });
+      pass.draw(u, { albedo, normal, depth, shadow: shadow.texture, shadowDyn: shadow.dynTexture || shadow.texture, fog: f ? f.textures.fog : null, viewProj: camera.viewProj, line: gbuffer.line });
       if (timer) timer.end('light');
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       if (blend) gl.enable(gl.BLEND); if (dt) gl.enable(gl.DEPTH_TEST);

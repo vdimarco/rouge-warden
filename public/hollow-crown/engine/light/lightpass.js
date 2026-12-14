@@ -62,6 +62,8 @@ uniform highp sampler2DShadow uShadow;
 uniform highp sampler2DShadow uShadowDyn; // High: animated casters (shadow.js cache); else the same map as uShadow
 uniform mat4 uInvViewProj;
 uniform mat4 uShadowMat;
+uniform mat4 uViewProj;   // forward camera matrix (unit rim: the screen direction of the moon or the lamp)
+uniform int uLine;        // unit line width in texels (size.js line: 1 at 'high', round(detail) elsewhere)
 uniform vec3 uSunDir, uKeyColor, uSky, uGround, uShadowTint, uHaze, uViewDir, uInk;
 uniform vec4 uGrade;
 uniform vec2 uActor;      // actor fill on unit pixels (R2 GFX-units): x add (alb x x), y luma floor; by mood
@@ -111,6 +113,14 @@ float sunShadow(vec3 wp, vec3 n, ivec2 q) {
 const float FOLIAGE_RIM = 1.2, FOLIAGE_SKY = 0.3;
 const float UNIT_LIGHT_W = 0.35, UNIT_LIGHT_SHARE = 0.66, UNIT_LIGHT_FLOOR = 0.16; // units under a lamp (high-res pass; graphics round 2: share 0.6 -> 0.66, floor 0.12 -> 0.16)
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// Unit night read (track U): the actor fill's night add (light/index.js ACTOR_NIGHT x), the night light floor,
+// the step over a pool's floor lightness, the mid albedo the pool estimate uses, and the rim's gain and add.
+const float ACTOR_NIGHT_X = 0.3, UNIT_NIGHT_FLOOR = 0.2, UNIT_POOL_STEP = 1.25, POOL_MID_L = 0.25, UNIT_FLOOR_PULL = 0.5;
+const float UNIT_RIM_GAIN = 0.7, UNIT_RIM_ADD = 0.4, UNIT_RIM_DAY = 0.0;
+bool sameUnit(ivec2 q, int oid) {
+  vec4 m = texelFetch(uNormal, clamp(q, ivec2(0), ivec2(uLow) - 1), 0);
+  return (int(m.b * 255.0 + 0.5) & 128) != 0 && int(m.a * 255.0 + 0.5) == oid;
+}
 const float FOG_FLOOR_NIGHT = 0.1;   // unknown fog of war at night: luma floor (P5C)
 const vec3 FOG_LIFT = vec3(0.62, 0.72, 1.0); // a cool night blue
 const float FOG_GROUND_L = 0.3;      // unknown fog: lightness of the plain ground under it
@@ -181,7 +191,7 @@ void main() {
   float pw = 0.0, best = 0.0, pst = 3.0, share = 0.0;
   bool isUnit = (int(nm.b * 255.0 + 0.5) & 128) != 0;
   float rimBest = 0.0;
-  vec3 rimHue = vec3(0.0);
+  vec3 rimHue = vec3(0.0), rimPos = vec3(0.0);
   bool floorLow = n.y > 0.7 && wp.y >= ${FLOOR_MIN.toFixed(3)} && wp.y <= ${FLOOR_MAX.toFixed(3)};
   if (uLightsOn > 0.5) {
     int row = ((p.y >> 4) * uTilesX + (p.x >> 4)) * 2 + (floorLow ? 1 : 0);
@@ -204,7 +214,7 @@ void main() {
       float x = (1.0 - sqrt(d2) / rr) * (floorLow ? 1.0 : clamp(0.8 + 0.2 * nlp, 0.0, 1.0));
       pe += b.rgb * x;
       pw += x;
-      if (isUnit && nlp * x > rimBest) { rimBest = nlp * x; rimHue = b.rgb; }
+      if (isUnit && nlp * x > rimBest) { rimBest = nlp * x; rimHue = b.rgb; rimPos = a.xyz; }
       if (x > best) { best = x; pst = b.w; }
     }
   }
@@ -270,6 +280,39 @@ void main() {
     c += alb.rgb * uActor.x;
     float lu = luma(c);
     if (lu < uActor.y) c = lu > 1e-3 ? c * (uActor.y / lu) : alb.rgb * uActor.y / max(luma(alb.rgb), 1e-3);
+    // Unit night read (track U, 2026-12-14). Dim weight: the actor fill's share of its night value (dusk
+    // about 0.4, night 1, day 0).
+    float dimW = clamp(uActor.x / ACTOR_NIGHT_X, 0.0, 1.0);
+    {
+      // Light floor: a unit is a value step above the ground round it. Off a pool that is a fixed floor;
+      // in a lamp pool it is the pool's own floor lightness (the floor formula above at the pool's summed
+      // falloff, on a mid albedo) times UNIT_POOL_STEP, so a creep in a lamp pool is not a dark cut-out
+      // on the lit ring and not a flat pale shape either (the composite picks it in its own ramp).
+      float poolL = pw > 0.0 ? (POOL_MID_L * 0.8 + 0.2) * POOL_HUE_L * (${POOL_BASE} + ${1 - POOL_BASE} * min(pw, 1.0)) * uPoolK : 0.0;
+      float fl = max(UNIT_NIGHT_FLOOR, poolL * UNIT_POOL_STEP) * dimW;
+      // A soft floor: a pixel under it moves UNIT_FLOOR_PULL of the way up, so the unit's own form bands keep
+      // their order (a hard floor turned every dark band into one flat value).
+      lu = luma(c);
+      if (lu < fl) { float t = lu + (fl - lu) * UNIT_FLOOR_PULL; c = lu > 1e-3 ? c * (t / lu) : alb.rgb * t / max(luma(alb.rgb), 1e-3); }
+      // One-texel rim on the light-facing silhouette (pixel-art rim or back light: Saint11's rim-light and
+      // selout notes, Ronja's toon rim (n.l-masked), done in screen space as Ben Golus sizes lines: the texel
+      // just inside the unit's line on the side that faces the lamp, else the moon, takes a lighter value.
+      // The composite still draws the line itself (team colour inside ink at 'high'), so the rim sits inside it.
+      vec3 to = rimBest > LAMP_RIM_T ? rimPos : wp + uSunDir * 4.0;
+      vec4 c0 = uViewProj * vec4(wp, 1.0), c1 = uViewProj * vec4(to, 1.0);
+      vec2 sd = c1.xy / c1.w - c0.xy / c0.w;
+      float sl = length(sd);
+      if (sl > 1e-5) {
+        ivec2 st = ivec2(round(sd / sl));
+        int oid = int(nm.a * 255.0 + 0.5);
+        if (sameUnit(p + st * uLine, oid) && !sameUnit(p + st * (uLine + 1), oid)) {
+          vec3 hue = rimBest > LAMP_RIM_T ? rimHue : uKeyColor;
+          float rw = max(dimW, UNIT_RIM_DAY);   // by day a third of the night rim, toward the sun
+          vec3 rc = c * (1.0 + UNIT_RIM_GAIN * rw) + alb.rgb * hue * UNIT_RIM_ADD * rw;
+          if (luma(rc) > luma(c)) c = rc;
+        }
+      }
+    }
   }
 
   // Emissive pixels light themselves and seed the glow.
@@ -327,6 +370,7 @@ void main() {
   oLit = vec4(clamp(c, 0.0, 1.0), 1.0 - share);
 }`;
 
+const IDENT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const SHINY_MASK = (1 << MATERIALS.metal) | (1 << MATERIALS.glass) | (1 << MATERIALS.crystal) | (1 << MATERIALS.water);
 
 // GPU side of the light pass: program, ramp texture, light and tile data textures.
@@ -359,6 +403,8 @@ export function createLightPass(gl, opts = {}) {
       gl.uniform1i(U.uLights, 4); gl.uniform1i(U.uTiles, 5); gl.uniform1i(U.uFog, 6); gl.uniform1i(U.uShadow, 7); gl.uniform1i(U.uShadowDyn, 8);
       gl.uniformMatrix4fv(U.uInvViewProj, false, u.invViewProj);
       gl.uniformMatrix4fv(U.uShadowMat, false, u.shadowMat);
+      gl.uniformMatrix4fv(U.uViewProj, false, tex.viewProj || IDENT);
+      gl.uniform1i(U.uLine, Math.max(1, Math.min(2, tex.line || 1)));
       gl.uniform3fv(U.uSunDir, u.sunDir); gl.uniform3fv(U.uKeyColor, u.keyColor); gl.uniform1f(U.uKeyI, u.keyIntensity);
       gl.uniform3fv(U.uSky, u.sky); gl.uniform3fv(U.uGround, u.ground); gl.uniform3fv(U.uShadowTint, u.shadowTint);
       gl.uniform3fv(U.uHaze, u.haze); gl.uniform3fv(U.uViewDir, u.viewDir); gl.uniform3fv(U.uInk, u.ink);

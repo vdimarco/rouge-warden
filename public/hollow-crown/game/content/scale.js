@@ -39,5 +39,9 @@ export function displayHeight(id) { return DISPLAY_HEIGHT[id] ?? null; }
 // Hero stage scale (playtest "make it easier for me to see who the heroes are"): heroes are drawn this many
 // times their display height in a match, so they stand clearly over the lane creeps (about 24 px against
 // 16 to 18 px at the default zoom, from 21). DISPLAY_HEIGHT stays the recipe height (heroes-models.e2e).
-export const HERO_STAGE = 1.15;
-export function stageHeight(id, isHero) { const h = DISPLAY_HEIGHT[id]; return h == null ? null : isHero ? h * HERO_STAGE : h; }
+// Track U (2026-12-14, "heroes still read small"): 1.15 -> 1.25 on desktop, and 1.35 on the phone layouts
+// (short side 500 css px or less), where a tile is about 11 css px and a 1.15 hero was 19 css px tall. The
+// meshes are drawn at the new size, so they are rasterized at the texel rate, not stretched. Creeps keep
+// their height. phone: main.js passes the layout of the last relayout.
+export const HERO_STAGE = 1.25, HERO_STAGE_PHONE = 1.35;
+export function stageHeight(id, isHero, phone = false) { const h = DISPLAY_HEIGHT[id]; return h == null ? null : isHero ? h * (phone ? HERO_STAGE_PHONE : HERO_STAGE) : h; }

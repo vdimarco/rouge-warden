@@ -173,7 +173,19 @@ function sizeRows(g, units) {
     }
     // sliver: under 12 id px is the edge of a body behind a static (a bridge or rock over it cuts its top or
     // bottom, which the gap test cannot see); the bar check counts a box from 12 px the same way
-    const why = b.cut ? 'cut' : touch ? 'touch' : rowsHit < hgt ? 'gap' : b.n < 12 * D * D ? 'sliver' : null;
+    // behind (track U, heroes drawn larger): a hero box under 12 base px whose top or bottom row meets a
+    // static (not terrain, not a unit) is the part of a body that a tree or rock in front leaves; at the 1.25x
+    // stage the strip of a hero under a canopy in match-fight grew past the 12 px sliver count (5 -> 8 base
+    // px, 105 id px). A whole hero is 21 px or more, so no whole hero is set aside by this.
+    let behind = false;
+    if (kind === 'hero' && hgt / D < 12) for (const [y, dy] of [[b.y0, -1], [b.y1, 1]]) {
+      if (y + dy < 0 || y + dy >= g.h) continue;
+      for (let x = b.x0; x <= b.x1 && !behind; x++) {
+        const i = y * g.w + x, o = g.nor[(i + dy * g.w) * 4 + 3];
+        if (g.nor[i * 4 + 3] === b.id && o > 1 && o < UNIT_ID0) behind = true;
+      }
+    }
+    const why = b.cut ? 'cut' : touch ? 'touch' : rowsHit < hgt ? 'gap' : b.n < 12 * D * D || behind ? 'sliver' : null;
     rows.push({ kind, h: Math.round(hgt / D), why, model: modelOf.get(b.id) });
   }
   return rows;

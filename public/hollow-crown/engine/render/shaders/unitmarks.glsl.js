@@ -36,6 +36,12 @@ uniform sampler2D uTeam;              // 256 x 1: r team code * (1/255), g hero
 uniform sampler2D uHeroId;            // hero pass id
 uniform highp sampler2D uHeroDepth;   // hero pass depth
 uniform vec3 uRim[3];                 // team outline colors: ally, enemy, self
+uniform vec3 uRimD[2];                // their darker step: ally, enemy
+uniform sampler2D uLit;               // lit colour before the palette pick (the composite's input)
+uniform int uHasLit;
+uniform sampler2D uIdx;               // the composite's palette index (r index, g place): its final colour
+uniform sampler2D uPalCol;            // palette colours (x index, y place)
+uniform int uHasIdx;
 uniform vec3 uHid[4];                 // hidden outline colors: no team, ally, enemy, self
 uniform ivec3 uOn;                    // team outline on, hidden outline (0 off, 1 hero pass, 2 proxy on Low), hero night halo on
 // Low (R4 P4A fix, perf): no hero pass. Each hero is a capsule on the low-res grid: uHB (centre x, feet y,
@@ -45,6 +51,22 @@ uniform vec4 uHI[${MAX_HERO_PROXY}];
 uniform int uHN;
 out vec4 oCol;
 ivec2 sz;
+// Margins in OKLab L (Ottosson 2020): the line at least RIM_IN darker than the inside and at most RIM_OUT
+// lighter than the outside (render.e2e asks 0.005 and 0.02 on the final image).
+const float RIM_IN = 0.02, RIM_OUT = 0.01;
+float lumaOf(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  vec3 q = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); // sRGB to linear
+  float l = 0.4122214708 * q.r + 0.5363325363 * q.g + 0.0514459929 * q.b;
+  float m = 0.2119034982 * q.r + 0.6806995451 * q.g + 0.1073969566 * q.b;
+  float s = 0.0883024619 * q.r + 0.2817188376 * q.g + 0.6299787005 * q.b;
+  return 0.2104542553 * pow(l, 1.0 / 3.0) + 0.793617785 * pow(m, 1.0 / 3.0) - 0.0040720468 * pow(s, 1.0 / 3.0);
+}
+// The colour the composite (with its palette pick) left at q: the outline rule is judged on that.
+vec3 finalAt(ivec2 q) {
+  if (uHasIdx != 0) { vec4 v = texelFetch(uIdx, q, 0); return texelFetch(uPalCol, ivec2(int(v.r * 255.0 + 0.5), int(v.g * 255.0 + 0.5)), 0).rgb; }
+  return texelFetch(uLit, q, 0).rgb;
+}
 int heroAt(ivec2 q) { return int(texelFetch(uHeroId, clamp(q, ivec2(0), sz), 0).r * 255.0 + 0.5); }
 bool inCap(ivec2 q, vec4 b) {
   vec2 c = vec2(q) + 0.5;
@@ -95,7 +117,30 @@ void main() {
     float e = texelFetch(uEdge, p, 0).r;
     if (e > 0.25 && e < 0.75) {
       int t = int(texelFetch(uTeam, ivec2(id, 0), 0).r * 255.0 + 0.5);
-      if (t == 1 || t == 2) { oCol = vec4(uRim[t - 1], 1.0); return; }
+      if (t == 1 || t == 2) {
+        // The line stays darker than the unit's inside (LW texels in, away from the outside neighbour) and not
+        // lighter than the outside: else its darker step, else ink (track U; render.e2e outline rule, which
+        // the fixed team colour failed on dark creep bodies at dusk: lane-dusk 71%).
+        vec3 tc = uRim[t - 1];
+        if (uHasLit != 0) {
+          ivec2 D4[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+          bool found = false;
+          for (int j = 1; j <= 2 && !found; j++) for (int k = 0; k < 4; k++) {
+            if (j > LW) break;
+            ivec2 qo = clamp(p + D4[k] * j, ivec2(0), sz);
+            vec4 qn = texelFetch(uNrm, qo, 0);
+            if (qo == p || int(qn.a * 255.0 + 0.5) == id) continue;
+            // the outside is j texels away: the inside is the first texel past the LW-wide line
+            ivec2 qi = clamp(p - D4[k] * (LW + 1 - j), ivec2(0), sz);
+            float li = lumaOf(finalAt(qi)), lo = lumaOf(finalAt(qo));
+            float lim = min(li - RIM_IN, lo + RIM_OUT);
+            if (lumaOf(tc) > lim) tc = lumaOf(uRimD[t - 1]) <= lim ? uRimD[t - 1] : INK;
+            found = true;
+            break;
+          }
+        }
+        oCol = vec4(tc, 1.0); return;
+      }
     }
   }
   // Hero night halo (playtest, hero readability): at night a pixel just outside a hero's silhouette (not a

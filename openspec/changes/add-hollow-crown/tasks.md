@@ -478,3 +478,13 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] Decide the DPR 3 drawing buffer on a real phone (about +13% frame time in SwiftShader); cap Medium at DPR 2 if it costs there
 - [ ] Real phone and real GPU checks
 
+
+## Track U: units at night, larger heroes, DPR 2 on Medium (2026-12-14)
+
+- [x] Night floor and lamp- or moon-side rim on units (`lightpass.js`): look.mjs 1080p Medium unit contrast day 0.186, dusk 0.194, night 0.220 (50caf877 0.184 / 0.139 / 0.189, head 0.187 / 0.183 / 0.177)
+- [x] Team line judged on the final palette colours, with a darker team step (`unitmarks`): render.e2e 15/15, outline rule lane-dusk 98.9%, clash-night 98.3%, night 98.6% (was 71%)
+- [x] Heroes 1.25x their display height on desktop, 1.35x on phones (was 1.15); creeps unchanged; fighters.e2e sets aside a hero strip a static in front cuts
+- [x] Medium and Low draw at DPR 2 at most (`canvasDpr`), High keeps DPR 3; DPR 3 phones on Medium back to 2bd31949 frame time and texel rows (render.test)
+- [x] Before and after shots, side-by-side pairs in `games/hollow-crown/log/shots/hires3/track-u-*`
+- [ ] Phone day unit contrast in look.mjs on the DPR 2 grid (0.152; head at DPR 3 0.213); real phone (D10)
+- [ ] Real GPU and real phone frame time
