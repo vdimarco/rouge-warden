@@ -399,6 +399,21 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Before and after shots, day and night, 1280x720 and 390x844 (`games/hollow-crown/shots/feedback-followup/ground-*`)
 - [ ] Real-device check of the blend's cost on a phone GPU
 
+## Integration: names, shop and ground (2026-12-14)
+
+- [x] Pull the three packages (names on top, shop in the world, ground blend) onto one branch; full node suite, every browser check in `qa/hollow-crown`, `bot.mjs 10 normal 1`
+- [x] Kill feed counts as HUD only where its heads draw (it kept names off 104 UI px of open ground; in a fight by the feed on 844x390 they faded to "LIS", "GOR") (`feed.js` `box`, `main.js` `beginDodge`)
+- [x] A name with no clear place takes the place a passing box (hint, banner, card) covers least, if under a third of the plate, before the faded 3-letter form (`worldui.js` `passingCover`)
+- [x] The move hint moves off the fixed HUD (it ran under the ally heads on 390x844 and hid the SLOW chip on 844x390); the status chips are fixed HUD for every passing box; a box with no spot beside a block scans up and down (`main.js` `drawHint`, `beginDodge`, `offHud`)
+- [x] The unit card keeps off the move hint as drawn this frame, not last frame's (teamfight.e2e caught a one-frame lag) (`card.js` `keepOut`)
+- [x] The minimap shop coin stays inside the map square (it hung past the edge on 390x844) (`minimap.js`)
+- [x] Shop card text fits both shops (the Veilwood shop is a stump, not a wagon) (`inspect.js`)
+- [x] `heroes-read.e2e` part `follow`: the player's own fight with the follow camera (seed 3, Hollin), 4 frames at three sizes
+- [x] One full match at 1280x720 with frames of the shop, the fountain and four teamfights
+- [ ] A passing box over a fight can still cover part of a name (the plate takes the least covered place); the hints could avoid name plates as well as the hero's own
+- [ ] On touch the shop sign covers part of the wagon; the sign is a 14 UI px label, not a 44 css px target
+- [ ] Real phone and real GPU checks of all three packages
+
 ## High pixels (playtest follow-up 2026-12-14, "higher res")
 
 - [x] Look up higher internal resolution under a pixel look, outline width in screen pixels, sel-out, tone shoulders, toon water foam and clustered thresholds; name the sources in `design.md`
@@ -430,4 +445,13 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] First-match hint on short landscape screens: toasts can still cover it
 - [ ] Pinch zoom and two-finger camera pan on touch
 - [ ] Real-phone check of the controls
+
+## Integration: phone controls, high pixels, names and shop (2026-12-14)
+
+- [x] Branch at f9b6fba5 holds 97254fc2 whole (no change to the render, shader, light pass, settings or text files since); the earlier integrator's unpushed work (names, feed box, card, minimap coin, shop text, heroes-read `follow`) applied on top, with its hint change merged into the phone hint search (`offHud` first on every layout)
+- [x] On touch the auto target's ring no longer sets the hovered unit, so a hero picked on the roster keeps its card (heroes-read heads failed 2 of 69 on 390x844 and 844x390); `st.ringId` is the unit under the ring (`main.js` `updateHover`, `touch-play.e2e.mjs`)
+- [x] Node suite, the browser checks in STATUS.md, `touch-play.e2e.mjs`, render, perf, dusk, `bot.mjs 10 normal 1`: known failures only
+- [x] Level-up + and the sword button at the high pixel size on 6 phone layouts: same 44 and 56 to 74 css px as on fine, none covered
+- [x] One full match by touch at 844x390 to the result screen (Victory 8:38, 12 of 12 points by +, 26 auto attack starts, 33 last hits, no page error); one full match with the mouse at 1280x720 to the Defeat screen at 9:23 (0 auto attack, 12 points by the panel +, no page error)
+- [ ] Real phone and real GPU checks
 

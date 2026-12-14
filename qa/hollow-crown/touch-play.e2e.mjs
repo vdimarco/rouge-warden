@@ -166,7 +166,7 @@ async function play(browser, S) {
     const taps = (await since(n)).filter((k) => /attack|tap/.test(k.type));
     assert(!taps.length, 'an attack or tap command was sent: ' + JSON.stringify(taps));
     assert(!after || after.dead || after.hp < before.hp, `creep HP ${before.hp} -> ${after && after.hp}`);
-    const ring = await page.evaluate(() => window.__hcApp.st.hoverId);
+    const ring = await page.evaluate(() => window.__hcApp.st.ringId); // the unit under the red ring
     assert(!after || after.dead || ring === creep, 'target ring on ' + ring + ', not on the creep ' + creep);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/touch-play-${tag}-auto.png` });
     return `creep at 1.4 tiles: auto attack at tick ${ev.tick}; HP ${Math.round(before.hp)} -> ${after ? Math.round(after.hp) : 'dead'}; hero order ${h.order}`;

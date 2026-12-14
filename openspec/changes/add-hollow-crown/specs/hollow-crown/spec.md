@@ -440,6 +440,18 @@ The game SHALL play with mouse and keyboard (right-click move and attack, A atta
 - WHEN an enemy creep stands in the idle hero's attack range
 - THEN the hero does not attack it by itself; on a phone (a coarse pointer, or after a touch) the same hero attacks it
 
+#### Scenario: Auto attack keeps a hero picked on the roster
+
+- GIVEN a phone with the hero auto attacking a creep (the target mark under the creep)
+- WHEN the player taps the heads, then an enemy hero's row on the roster
+- THEN the unit card shows that hero, not the hero's attack target, and the target mark stays under the creep; check: `heroes-read.e2e.mjs` heads part at 390x844 and 844x390, `touch-play.e2e.mjs` auto attack (`st.ringId`)
+
+#### Scenario: A whole match by touch
+
+- GIVEN a phone at 844x390 (390x844 turned), Medium graphics with the high pixel size, touch events only
+- WHEN the player plays a 3v3 match to its end with ground taps, ability taps, the attack and recall buttons and the level-up +, never tapping a foe
+- THEN every skill point is spent on a + (12 of 12 at level 12), the hero attacks and last-hits by itself, the result screen opens, and the page logs no error
+
 #### Scenario: Nothing covers a level-up button
 
 - GIVEN a phone in any supported layout (Playwright iPhone 13, iPhone SE, Pixel 7 and Galaxy S9+ presets in both orientations, 320x568, 360x640 and their landscape) at match start, with a free skill point, the first-match hint and the TAP TO SHOP sign showing
@@ -1261,6 +1273,12 @@ Every hero on screen SHALL show its name over its health bar in its team colour,
 - THEN every seen hero on screen that no HUD box hides has a name plate at full strength with at least its first 3 letters, every pixel of each plate is the plate's ink or its letter colour (no glyph, glow, outline, team mark, leader line or other plate drawn over it), no HUD box covers it, and no hit number overlaps a plate or another hit number (`heroes-read.e2e.mjs`)
 - AND the same holds in 3 teamfight frames of a real 5v5 bot match with a fixed seed, with no staging
 
+#### Scenario: Names in the player's own fight, with the follow camera
+
+- GIVEN a real 5v5 bot match (seed 3, Hollin, Emberhold) and the camera that follows the player's hero, with the first-match move hint gone
+- WHEN the player's first fight (2 or more seen enemies and 3 or more allies within 7 tiles) is drawn at 1280x720, 390x844 or 844x390, including a fight beside the kill feed and the ally heads
+- THEN in 4 frames every seen hero on screen that no HUD box hides has a whole name plate at full strength, and the kill feed counts as HUD only where its heads draw (`heroes-read.e2e.mjs`, part `follow`)
+
 #### Scenario: A name under the HUD does not count
 
 - GIVEN the label keep-out switched off and an ally moved so that its name plate sits on the hero panel
@@ -1329,7 +1347,7 @@ Each team's shop building SHALL be drawn at its base with no health bar. The min
 
 - GIVEN a match
 - WHEN the minimap is drawn
-- THEN both shops are listed as kind 'shop' and drawn as a coin icon
+- THEN both shops are listed as kind 'shop' and drawn as a coin icon, beside its fountain's plus and inside the map square at every layout (390x844 included)
 - WHEN the hero stands near its shop with 3000 gold
 - THEN the shop sign shows inside the safe area and off every HUD block
 - AND with 0 gold, or far from the shop, the sign does not show (`shop-world.e2e.mjs`)

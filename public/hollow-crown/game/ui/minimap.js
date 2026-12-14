@@ -106,6 +106,19 @@ export function drawMinimap(ui, rect, m, io = NONE) {
         if (o.kind !== 'fountain' || o.team !== s.team) continue;
         const fx = sx(o.x), fy = sz(o.z), dx = cx - fx, dy = cy - fy, d = Math.hypot(dx, dy);
         if (d < SHOP_GAP) { const k = d > 0.5 ? SHOP_GAP / d : 0; cx = d > 0.5 ? Math.round(fx + dx * k) : fx + SHOP_GAP; cy = d > 0.5 ? Math.round(fy + dy * k) : fy; }
+        // the coin (4 px round its centre) stays on the map square: a push past its edge (a fountain in a
+        // corner, 390x844) goes along the edge instead, still SHOP_GAP px from the fountain when it can
+        const lo = 4, hiX = n - 5, hiY = n - 5;
+        if (cx - x0 < lo || cx - x0 > hiX || cy - y0 < lo || cy - y0 > hiY) {
+          const ix = Math.min(x0 + hiX, Math.max(x0 + lo, cx)), iy = Math.min(y0 + hiY, Math.max(y0 + lo, cy));
+          const ox = ix - fx, oy = iy - fy, need = SHOP_GAP * SHOP_GAP - ox * ox - oy * oy;
+          cx = ix; cy = iy;
+          if (need > 0) {
+            const s2 = Math.ceil(Math.sqrt(need)), onX = cx - x0 === lo || cx - x0 === hiX; // on a side edge: slide up or down
+            if (onX) cy = Math.min(y0 + hiY, Math.max(y0 + lo, cy + (cy - y0 < n / 2 ? s2 : -s2)));
+            else cx = Math.min(x0 + hiX, Math.max(x0 + lo, cx + (cx - x0 < n / 2 ? s2 : -s2)));
+          }
+        }
       }
       shopIcon(ui, cx, cy, s.team === myTeam);
       continue;

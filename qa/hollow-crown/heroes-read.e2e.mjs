@@ -3,7 +3,7 @@
 // Run (site served): NODE_PATH=qa/browser/node_modules node qa/hollow-crown/heroes-read.e2e.mjs
 // Env: SITE_URL, SIZES=1280x720,390x844,844x390, SHOTS=<dir> (pictures of each size, day and night),
 //   TAG (shot name prefix, e.g. before- or after-), QUALITY (default medium, with the fine pixels a player gets),
-//   ONLY=clump,busy,hud,bot,heads (parts to run; default all), BOT_SEED (default 7).
+//   ONLY=clump,busy,hud,bot,follow,heads (parts to run; default all), BOT_SEED (default 7).
 //
 // Stages:
 //  clump  a 5v5 bot match (seed 4, Brannoc, Emberhold) runs to 1:15, then every hero but the farthest enemy is
@@ -17,6 +17,8 @@
 //  bot    a real 5v5 bot match with a fixed seed (BOT_SEED), no staging: the sim runs until a teamfight
 //         (3 or more heroes of each team within 7 tiles, at least 5 of them seen by the player's team), the
 //         camera centres on it, and 3 frames 6 ticks apart are checked.
+//  follow a real 5v5 bot match (seed 3, Hollin) with the player's own follow camera: the player's first fight,
+//         4 frames 5 ticks apart (a fight beside the kill feed and the ally heads on 844x390).
 //
 // "Readable" (every seen hero whose feet are on screen, below the top HUD strip, and not hidden under a HUD box): it has a label with alpha 1
 // and at least the first 3 letters of its name in its side's colour; every pixel of the plate in the drawn
@@ -36,7 +38,7 @@ const SHOTS = process.env.SHOTS || '';
 const TAG = process.env.TAG || '';
 const QUALITY = process.env.QUALITY || 'medium';
 const BOT_SEED = +(process.env.BOT_SEED || 7);
-const ONLY = new Set((process.env.ONLY || 'clump,busy,hud,bot,heads').split(','));
+const ONLY = new Set((process.env.ONLY || 'clump,busy,hud,bot,follow,heads').split(','));
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const ALL = {
   '1280x720': { width: 1280, height: 720, dpr: 1, touch: false },
@@ -515,6 +517,44 @@ async function main() {
           const F = r.frames[k];
           await check(`${S.name}: bot match frame ${k + 1} (${F.time.toFixed(1)} s, ${F.live} casts in the last 20 ticks): every seen hero readable`, async () => readableNote(F.fr, 3));
         }
+      }
+    }
+
+    if (ONLY.has('follow')) {
+      // The player's own follow camera (integration review): a real fight is often near the HUD (the kill feed,
+      // the ally heads), where the 'bot' part's centred camera never looks. Seed 3, Hollin, Emberhold: the
+      // player's first fight with 2+ seen enemies and 3+ allies within 7 tiles and 2+ casts in 30 ticks.
+      const r = await page.evaluate(async () => {
+        const hc = window.__hc, app = window.__hcApp;
+        await hc.start({ hero: 'hollin', side: 'emberhold', seed: 3, bot: true, size: 5 });
+        app.st.hint = null; // a player reads the first-match move hint for 25 s; it is long gone at a fight
+        const m = app.match, w = m.ctx.world, f = w.f, mf = app.mirror.f, me = m.player.id;
+        const casts = []; m.ctx.events.on('castStart', (e) => casts.push({ unit: e.unit, tick: m.ctx.tick }));
+        let fight = null;
+        for (let t = 0; t < 30 * 60 * 9 && !fight; t++) {
+          app.frameInput(1 / 30); app.step(1);
+          if (t % 10 || !w.alive(me)) continue;
+          const px = f.x[me & 4095], pz = f.z[me & 4095];
+          const hs = m.heroes.filter((h) => w.alive(h.id) && Math.hypot(f.x[h.id & 4095] - px, f.z[h.id & 4095] - pz) < 7);
+          const en = hs.filter((h) => h.team !== m.player.team && mf.seen[h.id & 4095] === 1).length, al = hs.length - hs.filter((h) => h.team !== m.player.team).length;
+          if (en >= 2 && al >= 3 && casts.filter((c) => m.ctx.tick - c.tick < 30).length >= 2) fight = { t, en, al };
+        }
+        if (!fight) return { fight: null };
+        const frames = [];
+        for (let k = 0; k < 4; k++) {
+          for (let j = 0; j < 5; j++) { app.frameInput(1 / 30); app.step(1); hc.render(); }
+          frames.push({ fr: window.__hr.read(), time: m.ctx.tick / 30 });
+        }
+        return { fight, frames };
+      });
+      await shot(page, `follow-${S.name}`);
+      await check(`${S.name}: own camera (seed 3, Hollin): the player's fight is found`, async () => {
+        assert(r.fight, 'no fight in 9 minutes');
+        return `at ${(r.fight.t / 30).toFixed(0)} s: ${r.fight.en} enemies seen, ${r.fight.al} allies within 7 tiles`;
+      });
+      if (r.fight) for (let k = 0; k < r.frames.length; k++) {
+        const F = r.frames[k];
+        await check(`${S.name}: own camera frame ${k + 1} (${F.time.toFixed(1)} s): every seen hero readable`, async () => readableNote(F.fr, 2));
       }
     }
 

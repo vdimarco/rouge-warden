@@ -147,16 +147,21 @@ let combat = false;
 export function setCardCombat(on) { combat = !!on; }
 const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const TRY = { x: 0, y: 0, w: 0, h: 0 };
-function keepOut(ui, x, y, w, h, s) {
+// avoid: the move hint as drawn this frame (main.js), used in place of last frame's 'hint:move' widget, so the card
+// does not trail the hint by a frame when the hint moves (integration: a teamfight frame drawn after a sim gap)
+function keepOut(ui, x, y, w, h, s, avoid) {
   const list = ui.widgets || [];
+  const now = avoid !== undefined;
   TRY.x = x; TRY.w = w; TRY.h = h; TRY.y = y;
   for (let pass = 0; pass < 6; pass++) {
     let moved = false;
     for (let i = 0; i < list.length; i++) {
       const r = list[i], id = r.id;
       if (!id || !(CARD_AVOID.includes(id) || id.startsWith('hud:ally:') || id.startsWith('hud:enemy:'))) continue;
+      if (now && id === 'hint:move') continue;
       if (hit(TRY, r)) { TRY.y = r.y + r.h + 2; moved = true; }
     }
+    if (now && avoid && avoid.w > 0 && hit(TRY, avoid)) { TRY.y = avoid.y + avoid.h + 2; moved = true; }
     if (!moved) break;
   }
   return Math.max(s.y, Math.min(TRY.y, s.y + s.h - h));
@@ -196,7 +201,7 @@ export function drawUnitCard(ui, L, c, opts = {}) {
   else h = 14 + (roleLine ? 10 : 0) + 8 + (hasMana ? 6 : 0) + 10 + (hasItems ? 11 : 0) + (hasSt ? 13 : 0) + 4;
   let x = opts.x ?? s.x + 2, y = opts.y ?? s.y + 2;
   x = Math.max(s.x, Math.min(x, s.x + s.w - w)); y = Math.max(s.y, Math.min(y, s.y + s.h - h));
-  y = keepOut(ui, x, y, w, h, s);
+  y = keepOut(ui, x, y, w, h, s, opts.avoid);
   ui.panel(x, y, w, h, { style: 'plain', id: 'card' });
   if (opts.pinned) { ui.rect(x + w - 6, y + 3, 3, 3, N.gold); }
   if (slim) {
@@ -253,7 +258,7 @@ function drawDescCard(ui, L, c, opts) {
   const h = 14 + lines.length * 10 + 3;
   let x = opts.x ?? s.x + 2, y = opts.y ?? s.y + 2;
   x = Math.max(s.x, Math.min(x, s.x + s.w - w)); y = Math.max(s.y, Math.min(y, s.y + s.h - h));
-  y = keepOut(ui, x, y, w, h, s);
+  y = keepOut(ui, x, y, w, h, s, opts.avoid);
   ui.panel(x, y, w, h, { style: 'plain', id: 'card' });
   if (opts.pinned) { ui.rect(x + w - 6, y + 3, 3, 3, N.gold); }
   lbl(ui, fit(ui, c.name, w - 8 - (opts.pinned ? 6 : 0)), x + 4, y + 4, REL_COLOR[c.rel] || 0xfff1c9ff | 0, 'card:name');

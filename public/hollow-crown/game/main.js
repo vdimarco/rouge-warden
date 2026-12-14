@@ -11,7 +11,6 @@
 // ?debug (F-key toggles and the perf HUD without ?test).
 import { createLoop, createRng, CONFIG, createLog, hex } from '../engine/core/index.js';
 import { createRenderer, lastLabels } from '../engine/render/index.js';
-import { SIZES as HUD_SIZES } from './ui/hud-layout.js';
 import { PIXEL_SIZES } from '../engine/render/size.js';
 import { createLighting, createFogTextures } from '../engine/light/index.js';
 import { createInput, createActions, createPicker, createTouchControls, createPadControls } from '../engine/input/index.js';
@@ -1289,6 +1288,7 @@ export function boot(canvas, opts = {}) {
     pulseRing.color = MARK_COLOR[st.match.player.team] || MARK_COLOR[0];
     decals.push(pulseInk, pulseRing);
   }
+  const HINT_MOVE_R = { x: 0, y: 0, w: 0, h: 0 }, CARD_O = { x: 0, y: 0, pinned: false, avoid: null }; // the move hint this frame, for the card
   const HINT_TOUCH = ['Tap the ground to move', 'Tap a foe to attack'];
   // with Auto attack on (the phone default) the hero hits foes in reach by itself
   const HINT_AUTO = ['Tap the ground to move', 'Your hero attacks foes in reach'];
@@ -1320,7 +1320,9 @@ export function boot(canvas, opts = {}) {
       if (st.touch) starts.push([Sa.x + 2, Sa.y + Sa.h - 2 - bh]);
       for (const [sx, sy] of starts) {
         let x0 = sx, y0 = sy;
-        if (st.touch) { y0 = offHud(L, x0, y0, bw, bh, null); x0 = DODGE.x; }
+        // off the fixed HUD first (integration review: on 390x844 the ally heads cut "TAP THE GROUND TO MOV",
+        // on 844x390 the box hid the SLOW chip), then off the player's own hero
+        y0 = offHud(L, x0, y0, bw, bh, null); x0 = DODGE.x;
         const yy = dodgeSelf(L, x0, y0, bw, bh, true, 0), xx = DODGE.x;
         let g = 1;
         for (let j = 0; g && j < staticN; j++) if (hitsR(xx, yy, bw, bh, STATIC_R[j])) g = 0;
@@ -1331,6 +1333,7 @@ export function boot(canvas, opts = {}) {
       }
     }
     LASTX[0] = x; LASTY[0] = y;
+    HINT_MOVE_R.x = x; HINT_MOVE_R.y = y; HINT_MOVE_R.w = pw; HINT_MOVE_R.h = ph;
     notePassing(x, y, pw, ph);
     ui.panel(x, y, pw, ph, { style: 'plain', id: 'hint:move' });
     for (let i = 0; i < lines.length; i++) ui.label(lines[i], x + Math.floor(pw / 2), y + 5 + i * 10, { align: 'center', color: i ? 'text' : 'gold', id: 'hint:line:' + i });
@@ -1557,6 +1560,7 @@ export function boot(canvas, opts = {}) {
     vm.headMark = st.pinHead;
     const out = drawHud(ui, L, vm, io);
     st.hudOut = out;
+    if (st.overlay !== 'shop') feed.tick(frame.dt); // before beginDodge: its feed box is the one drawn below
     beginDodge(L, out);
     // Heads (playtest "who the heroes are"): hover shows that hero's card, a click pins it (again: unpins);
     // on touch the head rows open the roster.
@@ -1585,9 +1589,8 @@ export function boot(canvas, opts = {}) {
     // An ability icon arms the aim (P3A, PLAY-4); before, it cast on the hero's own feet.
     if (out.ability != null) command({ type: 'arm', slot: SLOT_KEYS[out.ability] ?? out.ability, src: 'hud' });
     if (st.overlay !== 'shop') {
-      const fr = feed.draw(ui, L, frame.dt, st.touch);
-      // the feed's lines are fixed HUD for the name labels (critic: heads in the feed covered names)
-      if (fr) { const q = rectPool(STATIC_R, staticN++); q.x = fr.x; q.y = fr.y; q.w = fr.w; q.h = feed.list.length * FEED_LINE_H; }
+      // the feed's heads are fixed HUD for the name labels and the passing boxes (beginDodge)
+      feed.draw(ui, L, 0, st.touch); // aged by feed.tick before beginDodge
       banners.draw(ui, L, frame.dt, st.touch, placeBanner);
     }
     // the roster first, so a hero picked on it shows its card in the same frame
@@ -1655,7 +1658,8 @@ export function boot(canvas, opts = {}) {
     else { x = L.safe.x + 2; y = L.safe.y + 40; }
     // off the player's own hero and its name (playtest: heroes), at the last card's size
     if (CARD_RECT.w) { y = dodgeSelf(L, x, y, CARD_RECT.w, CARD_RECT.h, true, 3); x = DODGE.x; }
-    const d = drawUnitCard(ui, L, c, { x, y, pinned: id === st.pinned });
+    CARD_O.x = x; CARD_O.y = y; CARD_O.pinned = id === st.pinned; CARD_O.avoid = st.hint ? HINT_MOVE_R : null;
+    const d = drawUnitCard(ui, L, c, CARD_O);
     if (d) { CARD_RECT.x = d.x; CARD_RECT.y = d.y; CARD_RECT.w = d.w; CARD_RECT.h = d.h; st.cardRect = CARD_RECT; notePassing(d.x, d.y, d.w, d.h); }
   }
 
@@ -1665,7 +1669,6 @@ export function boot(canvas, opts = {}) {
   // px, from the last frame. dodgeSelf moves a box that would cover it (or a passing box placed earlier this
   // frame) to the nearest free height above or below; with no free height it stays. The other heroes' labels
   // keep out of every HUD box (labelKeepOut -> renderer.setLabelKeepOut); the own label only of the fixed HUD.
-  const FEED_LINE_H = HUD_SIZES.feed.lineH;
   const SELF_ZONE = { x: 0, y: 0, w: 0, h: 0 }, SELF_CSS = { x: 0, y: 0, w: 0, h: 0 };
   const PASS_R = [], STATIC_R = [], SOFT_R = [];
   let passN = 0, staticN = 0, softN = 0, selfZoneOn = false;
@@ -1680,6 +1683,13 @@ export function boot(canvas, opts = {}) {
       if (!r || !r.w) continue;
       const q = rectPool(STATIC_R, staticN++); q.x = r.x; q.y = r.y; q.w = r.w; q.h = r.h;
     }
+    // the kill feed's heads (critic: they covered names; integration: the item hint drew under them on 844x390)
+    const fb = st.overlay !== 'shop' && feed.box(L, st.touch);
+    if (fb) { const q = rectPool(STATIC_R, staticN++); q.x = fb.x; q.y = fb.y; q.w = fb.w; q.h = fb.h; }
+    // the status chips (SLOW, ...) by the hero panel: fixed HUD for the labels and every passing box (a hint moved
+    // off the own hero by dodgeSelf landed back on them on 844x390)
+    const sr = out && out.statusRect;
+    if (sr && sr.w) { const q = rectPool(STATIC_R, staticN++); q.x = sr.x; q.y = sr.y; q.w = sr.w; q.h = sr.h; }
     const tl = out && out.tl;
     if (tl) {
       const add = (c) => { if (!c || !c.w) return; const [x0, y0] = L.toUi(c.x, c.y), [x1, y1] = L.toUi(c.x + c.w, c.y + c.h); const q = rectPool(STATIC_R, staticN++); q.x = Math.floor(x0); q.y = Math.floor(y0); q.w = Math.ceil(x1) - q.x; q.h = Math.ceil(y1) - q.y; };
@@ -1790,6 +1800,15 @@ export function boot(canvas, opts = {}) {
       }
       seeds = next.slice(0, 16);
     }
+    // none: the nearest free spot up or down the safe area at the same x, then at x moved to either side
+    // (integration: with the kill feed counted as HUD, on 844x390 the sides of the blocks were all taken)
+    if (bestD === Infinity) {
+      for (const xx of [x, S.x + 2, S.x + S.w - 2 - w]) for (let yy = S.y + 1; yy + h <= S.y + S.h - 1; yy += 2) {
+        if (!inside(xx, yy) || hits(xx, yy)) continue;
+        const d = Math.abs(xx - x) + Math.abs(yy - y);
+        if (d < bestD) { bestD = d; bx = xx; by = yy; }
+      }
+    }
     DODGE.x = bx;
     return by;
   }
@@ -1807,7 +1826,6 @@ export function boot(canvas, opts = {}) {
     for (let j = 0; j < staticN; j++) put(STATIC_R[j], false);
     for (let j = 0; j < passN; j++) put(PASS_R[j], true);
     if (out && out.tipRect) put(out.tipRect, true);
-    if (out && out.statusRect) put(out.statusRect, false); // the status chips (SLOW, ...) by the hero panel
     renderer.setLabelKeepOut(KO_CSS, n, KO_PASS);
   }
   // A css rect in UI px (whole pixels, rounded outward).
@@ -2024,6 +2042,9 @@ export function boot(canvas, opts = {}) {
     }
     // Touch (phone controls fix, 2026-12-14): the red ring under the foe the hero is attacking (an auto target,
     // an attack-move pick or a tapped foe), the same mark a mouse hover draws.
+    // The ring only: st.hoverId stays the finger's pick, so a hero pinned on the roster keeps its card (the card
+    // falls back to the attack target itself; integration: the auto target's card replaced a roster pick).
+    const picked = i;
     if (st.touch && i < 0 && st.match && st.mirror) {
       const w = st.match.ctx.world, f = w.f, me = st.match.player.id;
       if (w.alive(me)) {
@@ -2033,7 +2054,8 @@ export function boot(canvas, opts = {}) {
       }
     }
     selection.setHover(i);
-    st.hoverId = i >= 0 && st.mirror ? st.mirror.idOf(i) : -1;
+    st.ringId = i >= 0 && st.mirror ? st.mirror.idOf(i) : -1; // the unit under the hover ring (sim id)
+    st.hoverId = picked >= 0 && st.mirror ? st.mirror.idOf(picked) : -1;
   }
 
   const mood = {};

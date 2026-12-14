@@ -8,7 +8,8 @@
 //   overlap; self: the player's own hero (gold plate frame and a gold marker over it) }
 // Name labels are laid out after every bar is projected: by prio, each plate takes the first free place of
 // full name (over the bar, half a plate left or right, one plate higher, higher and left or right), then the
-// same places with the short name, then far places (full, then short); with none free it draws short at
+// same places with the short name, then far places (full, then short); with none free, the place a passing
+// HUD box (hint, banner, card) covers least, if under a third of the plate; with none of those it draws short at
 // FADE_ALPHA where no whole plate covers it, else not at all (a covered plate showed 2 letters). A plate away
 // from its bar gets a leader, a 1 px line in its colour down to the bar; leaders draw before every plate.
 // Places under a HUD box (setLabelKeepOut, the last frame's HUD) are not free; the player's own
@@ -207,15 +208,27 @@ function noteLabel(b) {
   return true;
 }
 // A plate (base px, bottom-left x, y; w + 2 LU by LABEL_H LU, with the own marker over it) under a HUD box?
-function underHud(x, y, w, self) {
+// skipPassing: passing boxes do not count (the own plate always; other plates in the second round).
+function underHud(x, y, w, self, skipPassing = self) {
   const pw = 2 * LU, ph = (LABEL_H + (self ? 5 : 0)) * LU;
   const x0 = x * M + OXK, y0 = y * M + OYK, x1 = (x + w + pw) * M + OXK, y1 = (y + ph) * M + OYK;
   for (let k = 0; k < koN; k++) {
-    if (self && KOT[k]) continue;
+    if (skipPassing && KOT[k]) continue;
     const o = k * 4;
     if (x0 < KO[o + 2] && KO[o] < x1 && y0 < KO[o + 3] && KO[o + 1] < y1) return true;
   }
   return false;
+}
+// The share of a plate (as underHud) under the passing boxes (overlaps added up; at most 1).
+function passingCover(x, y, w) {
+  const x0 = x * M + OXK, y0 = y * M + OYK, x1 = (x + w + 2 * LU) * M + OXK, y1 = (y + LABEL_H * LU) * M + OYK;
+  let a = 0;
+  for (let k = 0; k < koN; k++) {
+    if (!KOT[k]) continue;
+    const o = k * 4, ox = Math.min(x1, KO[o + 2]) - Math.max(x0, KO[o]), oy = Math.min(y1, KO[o + 3]) - Math.max(y0, KO[o + 1]);
+    if (ox > 0 && oy > 0) a += ox * oy;
+  }
+  return Math.min(1, a / ((x1 - x0) * (y1 - y0)));
 }
 let OXK = 0, OYK = 0; // the texel remainder of the label being placed
 // A plate (x, y bottom-left, w + 2 LU by LABEL_H LU, base px) overlaps a placed one (a label pixel apart at
@@ -269,6 +282,25 @@ function layLabels() {
       if (busy(x, y, w, j) || underHud(x, y, w, self)) continue;
       RX[k] = x; RY[k] = y; RW[k] = w; RN[k] = short ? -SHORT_N : 1; RA2[k] = 1; placed = true;
       LLEAD[k] = TRY_UP[c] !== 0 || TRY_DX[c] * TRY_DX[c] >= 1 ? 1 : 0;
+    }
+    // No place clear of plates and of every HUD box: the place (clear of plates and of the fixed HUD) that a
+    // passing box (a hint, a banner, the card) covers least, when that box hides under a third of the plate.
+    // The plate draws whole there and the passing box, on top, moves on; a faded 3-letter label could not be
+    // read (integration review, 844x390: a fight between the move hint and the item hint).
+    if (!placed && !self) {
+      let bestT = -1, best = 1 / 3;
+      for (let t = 0; t < 2 * NTRY; t++) {
+        const short = tryShort(t), w = short ? LS[k] : LW[k], c = tryC(t);
+        const x = tryX(k, w, c, pw, gap, maxX), y = tryY(k, c, ph, gap, top);
+        if (busy(x, y, w, j) || underHud(x, y, w, false, true)) continue;
+        const cov = passingCover(x, y, w);
+        if (cov < best) { best = cov; bestT = t; }
+      }
+      if (bestT >= 0) {
+        const short = tryShort(bestT), w = short ? LS[k] : LW[k], c = tryC(bestT);
+        RX[k] = tryX(k, w, c, pw, gap, maxX); RY[k] = tryY(k, c, ph, gap, top); RW[k] = w; RN[k] = short ? -SHORT_N : 1; RA2[k] = 1; placed = true;
+        LLEAD[k] = TRY_UP[c] !== 0 || TRY_DX[c] * TRY_DX[c] >= 1 ? 1 : 0;
+      }
     }
     if (!placed && self) {
       const w = LW[k];

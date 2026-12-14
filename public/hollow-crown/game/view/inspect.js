@@ -28,7 +28,7 @@ export const FOUNTAIN_DESC = Object.freeze({
 // The shop (playtest follow-up: the shop wagon was never drawn), for its card.
 export const SHOP_NAME = 'Shop';
 export const SHOP_DESC = Object.freeze({
-  own: 'Buy and sell items here. Click or tap the wagon, or press the shop key, to open it.',
+  own: 'Buy and sell items here. Click or tap it, or press the shop key, to open it.',
   foe: 'The enemy side buys its items here.',
 });
 
