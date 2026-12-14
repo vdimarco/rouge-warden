@@ -15,13 +15,13 @@
 // 2-column pattern). The area is capped at MAX_HIGH_AREA (phones: 1688x780 device px gives D 1.75). Unit lines
 // are 1 texel at 'high' (line in the result), round(D) texels elsewhere.
 // Whole scale (graphics round 2, 2026-12-14): the drawing buffer is in physical pixels up to DPR 3
-// (gl/context.js MAX_DPR), and at 'high' a scale of 1.5 device px a texel or more snaps to a whole number:
-// the next whole scale down (more texels) when its area fits the cap (5% slack), else the next one up. Sharp-bilinear
-// blends one device px at every texel edge that falls inside a pixel, so a 1.714 or 2.5 scale drew soft,
-// uneven pixels on phones (the Unity 2D Pixel Perfect Camera rule: a reference resolution shown at a whole
-// upscale). Under 1.5 (1280x720 at 1.33) no whole scale fits the budget, so sharp-bilinear stays. The cap
-// is MAX_HIGH_AREA on Medium and MAX_HIGH_AREA_HQ on High graphics, so a DPR 3 phone (2532x1170) draws
-// 1266x585 texels at exactly 2 px on High and 844x390 at exactly 3 px on Medium (the Medium frame budget).
+// (gl/context.js MAX_DPR), and at 'high' a scale of 1.5 device px a texel or more snaps to the next whole
+// scale down (more texels) when its area fits the cap (5% slack); the Unity 2D Pixel Perfect Camera rule of a
+// whole upscale. It never snaps up: round 2 first did, and that took 14 to 25% of the texel rows from every
+// phone and from 1440p (critic, iPhone 13 at DPR 3: 457 -> 392 rows, Pixel 7 466 -> 363, iPhone SE 502 -> 377),
+// so the player's "higher res" went backwards. When no whole scale down fits, the fractional scale stays and
+// the sharp-bilinear upscale draws it (1 device px blended at a texel edge). One cap (MAX_HIGH_AREA) for
+// Medium and High graphics: a separate High cap drew 1266x585 on DPR 3 phones for +38% frame time.
 // The target gets a 1-texel margin on every side for the sub-texel shift.
 import { CONFIG } from '../core/config.js';
 
@@ -32,7 +32,6 @@ const MAX_AREA = 160000;
 export const MAX_FINE_AREA = 440000;
 export const HIGH_ROWS = 540;
 export const MAX_HIGH_AREA = 560000;
-export const MAX_HIGH_AREA_HQ = 760000;
 // The whole scale down may pass the cap by this share (2214x1006 went 560,045 texels at scale 2, over by 45, to scale 3).
 const WHOLE_SLACK = 1.05;
 export const LOW_DETAIL = 1;
@@ -77,13 +76,13 @@ export function lowResSize(deviceW, deviceH, opts = {}) {
   d = Math.max(1, Math.min(d, s));
   const cells = (n, dd) => Math.ceil((n * dd) / s - 1e-9);
   const fineArea = (dd) => (cells(deviceW, dd) + 2) * (cells(deviceH, dd) + 2);
-  const cap = high ? (opts.quality === 'high' ? MAX_HIGH_AREA_HQ : MAX_HIGH_AREA) : MAX_FINE_AREA;
+  const cap = high ? MAX_HIGH_AREA : MAX_FINE_AREA;
   while (d > 1 && fineArea(d) > cap) d = Math.max(1, Math.ceil(d * 4 - 1) / 4);
   if (high && d > 1) {
     const sc = s / d;
     if (sc >= 1.5 - 1e-9 && Math.abs(sc - Math.round(sc)) > 1e-6) {
       const dn = s / Math.floor(sc);
-      d = Math.floor(sc) >= 1 && dn <= s && fineArea(dn) <= cap * WHOLE_SLACK ? dn : s / Math.ceil(sc);
+      if (dn <= s && fineArea(dn) <= cap * WHOLE_SLACK) d = dn; // never up: that loses texel rows
     }
   }
   const scale = s / d;

@@ -216,11 +216,14 @@ Every frame SHALL be rendered in 3D at a low resolution and scaled up with texel
 - AND a pan moves the image smoothly with no texel changing colour on static ground (sharp-bilinear upscale, checked by shimmer.e2e)
 - AND the settings offer fine, small, medium and large, and large shows the old big pixels
 
-#### Scenario: High pixels land on whole screen pixels
+#### Scenario: High pixels draw on the phone's own pixels and never lose texel rows
 
-- GIVEN a phone of 844 x 390 css pixels at device pixel ratio 3, Medium graphics, the high pixel size
+- GIVEN a phone of 844 x 390 css pixels at device pixel ratio 3, Medium or High graphics, the high pixel size
 - WHEN a match is shown
-- THEN the canvas has 2532 x 1170 pixels and the world is drawn at 844 x 390 texels, exactly 3 pixels each (1266 x 585 at exactly 2 on High graphics); at ratio 2 it is 844 x 390 texels at exactly 2 pixels
+- THEN the canvas has 2532 x 1170 pixels and the world is drawn at about 1013 x 468 texels (2.5 screen pixels each), no fewer texel rows than before the ratio cap went to 3 (457)
+- AND a Pixel 7 in landscape (ratio 2.625) shows at least 464 texel rows and an iPhone SE in landscape (ratio 2) at least 500, on Medium and on High (render.test)
+- AND a whole scale is used only where it adds texels: a screen never snaps to a coarser whole scale
+- AND a hero name plate is no larger on screen than before the ratio cap went to 3
 - AND the HUD keeps its css size and every UI pixel is a whole number of screen pixels
 - AND a unit shows a one-texel team line inside a one-texel ink line, and health bars keep their classic length on screen (render.test, fighters.e2e on high)
 

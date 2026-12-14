@@ -80,22 +80,25 @@ check('pixelSize fine: twice the texels of medium at the same framing, sharp-bil
   }
 });
 
-check('pixelSize high: about 540 texel rows, whole scale from 1.5 device px, capped area, 1-texel lines', () => {
+check('pixelSize high: about 540 texel rows, whole scale down when it fits, never fewer rows, capped area, 1-texel lines', () => {
   const hd = lowResSize(1920, 1080, { pixelSize: 'high' });
   assert.equal(hd.base, 5); assert.equal(hd.detail, 2.5); assert.equal(hd.scale, 2); assert.deepEqual(hd.view, [960, 540]);
   assert.equal(hd.line, 1);
   const m = lowResSize(1280, 720, { pixelSize: 'high' });
   assert.equal(m.base, 3); assert.equal(m.detail, 2.25); assert.deepEqual(m.view, [960, 540]);
-  // graphics round 2: a scale of 1.5 device px or more is whole (2560x1440: 2.67 -> 3)
+  // graphics round 2 fix: no snap up to a coarser whole scale (2560x1440 keeps 960x540 at 2.67, not 854x480 at 3)
   const q = lowResSize(2560, 1440, { pixelSize: 'high' });
-  assert.equal(q.scale, 3); assert.deepEqual(q.view, [854, 480]);
-  // a DPR 2 phone (844x390 css): 844x390 texels at exactly 2 device px (was D 1.75, 1.714 px, soft edges)
-  const phone = lowResSize(1688, 780, { pixelSize: 'high' });
-  assert.equal(phone.scale, 2, 'phone at a whole scale'); assert.deepEqual(phone.view, [844, 390]);
-  // a DPR 3 phone (MAX_DPR 3): Medium 3 px a texel (the 560k cap), High 2 px a texel (1266x585, MAX_HIGH_AREA_HQ)
-  const p3 = lowResSize(2532, 1170, { pixelSize: 'high', quality: 'medium' }), p3h = lowResSize(2532, 1170, { pixelSize: 'high', quality: 'high' });
-  assert.equal(p3.scale, 3); assert.deepEqual(p3.view, [844, 390]);
-  assert.equal(p3h.scale, 2); assert.deepEqual(p3h.view, [1266, 585]);
+  assert.deepEqual(q.view, [960, 540]);
+  // phones keep the rows they had before the DPR cap went to 3 (critic: iPhone 13 457, Pixel 7 466, iPhone SE 502)
+  const rows = (w, h, dpr, quality) => lowResSize(Math.round(w * dpr), Math.round(h * dpr), { pixelSize: 'high', quality }).view[1];
+  for (const quality of ['medium', 'high']) {
+    assert.ok(rows(844, 390, 3, quality) >= 455, `iPhone 13 DPR 3 ${quality}: ${rows(844, 390, 3, quality)} rows`);
+    assert.ok(rows(915, 412, 2.625, quality) >= 464, `Pixel 7 ${quality}: ${rows(915, 412, 2.625, quality)} rows`);
+    assert.ok(rows(667, 375, 2, quality) >= 500, `iPhone SE ${quality}: ${rows(667, 375, 2, quality)} rows`);
+    assert.ok(rows(740, 360, 3, quality) >= 480, `740x360 DPR 3 ${quality}: ${rows(740, 360, 3, quality)} rows`);
+  }
+  // one cap for Medium and High graphics (a High-only cap cost +38% frame time on DPR 3 phones)
+  assert.deepEqual(lowResSize(2532, 1170, { pixelSize: 'high', quality: 'high' }).view, lowResSize(2532, 1170, { pixelSize: 'high', quality: 'medium' }).view);
   assert.equal(MAX_DPR, 3);
   const low = lowResSize(1280, 720, { pixelSize: 'high', quality: 'low' });
   assert.equal(low.detail, 1, 'Low graphics keeps the classic grid'); assert.equal(low.scale, 3);
@@ -103,8 +106,12 @@ check('pixelSize high: about 540 texel rows, whole scale from 1.5 device px, cap
   for (const quality of ['medium', 'high']) for (let w = 200; w <= 4000; w += 53) for (const asp of [0.46, 0.75, 1.78, 2.2]) {
     const h = Math.max(120, Math.round(w / asp)), r = lowResSize(w, h, { pixelSize: 'high', quality }), f = lowResSize(w, h, { pixelSize: 'fine' });
     assert.ok(r.scale >= 1 && r.detail >= 1 && r.detail <= r.base + 1e-9, `detail ${r.detail} at ${w}x${h}`);
-    assert.ok(r.scale < 1.5 - 1e-9 || Math.abs(r.scale - Math.round(r.scale)) < 1e-6, `scale ${r.scale} not whole at ${w}x${h}`);
-    assert.ok(r.low[0] * r.low[1] <= (quality === 'high' ? 760000 : 560000) * 1.05 || r.detail === 1, `area ${r.low} at ${w}x${h}`);
+    if (r.scale >= 1.5 && Math.abs(r.scale - Math.round(r.scale)) > 1e-6) {
+      // a fractional scale only when the whole scale below it does not fit the cap
+      const fl = Math.floor(r.scale), area = (Math.ceil(w / fl) + 2) * (Math.ceil(h / fl) + 2);
+      assert.ok(area > 560000 * 1.05 || r.base / fl > r.base, `scale ${r.scale} at ${w}x${h} could be ${fl}`);
+    }
+    assert.ok(r.low[0] * r.low[1] <= 560000 * 1.05 || r.detail === 1, `area ${r.low} at ${w}x${h}`);
     assert.ok(r.view[0] * r.view[1] >= f.view[0] * f.view[1] * 0.65 || r.detail === 1, `high has far fewer texels than fine at ${w}x${h}`);
   }
 });
