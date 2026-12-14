@@ -7,11 +7,15 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   edgePan: true, quickCast: true, damageNumbers: true,
   graphics: 'medium', pixelSize: 'high', lights: 256, shadows: true, reducedMotion: false,
   colorblind: false,
+  // Phone controls (2026-12-14, "make it auto attack"): the idle hero attacks the nearest foe in reach by
+  // itself. 'auto': on for touch screens, off with a mouse; 'on' and 'off' for both.
+  autoAttack: 'auto',
 });
 // Settings read where they are used, every frame, with no app handler (R5 P5F): colorblind is read by
-// the team cue (game/ui/team-cue.js, teamCueDecals with settings.get('colorblind')). applySettings does
+// the team cue (game/ui/team-cue.js, teamCueDecals with settings.get('colorblind')), autoAttack by main.js
+// autoAttackOn(). applySettings does
 // not ask a handler for these.
-export const LIVE_SETTINGS = Object.freeze(['colorblind']);
+export const LIVE_SETTINGS = Object.freeze(['colorblind', 'autoAttack']);
 // Choice settings and their options (BIBLE 16: graphics level, pixel scale, lights cap). pixelSize is
 // the engine renderer's setPixelSize name; lights is a cap on lights a frame (GI applies the smaller of
 // this and the quality preset).
@@ -20,6 +24,7 @@ export const SETTINGS_CHOICES = Object.freeze({
   // high: about 540 rows of texels on any screen; fine: twice the pixels of medium; same framing (engine/render/size.js)
   pixelSize: ['high', 'fine', 'small', 'medium', 'large'],
   lights: [64, 128, 256],
+  autoAttack: ['auto', 'on', 'off'],
 });
 
 // The pixel size the renderer really draws for a graphics level (engine/render/size.js LOW_DETAIL): Low keeps

@@ -21,7 +21,8 @@ import { createDebug, DEBUG_KEYS } from '../engine/debug/index.js';
 import { loadPoseTables, mergeTables } from '../engine/anim/index.js';
 import { parseLevel } from '../engine/level/index.js';
 import { buildRecipe } from '../engine/mesh/index.js';
-import { visionDiscs, canCast } from '../engine/sim/index.js';
+import { visionDiscs, canCast, ORDER } from '../engine/sim/index.js';
+import { pickAutoTarget, shouldDrop, nearestEnemy } from './rules/auto-attack.js';
 import { standSpot, structureBodies, routeAround } from '../engine/nav/index.js';
 import { createSceneView, createStandinWorld, createGameCamera, createSelection, SCENES, SCENE_NAMES } from './view/index.js';
 import { createMatch } from './view/match.js';
@@ -596,6 +597,7 @@ export function boot(canvas, opts = {}) {
   function startMatch(p = {}) {
     if (!st.mapReady) throw new Error('the map is not loaded yet');
     endMatchView();
+    st.autoAtk = null;
     const side = p.side === 'veilwood' ? 'veilwood' : p.side === 'emberhold' ? 'emberhold' : (HEROES[p.hero] && HEROES[p.hero].faction) || 'emberhold';
     const m = createMatch({
       level: JSON.parse(levelJson), seed: p.seed ?? o.seed, side, hero: p.hero, difficulty: p.difficulty || 'normal', size: p.size || 3, playerBot: !!p.bot,
@@ -760,10 +762,13 @@ export function boot(canvas, opts = {}) {
       if (st.ending) endingStep();
       // A winner set outside a sim step (surrender) starts the ending too; before P3A the match froze.
       else if (m.winner() >= 0) { if (!st.result) startEnding(); }
-      else if (m.step()) {
-        st.mirror.sync();
-        st.simTime += CONFIG.dt;
-        if (m.winner() >= 0) startEnding();
+      else {
+        autoAttackStep(m);
+        if (m.step()) {
+          st.mirror.sync();
+          st.simTime += CONFIG.dt;
+          if (m.winner() >= 0) startEnding();
+        }
       }
     } else if (!st.match) {
       st.simTime += CONFIG.dt; // the title world (frozen mood) only animates its particles
@@ -857,7 +862,12 @@ export function boot(canvas, opts = {}) {
           if (c.src === 'touch') camera.setFollowing(true);
         }
         break;
-      case 'attack': case 'follow': {
+      // The touch attack button (phone controls fix, 2026-12-14; before, its { auto } command had no target
+      // and did nothing): a tap attack-moves toward the nearest seen foe within ATTACK_SEEK tiles (the sim's
+      // attack-move then picks targets by the lane classes); a hold locks onto the nearest enemy hero.
+      case 'attack': if (c.auto && c.target == null) { if (m) did = attackButton(m, me, !!c.hero); break; }
+      // falls through
+      case 'follow': {
         const t = simTarget(c.target);
         if (m && t >= 0) { did = { unit: me, type: c.type, target: t }; if (c.queue) did.queue = true; m.queue(did); }
         break;
@@ -883,7 +893,7 @@ export function boot(canvas, opts = {}) {
         }
         break;
       case 'levelUp':
-        if (m) did = { learn: c.slot, ...m.rules.learn(me, c.slot) };
+        if (m) { did = { learn: c.slot, ...m.rules.learn(me, c.slot) }; if (st.hud && st.hud.refresh) st.hud.refresh(); }
         break;
       // ITEMS (R7): an item use is checked like a cast (cooldown, stun, dead) and a refused use gets the same
       // line, slot flash and clink; a tap or a pad press (auto) aims for the player like a tapped ability.
@@ -908,8 +918,16 @@ export function boot(canvas, opts = {}) {
       case 'sell': if (m) did = { sell: c.slot, ...m.rules.onSell(me, c.slot) }; break;
       // R5 P5B waystone (D6): the shop's WAYSTONE button starts the 3 s channel at an own outer tower
       case 'waystone': if (m && m.rules.waystone) did = { waystone: true, ...m.rules.waystone(me) }; break;
-      case 'autoLevel': if (m) did = { autoLevel: m.rules.autoLearn(me) }; break;
-      case 'look': camera.setFollowing(false); camera.set(c.x, c.z); did = 'camera'; break;
+      case 'autoLevel': if (m) { did = { autoLevel: m.rules.autoLearn(me) }; if (st.hud && st.hud.refresh) st.hud.refresh(); } break;
+      // A look carries map tiles (x, z) from the HUD minimap, or (u, v) 0..1 over the touch minimap's rect
+      // (phone controls fix, F2: the touch look was read as x, z = undefined, the camera centre became NaN and
+      // every later frame threw in the audio listener).
+      case 'look': {
+        let x = c.x, z = c.z;
+        if (!Number.isFinite(x) || !Number.isFinite(z)) [x, z] = lookPoint(c.u, c.v);
+        if (Number.isFinite(x) && Number.isFinite(z)) { camera.setFollowing(false); camera.set(x, z); did = 'camera'; c.x = x; c.z = z; }
+        break;
+      }
       // A lantern flare (R5 P5D, M-PINGS): Alt + click, the touch hold wheel, or Alt + click on the minimap.
       // It goes on the team's signal bus; allied bots answer it (bots/signals.js), the flare shows from the
       // bus's 'ping' event (onMatchEvent).
@@ -968,6 +986,73 @@ export function boot(canvas, opts = {}) {
     let x = f.x[best], z = f.z[best];
     if (ai.target !== 'unit') { const dx = x - x0, dz = z - z0, d = Math.hypot(dx, dz), r = ai.range || d; if (d > r && d > 0) { x = x0 + dx / d * r; z = z0 + dz / d * r; } }
     return [x, z, ai.target === 'unit' ? w.id(best) : -1];
+  }
+
+  // ---------- auto attack and the touch attack button (phone controls fix, 2026-12-14) ----------
+  // Setting 'autoAttack': 'auto' (default) is on for touch screens and off with a mouse; 'on' / 'off' for both.
+  // A bot-played hero (?bot) is left to its bot.
+  const ATTACK_SEEK = 12; // tiles: how far the attack button looks for a foe
+  function autoAttackOn() {
+    const v = settings.get('autoAttack');
+    if (st.match && st.match.playerBot) return false;
+    return v === 'on' || (v !== 'off' && !!st.touch);
+  }
+  const seenBy = (j) => !!(st.mirror && st.mirror.f.seen[j] === 1);
+  const autoOpts = { seen: seenBy, tick: 0 };
+  // Each sim tick before the step: an idle hero (no order: after a move, the stick let go or a stop) picks the
+  // nearest foe in its attack reach (auto-attack.js: hero hitting it, creeps, heroes, buildings; never by
+  // itself under an enemy tower) and attacks it; the target drops when it leaves the leash, so the hero does
+  // not chase by itself. The player's own orders take over at once.
+  function autoAttackStep(m) {
+    const w = m.ctx.world, f = w.f, me = m.player.id;
+    const a = st.autoAtk;
+    if (!autoAttackOn() || !w.alive(me) || f.dead[w.idx(me)]) { st.autoAtk = null; return; }
+    const i = w.idx(me);
+    autoOpts.tick = m.ctx.tick;
+    if (a) {
+      if (f.order[i] !== ORDER.attack || f.ordTarget[i] !== a.target) { if (st.tick > a.tick + 1) st.autoAtk = null; else return; }
+      else {
+        if (shouldDrop(w, i, a.target, a.at, autoOpts)) { m.queue({ unit: me, type: 'stop' }); st.autoAtk = null; events.push({ tick: st.tick, type: 'autoAttack', state: 'drop', target: a.target }); }
+        return;
+      }
+    }
+    if (f.order[i] !== ORDER.none || f.castPhase[i] !== 0 || f.atkWind[i] >= 0 || (st.tick % 3) !== 0) return;
+    const t = pickAutoTarget(w, i, autoOpts);
+    if (t < 0) return;
+    m.queue({ unit: me, type: 'attack', target: t });
+    st.autoAtk = { target: t, at: [f.x[i], f.z[i]], tick: st.tick };
+    events.push({ tick: st.tick, type: 'autoAttack', state: 'start', target: t });
+  }
+  function attackButton(m, me, heroLock) {
+    const w = m.ctx.world;
+    if (!w.alive(me)) return null;
+    const i = w.idx(me);
+    st.autoAtk = null;
+    const t = nearestEnemy(w, i, ATTACK_SEEK, { seen: seenBy, heroes: heroLock });
+    if (t < 0) {
+      events.push({ tick: st.tick, type: 'castFailed', reason: 'none-near', src: 'attack' });
+      if (st.hud && st.hud.refuse(null, 'No target near')) sound.ui('clink');
+      return { unit: me, type: 'attack', ok: false, reason: 'No target near' };
+    }
+    const f = w.f, j = w.idx(t);
+    if (heroLock) { const o = { unit: me, type: 'attack', target: t, lock: true }; m.queue(o); return o; }
+    const o = { unit: me, type: 'attackMove', x: f.x[j], z: f.z[j], toward: t };
+    m.queue(o); movedOnce();
+    return o;
+  }
+  // A touch minimap point (u, v of its rect) -> map tiles, through the map square drawn this frame.
+  function lookPoint(u, v) {
+    if (!Number.isFinite(u) || !Number.isFinite(v)) return [NaN, NaN];
+    const r = st.tl && st.tl.minimap;
+    const p = r ? minimapAt(r.x + u * r.w, r.y + v * r.h) : null;
+    return p || [Math.max(0, Math.min(1, u)) * CONFIG.map.w, Math.max(0, Math.min(1, v)) * CONFIG.map.h];
+  }
+  // A level-up button shows while the ability has a free point (the HUD model's canLevel), in a match.
+  const SLOT_INDEX = { Q: 0, W: 1, E: 2, R: 3 };
+  function canLevelSlot(slot) {
+    if (!st.match || flow.screen !== 'match' || st.overlay) return false;
+    const vm = st.hud && st.hud.m, a = vm && vm.player && vm.player.abilities ? vm.player.abilities[SLOT_INDEX[slot]] : null;
+    return !!(a && a.canLevel);
   }
 
   // ---------- items (ITEMS, R7) ----------
@@ -1094,7 +1179,7 @@ export function boot(canvas, opts = {}) {
     st.layout = computeLayout({ w: canvas.clientWidth, h: canvas.clientHeight, dpr: dpr(), safe: readSafeArea(), scale: renderer.size.base });
     st.tl = hudLayout(st.layout, layOpts(true)).tl;
     if (st.tc) st.tc.setLayout(st.tl);
-    else st.tc = createTouchControls(st.tl, { hero: () => playerXZ(), mouse: false, blocked: (x, y) => overHud(x, y) });
+    else st.tc = createTouchControls(st.tl, { hero: () => playerXZ(), mouse: false, blocked: (x, y) => overHud(x, y), canLevel: (slot) => canLevelSlot(slot) });
     st.touch = st.layout.name !== 'desktop';
     fitCamera();
   }
@@ -1507,6 +1592,9 @@ export function boot(canvas, opts = {}) {
     st.cardRect = null;
     const m = st.match;
     if (!m || !st.inspect || st.overlay === 'shop' || st.overlay === 'roster') { st.card = null; return; }
+    // phone controls fix (F7): the card is not drawn over the cancel zone while a finger aims, nor over the
+    // ping wheel
+    if (st.touch && ((st.tc && st.tc.aiming) || pingWheel.open)) { st.card = null; return; }
     const vm = st.hud && st.hud.m;
     if (st.pinHead && !headOf(vm, st.pinHead)) st.pinHead = null;
     if (st.pinHead && headOf(vm, st.pinHead).id !== st.pinned) st.pinHead = null; // the pin moved to a unit in the world
@@ -1738,6 +1826,7 @@ export function boot(canvas, opts = {}) {
       for (const r of tl.abilities) if (inRectCss(r, x, y)) return false;
       for (const r of tl.items) if (inRectCss(r, x, y)) return false;
       for (const r of tl.buttons) if (inRectCss(r, x, y)) return false;
+      if (tl.levels) for (const r of tl.levels) if (inRectCss(r, x, y) && canLevelSlot(r.slot)) return false;
     }
     return !overHud(x, y);
   }
@@ -1877,6 +1966,10 @@ export function boot(canvas, opts = {}) {
           if (c.type === 'tap' && st.itemHintRect && st.layout && inRectCss(st.layout.cssRect(st.itemHintRect), c.x, c.y)) continue; // a tap on the item hint closes it, it is no move
           if (c.type === 'tap' && st.lowHintRect && st.layout && inRectCss(st.layout.cssRect(st.lowHintRect), c.x, c.y)) continue; // the low-health hint too
           if (st.overlay === 'roster' && c.type !== 'pause') continue; // the roster takes every tap (hud.js drawRoster)
+          // The open shop takes the taps over it (phone controls fix, F4: item and BUY taps also walked the hero,
+          // cast refused spells and attacked). Only the shop and pause buttons still answer; the stick's let-go
+          // stop still goes through so the hero does not walk on.
+          if (st.overlay === 'shop' && c.type !== 'shop' && c.type !== 'pause' && c.type !== 'stop') continue;
           if (c.type === 'tap' && overRoster(c.x, c.y)) continue; // a tap on the heads opens the roster, it is no move
           command({ ...c, src: c.src || 'touch' });
         }
@@ -1892,6 +1985,16 @@ export function boot(canvas, opts = {}) {
     if (!st.touch && st.overlay !== 'shop' && mo && (mo.inside || mo.seen) && !overHud(mo.x, mo.y)) {
       const u = picker.unit(mo.x, mo.y);
       if (u != null) i = u;
+    }
+    // Touch (phone controls fix, 2026-12-14): the red ring under the foe the hero is attacking (an auto target,
+    // an attack-move pick or a tapped foe), the same mark a mouse hover draws.
+    if (st.touch && i < 0 && st.match && st.mirror) {
+      const w = st.match.ctx.world, f = w.f, me = st.match.player.id;
+      if (w.alive(me)) {
+        const k = w.idx(me), o = f.order[k];
+        const t = o === ORDER.attack ? f.ordTarget[k] : f.atkTarget[k] >= 0 ? f.atkTarget[k] : f.target[k];
+        if (t >= 0 && w.alive(t) && st.mirror.f.seen[t & 4095] === 1) i = t & 4095;
+      }
     }
     selection.setHover(i);
     st.hoverId = i >= 0 && st.mirror ? st.mirror.idOf(i) : -1;

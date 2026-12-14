@@ -16,7 +16,8 @@ import { SETTINGS, KEY_ACTIONS, keyName, up } from '../text.js';
 import { SETTINGS_DEFAULTS, pixelSizeShown } from '../settings.js';
 import { backButton, heading, isTouch, btnH, defaultFocus, textButton, textButtonW } from './common.js';
 
-const choiceWord = (v) => up(String(v));
+// 'auto' of Auto attack reads TOUCH: on for touch screens only.
+const choiceWord = (v, key) => (key === 'autoAttack' && v === 'auto' ? 'TOUCH' : up(String(v)));
 
 // Key capture while a row waits for a key. One window listener; it keeps the last code pressed.
 const cap = { on: false, code: null, installed: false };
@@ -84,7 +85,9 @@ function keysPage(ui, L, s) {
 // R5 P5F (M-META): the colorblind team cue (a toggle, ui/settings.js `colorblind`) is the last row, after the
 // Keys page, so the rows before it keep their pages on short screens. text.js SETTINGS is shared; the row
 // is added here so the settings contract keeps its list.
-export const ROWS = [...SETTINGS, { key: 'colorblind', label: 'Colorblind cue', kind: 'toggle' }];
+// Auto attack (phone controls, 2026-12-14) goes before it: TOUCH (default: on for touch screens, off with a
+// mouse), ON or OFF.
+export const ROWS = [...SETTINGS, { key: 'autoAttack', label: 'Auto attack', kind: 'choice', options: ['auto', 'on', 'off'] }, { key: 'colorblind', label: 'Colorblind cue', kind: 'toggle' }];
 
 export const screen = {
   id: 'settings',
@@ -150,7 +153,7 @@ export const screen = {
         // 'fine' choice draws 'medium'), dim, with a note below the rows; a click still steps the saved choice.
         const px = row.key === 'pixelSize' ? pixelSizeShown(v.graphics, v[row.key]) : null;
         if (px && px.note) note = px.note;
-        const word = choiceWord(px ? px.shown : v[row.key]);
+        const word = choiceWord(px ? px.shown : v[row.key], row.key);
         if (ui.button(id, cx, y, ctlW, touch ? bh : 11, word, { color: px && px.note ? 'dim' : 'gold' })) set(row.key, opts[(cur + 1) % opts.length]);
       }
     });

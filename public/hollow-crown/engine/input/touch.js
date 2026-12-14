@@ -8,6 +8,10 @@
 //   itemInfo { slot, on } (an item slot held still for LONG_PRESS_MS: show its tooltip; on:false when let go)
 //   tap { x, y } (css px): a short touch on the world with no drag, outside every control and in the
 //   stick zone without a drag (Mobile package; the app turns it into move, attack or follow).
+//   attack { auto:true } on a short tap of the attack button (the app attack-moves toward the nearest foe),
+//   attack { auto:true, hero:true } once the button is held HOLD_TICKS (the app locks onto the nearest enemy hero).
+//   levelUp { slot } from a level-up button (layout.levels, shown while opts.canLevel(slot) is true).
+//   recall from the recall button (layout.buttons, like Hold Fast, shop and pause).
 import { CONFIG } from '../core/config.js';
 import { MIN_TOUCH_CSS } from '../ui/layout.js';
 
@@ -15,6 +19,9 @@ const SLOTS = ['Q', 'W', 'E', 'R'];
 const DEAD = 10; // css px before a drag counts
 const AHEAD = 2; // tiles: the stick's move order point (ARCHITECTURE 7.2)
 export const LONG_PRESS_MS = 450; // an item slot held this long shows its tooltip (itemInfo) instead of a use
+// The attack button held this many sim ticks (about 0.35 s) locks onto the nearest enemy hero. Ticks, not
+// wall time, so a slow frame (software WebGL in the checks) does not turn a tap into a hold.
+export const HOLD_TICKS = 11;
 const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 // Screen direction -> world [dx, dz]. On the ground a screen pixel down covers 1 / sin(pitch) more
@@ -70,7 +77,10 @@ export function createTouchControls(layout, opts = {}) {
   let L = layout;
   let stickMoved = false;
 
+  // Level-up buttons are over everything else while they show (they never cover a control in the layout).
+  const levelShown = (lv) => !!(opts.canLevel && opts.canLevel(lv.slot));
   function hit(px, py, aimingNow = false) {
+    if (L.levels && !aimingNow) for (const lv of L.levels) if (inRect(lv, px, py) && levelShown(lv)) return lv.id;
     for (const a of L.abilities) if (inRect(a, px, py)) return a.slot;
     if (inRect(L.attack, px, py)) return 'attack';
     if (!L.itemsFolded || L.itemsOpen) for (const it of L.items) if (inRect(it, px, py)) return it.id;
@@ -127,7 +137,8 @@ export function createTouchControls(layout, opts = {}) {
           if (SLOTS.includes(id)) {
             h.role = 'ability'; h.slot = id;
             out.push({ type: 'aim', slot: id, state: 'start', dir: null, power: 0, shape: info(id).shape, cancel: false, tick, src: 'touch' });
-          } else if (id === 'attack') out.push({ type: 'attack', auto: true, tick, src: 'touch' });
+          } else if (id === 'attack') { h.role = 'attack'; h.tick0 = tick; }
+          else if (id.startsWith('level')) { h.role = 'level'; h.level = L.levels.find((lv) => lv.id === id); }
           else if (id === 'minimap') out.push(look(ev.x, ev.y, tick));
           else if (id.startsWith('item')) { h.role = 'item'; h.slot = +id.slice(4); h.t0 = clock(); } else if (id !== 'stick' && id !== 'tap') { h.role = 'button'; h.button = id === 'bag' ? L.bag : L.buttons.find((b) => b.id === id); }
           held.set(ev.id, h);
@@ -136,13 +147,17 @@ export function createTouchControls(layout, opts = {}) {
           if (!h) continue;
           h.x = ev.x; h.y = ev.y;
           if (Math.hypot(h.x - h.x0, h.y - h.y0) > DEAD) h.dragged = true;
+          // A + that sits in the stick's half: a drag that starts on it is the stick, not a level-up.
+          if (h.role === 'level' && h.dragged && inRect(L.stickZone, h.x0, h.y0)) h.role = 'stick';
           if (kind === 'move') { if (h.role === 'minimap') out.push(look(ev.x, ev.y, tick)); continue; }
           held.delete(ev.id);
           if (kind === 'cancel') continue;
           if (h.role === 'ability') {
             if (h.dragged && inRect(L.cancel, h.x, h.y)) out.push({ type: 'cancel', slot: h.slot, tick, src: 'touch' });
             else out.push(castCmd(h, tick));
-          } else if (h.role === 'item' && h.info) out.push({ type: 'itemInfo', slot: h.slot, on: false, tick, src: 'touch' });
+          } else if (h.role === 'attack') { if (!h.locked) out.push({ type: 'attack', auto: true, tick, src: 'touch' }); }
+          else if (h.role === 'level' && h.level && inRect(h.level, h.x, h.y)) out.push({ type: 'levelUp', slot: h.level.slot, tick, src: 'touch' });
+          else if (h.role === 'item' && h.info) out.push({ type: 'itemInfo', slot: h.slot, on: false, tick, src: 'touch' });
           else if (h.role === 'item' && !h.dragged) out.push({ type: 'item', slot: h.slot, auto: true, tick, src: 'touch' });
           else if (h.role === 'button' && h.button && inRect(h.button, h.x, h.y)) out.push({ type: h.button.cmd, tick, src: 'touch' });
           else if ((h.role === 'tap' || h.role === 'stick') && !h.dragged) out.push({ type: 'tap', x: h.x0, y: h.y0, tick, src: 'touch' });
@@ -153,6 +168,7 @@ export function createTouchControls(layout, opts = {}) {
       for (const h of held.values()) {
         if (h.role === 'stick') stick = h;
         // ITEMS (R7): a finger held still on an item slot shows what it does; letting go then uses nothing.
+        if (h.role === 'attack' && !h.locked && tick - h.tick0 >= HOLD_TICKS) { h.locked = true; out.push({ type: 'attack', auto: true, hero: true, tick, src: 'touch' }); }
         if (h.role === 'item' && !h.info && !h.dragged && clock() - h.t0 >= LONG_PRESS_MS) { h.info = true; out.push({ type: 'itemInfo', slot: h.slot, on: true, tick, src: 'touch' }); }
         if (h.role === 'ability' && h.dragged) {
           const st = aimState(h);

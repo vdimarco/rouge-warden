@@ -290,5 +290,6 @@ export function createHudModel(match, mirror, opts = {}) {
     }
     return { reason: state.endReason || null, winner: state.winner, kills: heroKills(state), ruleKills: state.score ? state.score.slice() : null, standing, hp, time: state.time };
   }
-  return { m, update, rows: () => { const r = rows(); r.end = endState(); return r; }, endState, mvp, mvpId, refuse, get refusals() { return refusals; }, get state() { return state; }, MASK };
+  // refresh(): read the rules again on the next update (a skill point was just spent: the level-up buttons go at once)
+  return { m, update, refresh: () => { state = null; }, rows: () => { const r = rows(); r.end = endState(); return r; }, endState, mvp, mvpId, refuse, get refusals() { return refusals; }, get state() { return state; }, MASK };
 }

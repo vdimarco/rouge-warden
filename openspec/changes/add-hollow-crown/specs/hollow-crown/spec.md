@@ -428,6 +428,30 @@ The game SHALL play with mouse and keyboard (right-click move and attack, A atta
 - WHEN the finger moves onto the cancel zone and lifts
 - THEN nothing is cast and no mana is spent
 
+#### Scenario: Touch auto attack
+
+- GIVEN a phone, the setting Auto attack on TOUCH (the default) or ON, and the hero standing still or just let go of the move stick
+- WHEN an enemy creep comes within the hero's attack range, and no enemy tower covers the fight
+- THEN the hero attacks it with no tap, the target shows the target mark, enemy heroes that hit the player come first, then creeps, then heroes, then buildings, and the hero drops the target once it leaves a short leash (2.5 tiles past reach)
+
+#### Scenario: Touch attack button
+
+- GIVEN a phone and a match in progress
+- WHEN the player taps the large sword button by the abilities
+- THEN the hero attack-moves toward the nearest enemy within 12 tiles; holding the button about a third of a second instead locks the attack on the nearest enemy hero; with no enemy near the game says "No target near"
+
+#### Scenario: Touch level-up button
+
+- GIVEN a phone in either orientation and a free skill point
+- WHEN the player looks at the ability buttons
+- THEN each ability that can rank up shows a gold + button of at least 44 css px beside or above its button, without covering the cooldown or another control, and tapping it ranks up that ability; tapping the hero strip still ranks up the suggested one
+
+#### Scenario: Touch minimap and shop
+
+- GIVEN a phone and a match in progress
+- WHEN the player taps the minimap, or taps inside the open shop
+- THEN the minimap tap moves the camera to that point and the game keeps running; taps in the shop never reach the world or the controls under it
+
 #### Scenario: Gamepad
 
 - GIVEN a connected gamepad

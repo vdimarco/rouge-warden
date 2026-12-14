@@ -36,7 +36,8 @@ export function createMatch(opts = {}) {
   const moved = openFountains(level, grid);
   const path = createPathfinder(grid);
   const fields = laneFields(level, grid, C);
-  const flow = { sample: (field, x, z, out) => sample(fields[field], x, z, out) };
+  // a unit with no lane field (ordField -1: a unit spawned by a check or a later rule) samples nothing
+  const flow = { sample: (field, x, z, out) => (fields[field] ? sample(fields[field], x, z, out) : null) };
   const seed = opts.seed === undefined ? 1 : opts.seed >>> 0;
   const size = opts.size === 5 ? 5 : opts.size === 3 ? 3 : DEFAULT_SIZE;
   const ctx = createSimContext({ seed, level, content: C.simContent(), nav: grid, path, flow });

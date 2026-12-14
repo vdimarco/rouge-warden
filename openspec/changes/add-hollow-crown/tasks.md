@@ -414,3 +414,19 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] fighters.e2e in base pixels so it can gate the high grid
 - [ ] Real-device frame time of high on a laptop and a phone GPU
 
+## Phone controls (playtest 2026-12-14, "make it auto attack and the spells + doesn't show")
+
+- [x] Auto attack on touch: an idle hero attacks the nearest enemy in reach (heroes hitting you, creeps, heroes, buildings), never under an enemy tower unless it targets you, drops the target past a 2.5-tile leash (`game/rules/auto-attack.js`, `main.js` `autoAttackStep`, `auto-attack.test.mjs`)
+- [x] Setting Auto attack (TOUCH, ON, OFF; TOUCH is on with touch controls only), live in a match (`game/ui/settings.js`, `screens/settings.js`)
+- [x] Attack button: tap attack-moves to the nearest enemy, hold locks the nearest enemy hero, a sword glyph in place of the X (`touch.js`, `main.js` `attackButton`, `hud.js`)
+- [x] Level-up + buttons on touch, 44 css px, beside or above the abilities, clear of every control and HUD block at all phone sizes; a small + mark on the ability too; a drag that starts on a + in the stick half is the stick (`hud-layout.js` `placeLevels`, `touch.js`, `hud.js`); the HUD model refreshes after a level-up
+- [x] Minimap tap moves the camera (u,v to world; the camera never takes a non-finite point)
+- [x] Taps in the open shop no longer reach the world or the controls
+- [x] Short landscape: the item block no longer covers W and E (minimap floor 56 css px)
+- [x] Recall button on touch (landscape top-left row, portrait under the minimap)
+- [x] The unit card hides while aiming or while the ping wheel is open; the hover ring shows the hero's target on touch
+- [x] `touch-play.e2e.mjs` at 390x844, 844x390, 360x640 and 568x320 with real touch events, plus a desktop check that auto attack stays off
+- [ ] First-match hint on short landscape screens (one word a line, toasts over it and the hero)
+- [ ] Pinch zoom and two-finger camera pan on touch
+- [ ] Real-phone check of the controls
+

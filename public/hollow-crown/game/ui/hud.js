@@ -204,6 +204,13 @@ function abilityRow(ui, x, y, p, out) {
   }
 }
 
+// The gold + of a free skill point (desktop ability icons, touch ability buttons): s x s UI px.
+function plusMark(ui, bx, by, s) {
+  ui.rect(bx, by, s, s, N.ink); ui.rect(bx + 1, by + 1, s - 2, s - 2, N.gold);
+  const c = s >> 1;
+  ui.rect(bx + c - 1, by + 2, 2, s - 4, N.ink); ui.rect(bx + 2, by + c - 1, s - 4, 2, N.ink);
+}
+
 // Portrait: the 32 px lit head (or the 16 px head in small boxes) at one art pixel per UI pixel,
 // in an ink box with the XP ring. Dead: the dimmed twin.
 function portrait(ui, x, y, s, p) {
@@ -326,12 +333,17 @@ export function drawTouchControls(ui, L, tl, m, tc) {
     } else if (a.id && !(a.rank > 0)) lock(ui, ix + 10, iy + 9);
     if (a.flash) { box(ui, r.x, r.y, r.w, r.h, N.enemy); box(ui, r.x + 1, r.y + 1, r.w - 2, r.h - 2, N.enemy); }
     pips(ui, r.x + 2, iy + 17, r.w - 4, a.rank || 0, a.maxRank || 3);
+    // a free skill point for this ability: the same gold + as the desktop icon, in the button's top right
+    // corner (clear of the icon and its cooldown); the button to tap is the level-up button (below)
+    if (a.canLevel && !aim) plusMark(ui, r.x + r.w - 9, r.y + 1, 8);
   }
   const at = ur(L, tl.attack);
   panel(ui, at, styl, 'touch:attack', false);
-  // attack mark: crossed blades as rects
+  // attack mark (phone controls fix, F9: two crossed lines read as a close X): one sword, point up,
+  // with a cross guard and a grip
   const cx = at.x + (at.w >> 1), cy = at.y + (at.h >> 1);
-  for (let i = -6; i <= 6; i++) { ui.rect(cx + i, cy + i, 2, 2, N.text); ui.rect(cx - i, cy + i, 2, 2, N.text); }
+  ui.rect(cx - 1, cy - 9, 3, 12, N.text); ui.rect(cx, cy - 10, 1, 1, N.text);
+  ui.rect(cx - 5, cy + 3, 11, 2, N.gold); ui.rect(cx - 1, cy + 5, 3, 4, N.tan); ui.rect(cx - 2, cy + 9, 5, 2, N.gold);
   if (tl.bag) { // the bag of the folded items: a small pouch
     const r = ur(L, tl.bag);
     panel(ui, r, styl, 'touch:bag', false, !!tl.itemsOpen);
@@ -361,12 +373,32 @@ export function drawTouchControls(ui, L, tl, m, tc) {
     const mx = r.x + (r.w >> 1), my = r.y + (r.h >> 1);
     if (b.id === 'shop') { coin(ui, mx - 2, my - 2); continue; }
     if (b.id === 'pause') { ui.rect(mx - 4, my - 4, 3, 8, N.text); ui.rect(mx + 1, my - 4, 3, 8, N.text); continue; }
+    if (b.id === 'recall') { // a small house with a door: home to the fountain
+      ui.rect(mx - 1, my - 6, 3, 1, N.text); ui.rect(mx - 3, my - 5, 7, 1, N.text); ui.rect(mx - 5, my - 4, 11, 1, N.text);
+      ui.rect(mx - 4, my - 3, 9, 8, N.text); ui.rect(mx - 1, my + 1, 3, 4, N.teal);
+      continue;
+    }
     if (b.id === 'holdFast') { // a small shield
       const sx = mx - 4, sy = my - 5;
       ui.rect(sx, sy, 9, 6, N.text); ui.rect(sx + 1, sy + 6, 7, 2, N.text); ui.rect(sx + 3, sy + 8, 3, 2, N.text); ui.rect(sx + 3, sy + 2, 3, 3, N.brass);
       continue;
     }
     label(ui, MARK[b.id] || b.id, mx, my - 3, N.text, null, 'center');
+  }
+  // Level-up buttons (phone controls fix, 2026-12-14): one per ability with a free skill point, at least
+  // 44 css px, placed by hud-layout.js next to the ability arc (or over the bottom band) so no control and no
+  // cooldown is covered: a big gold + and the ability's key. Hidden while a finger aims a spell.
+  if (tl.levels && !aim) {
+    for (let k = 0; k < tl.levels.length; k++) {
+      const lv = tl.levels[k], a = abl[KEYS.indexOf(lv.slot)] || NONE;
+      if (!a.canLevel) continue;
+      const r = ur(L, lv);
+      panel(ui, r, styl, idOf('touch:', lv.id), false, true);
+      box(ui, r.x + 1, r.y + 1, r.w - 2, r.h - 2, N.gold);
+      const mx = r.x + (r.w >> 1) - 3, my = r.y + (r.h >> 1) - 3;
+      ui.rect(mx - 5, my - 1, 11, 3, N.gold); ui.rect(mx - 1, my - 5, 3, 11, N.gold);
+      label(ui, lv.slot, r.x + r.w - 3, r.y + r.h - 10, N.text, idOf(idOf('touch:', lv.id), ':key'), 'right');
+    }
   }
   if (aim) {
     const c = ur(L, tl.cancel);
