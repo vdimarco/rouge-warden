@@ -151,12 +151,16 @@ uvec4 groundKey(ivec2 i, uvec4 own) {
   return k.r == 0u ? own : k;
 }
 // Ramp of the ground pixel at world xz (in the ground map's cells), from the 4 cell centres round it.
-uvec4 groundBlend(vec2 q, uvec4 own) {
+// one: the 4 cell centres round q hold one ramp, cell: their lower corner (then any point with that corner
+// has the same ramp).
+uvec4 groundBlend(vec2 q, uvec4 own, out bool one, out vec2 cell) {
   ivec2 lim = ivec2(uGroundGrid.yz) - 1;
   vec2 c = q - 0.5, i = floor(c), f = c - i;
   ivec2 i0 = clamp(ivec2(i), ivec2(0), lim), i1 = clamp(ivec2(i) + 1, ivec2(0), lim);
   uvec4 a = groundKey(i0, own), b = groundKey(ivec2(i1.x, i0.y), own), d = groundKey(ivec2(i0.x, i1.y), own), e = groundKey(i1, own);
-  if (a == b && a == d && a == e) return a;
+  cell = i;
+  one = a == b && a == d && a == e;
+  if (one) return a;
   float wa = (1.0 - f.x) * (1.0 - f.y), wb = f.x * (1.0 - f.y), wd = (1.0 - f.x) * f.y, we = f.x * f.y;
   float sa = wa + (b == a ? wb : 0.0) + (d == a ? wd : 0.0) + (e == a ? we : 0.0);
   float sb = wb + (a == b ? wa : 0.0) + (d == b ? wd : 0.0) + (e == b ? we : 0.0);
@@ -167,6 +171,17 @@ uvec4 groundBlend(vec2 q, uvec4 own) {
   if (sd > s) { k = d; s = sd; }
   if (se > s) { k = e; }
   return k;
+}
+// Ramp (dark + 1, mid, light, material) at world xz p for the mark at grid cell g: the ground blend vote at p
+// moved by the smooth warp (wp: the warp noise, read at p or near it) and the mark's jitter; own off the
+// ground map (the apron).
+// one and cell as groundBlend (one is false off the map).
+uvec4 groundRamp(vec2 p, vec2 g, vec2 wp, uvec4 own, out bool one, out vec2 cell) {
+  vec2 q = p * uGroundGrid.x;
+  one = false; cell = vec2(-9.0);
+  if (q.x < 0.0 || q.y < 0.0 || q.x >= uGroundGrid.y || q.y >= uGroundGrid.z) return own;
+  vec2 warp = (wp - 0.5) * 2.0 * BLEND_WARP + (markRand(g, BLEND_SEED).xy - 0.5) * 2.0 * BLEND_JIT;
+  return groundBlend(q + warp, own, one, cell);
 }
 int groundStep(vec3 rnd, int base, float c) {
   float dim = clamp((1.0 - uSunDir.w) / 0.4, 0.0, 1.0);
@@ -179,73 +194,70 @@ int groundStep(vec3 rnd, int base, float c) {
   return r < MID_LO + MID_C * c ? 1 : 0;
 }
 
-// Ground at the texel rate (graphics round 4, track G; design.md "Ground strokes at the texel rate"). At 'high'
-// the classic mark grid drew the ground as a mosaic of 3 x 8 texel slabs (8 marks a tile), so most of the
-// screen kept the classic pixel size. Here the same parts are drawn on a grid of 2-texel blade columns, MARK_H
-// texels tall and leaning like the classic marks: the patches (dark base or mid base), the clumps of the other
-// step in them, and the light blades. Patches and clumps are areas of world noise cut at a level, read at each
-// blade's centre with a small per-blade offset, so an edge is a fringe of blade ends stepping by 1 to 2
-// texels, not a 3-texel stair of slabs. Light blades are 2 texels wide and about as many to a row as the
-// classic light marks, so a row has no more colour changes than before (ground runs at or above the classic
-// grid, look.mjs) and no blade texel is alone (isolated px at or under it). Sources: Slynyrd Pixelblog 2
-// (clusters, empty space, no orphan pixels), t3ssel8r (world-anchored texel-rate detail). 'fine' and Low keep
-// the classic grid (uPix.z = 0).
-const float HI_LEAN = -0.35, HI_W = 2.0, HI_CLUMP = 0.3, HI_CLUMP_JIT = 0.2, HI_PATCH_JIT = 0.03;
-const float HI_DARK = 0.52, HI_MID = 0.48, HI_TUFT = 0.3, HI_TUFT_LV = 0.71;
-const float HI_BLADE = 0.06, HI_BLADE_DIM = 0.02, HI_BLADE_D = 0.035, HI_BLADE_D_DIM = 0.02;
-int hiStep(float tw, float zt, float seed, vec2 dN) {
-  float bx = (vWorld.x / tw + zt * HI_LEAN) / HI_W, col = floor(bx);
-  float by = (zt + MARK_H * hash21(vec2(col, 37.0))) / MARK_H, seg = floor(by);
-  vec3 r = markRand(vec2(col, seg), seed + 40.0);
-  // Patch, clump and tuft fields are read at the blade's centre on this row, so both texels of a blade column
-  // take the same step and an edge never leaves a lone texel (dN: the noise varyings' change a texel across).
-  float off = (col + 0.5 - bx) * HI_W;
-  vec2 nz = vNoise + dN * off, wc = vWorld.xz + vec2(off * tw, 0.0);
-  int base = nz.y + (r.z - 0.5) * HI_PATCH_JIT < PATCH ? 1 : 0;
-  float dim = clamp((1.0 - uSunDir.w) / 0.4, 0.0, 1.0);
-  // A light blade: two texels wide (a 1-texel point on top was tried: the texel beside the point is left alone).
-  if (r.y < (base == 1 ? HI_BLADE + HI_BLADE_DIM * dim : HI_BLADE_D + HI_BLADE_D_DIM * dim)) return 2;
-  float cf = textureLod(uGroundNoise, wc / (HI_CLUMP * 64.0), 0.0).g * 0.75 + nz.x * 0.25 + (r.x - 0.5) * HI_CLUMP_JIT;
-  if (cf > (base == 1 ? HI_DARK : HI_MID)) return 1 - base;
-  // In dim light the dark and mid steps light to one colour, so light tufts (areas of a second noise field)
-  // grow with the dimness, as the classic light marks did (BLADE_DIM): the pools keep their shades.
-  if (dim > 0.3) {
-    float lf = textureLod(uGroundNoise, wc.yx / (HI_TUFT * 64.0) + 0.37, 0.0).r + (r.x - 0.5) * HI_CLUMP_JIT;
-    if (lf > HI_TUFT_LV) return 2;
-  }
-  return base;
+// Ground strokes at the texel rate (graphics round 4, track G fix; design.md "Ground strokes at the texel rate").
+// At 'high' a classic mark is about 3 texels wide and MARK_H tall, so the ground read as a mosaic of slabs.
+// The marks stay where they were, with the same lean, length, density, clumps and patches (groundStep on
+// the same grid); only their drawing changes, at the texel rate:
+// - a light blade gives the texels right of LIGHT_W to the mark beside it, so it is a 2-texel stroke, not a
+//   3-texel slab (a boundary moves, so a row has no more colour changes: ground runs hold);
+// - the clump and patch noise is read at the middle of the mark's column, so a clump or patch edge never cuts
+//   one texel off the side of a mark (read at the mark's middle row too, day unit contrast on phones fell 1%);
+// - the ground blend votes at the middle of the column too, and the texel a light blade gives up takes the
+//   ramp of the mark it goes to, so a material edge runs along whole blades.
+// Tried and cut: blades narrowing to a 1-texel point over their last row (isolated px up 0.02 to 0.05%),
+// every clump mark a texel narrower, and one mark grid for every material (day unit contrast down).
+// Source: Slynyrd Pixelblog 2 and 20 (thin blade strokes in clusters, no orphan px). 'fine' and Low keep the classic slabs (uPix.z = 0).
+const float LIGHT_W = 2.0;   // texels across a light blade where a mark is wider (2.75 at 1080p, 2 at 844x390 DPR 3)
+// Step (groundStep) of the mark at grid cell g; nz: the clump and patch noise at the middle of its column on
+// this texel row.
+int markAt(vec2 g, float seed, vec2 nz) {
+  vec3 rnd = markRand(g, seed);
+  return groundStep(rnd, nz.y + (rnd.z - 0.5) * PATCH_JIT < PATCH ? 1 : 0, nz.x);
 }
 
 void main() {
   vec3 n = normalize(gl_FrontFacing ? vNrm : -vNrm);
   vec3 col = vCol.rgb;
   uint mOut = vInfo.x;
-  vec2 dN = dFdx(vNoise); // here, in uniform control flow (the blade fields read the noise at the blade centre)
+  // The ground noise's change a texel across, found here in uniform control flow.
+  vec2 dNx = dFdx(vNoise);
   if (vPat != 0u) {
     float tw = uCamFwd.w, zt = vWorld.z * uDepth.z / tw, gx = floor(vWorld.x * MARKS_X + zt * MARK_SLOPE);
     vec2 g = vec2(gx, floor((zt + MARK_H * hash21(vec2(gx, 91.0))) / MARK_H));
     // Soft patches (dark base) from value noise on a 3-tile lattice in world space, broken along the
     // mark grid, so a patch edge is a ragged line of marks, not a half-tile staircase of cells.
-    uint pat = vPat, matb = vInfo.x;
-    float seed = float(matb & 31u);
     // Ground blend: not on emissive ground (lava keeps its own cells) nor off the ground map (the apron).
-    vec2 q = vWorld.xz * uGroundGrid.x;
-    if (uGroundGrid.w > 0.5 && vCol.a < 0.01 && q.x >= 0.0 && q.y >= 0.0 && q.x < uGroundGrid.y && q.y < uGroundGrid.z) {
-      vec2 warp = (texture(uGroundNoise, vWorld.xz / (BLEND_NOISE * 64.0)).rg - 0.5) * 2.0 * BLEND_WARP;
-      warp += (markRand(g, BLEND_SEED).xy - 0.5) * 2.0 * BLEND_JIT;
-      uvec4 own = uvec4(pat & 255u, (pat >> 8) & 255u, pat >> 16, matb & 31u);
-      uvec4 k = groundBlend(q + warp, own);
-      pat = k.r | (k.g << 8) | (k.b << 16);
-      matb = (matb & ~31u) | (k.a & 31u);
-      seed = float(k.a & 31u);
-    }
+    bool blend = uGroundGrid.w > 0.5 && vCol.a < 0.01;
+    uvec4 k = uvec4(vPat & 255u, (vPat >> 8) & 255u, vPat >> 16, vInfo.x & 31u);
     int s;
-    if (uPix.z > 0.5) s = hiStep(tw, zt, seed, dN);
-    else {
-      vec3 rnd = markRand(g, seed);
+    if (uPix.z > 0.5) {
+      // At 'high' a mark takes the ramp voted at its column's middle, so a material edge runs along whole
+      // blades and never cuts a texel off a mark (track G fix). The texel is its column's mark, or the next
+      // column's where a light blade gave it up; that mark brings its own ramp.
+      float w = 1.0 / (MARKS_X * tw), u = (vWorld.x * MARKS_X + zt * MARK_SLOPE - gx) * w;   // texels from the column's left side
+      vec2 p = vec2((gx + 0.5 - zt * MARK_SLOPE) / MARKS_X, vWorld.z), wp = vec2(0.0), cell = vec2(0.0);
+      uvec4 k0 = k;
+      bool one = true;
+      if (blend) { wp = texture(uGroundNoise, p / (BLEND_NOISE * 64.0)).rg; k = groundRamp(p, g, wp, k0, one, cell); }
+      s = markAt(g, float(k.a), vNoise + dNx * (0.5 * w - u));
+      if (s == 2 && u >= w - 1.0) {
+        g = vec2(gx + 1.0, floor((zt + MARK_H * hash21(vec2(gx + 1.0, 91.0))) / MARK_H));
+        // The next column's ramp: the same as this column's where all 4 cells round this vote hold one ramp
+        // (a column is 1/8 cell), else a vote of its own (material edges).
+        if (blend && !one) {
+          p.x += 1.0 / MARKS_X;
+          k = groundRamp(p, g, texture(uGroundNoise, p / (BLEND_NOISE * 64.0)).rg, k0, one, cell);
+        }
+        s = markAt(g, float(k.a), vNoise + dNx * (1.5 * w - u));
+      }
+    } else {
+      bool one; vec2 cell;
+      if (blend) k = groundRamp(vWorld.xz, g, texture(uGroundNoise, vWorld.xz / (BLEND_NOISE * 64.0)).rg, k, one, cell);
+      vec3 rnd = markRand(g, float(k.a));
       float pn = vNoise.y + (rnd.z - 0.5) * PATCH_JIT;
       s = groundStep(rnd, pn < PATCH ? 1 : 0, vNoise.x);
     }
+    uint pat = k.r | (k.g << 8) | (k.b << 16), matb = (vInfo.x & ~31u) | (k.a & 31u);
     col = uGroundCols[s == 0 ? int(pat & 255u) - 1 : s == 1 ? int((pat >> 8) & 255u) : int(pat >> 16)];
     mOut = matb;
   }

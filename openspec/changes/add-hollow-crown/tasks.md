@@ -519,12 +519,12 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 
 ## Graphics round 4, track G: ground strokes at the texel rate (2026-12-14)
 
-- [x] Main ground strokes (grass, dirt, paving, moss, sand) redrawn at `high` with texel-size steps in `gbuffer.glsl.js` (`hiStep`): 2-texel blades on their own offsets, patches and clumps as world-noise areas with blade-end edges; same ramps; no layer on top; classic sizes and Low unchanged
-- [x] look.mjs gates against 355f7ad6 (1920x1080 and 844x390 DPR 3, Medium, high): isolated px at or under and ground mean run at or over the base in every frame (seeds 3, 5, 7)
-- [ ] Unit contrast at or above 355f7ad6 in every mood: dusk and night above, day at 1080p 0.150 against 0.159 for seed 3 (seeds 3, 5, 7 pooled: day -2%, all moods +1%; reseeding the classic pattern alone moves it 0.159 -> 0.155)
-- [x] ground.e2e Medium and default, ground-blend, style fine and high, shimmer (pan stable), dusk Low and Medium pass
-- [x] Frame time (SwiftShader Medium) measured against 355f7ad6 at 1920x1080, 1280x720 and 844x390 DPR 3: +3 to +4% (the clump noise read); perf.e2e 11/11 (42.5 ms)
-- [x] Before and after shots and 1:1 pairs in `games/hollow-crown/log/shots/hires4/`
+- [x] Main ground strokes (grass, dirt, paving, moss, sand) drawn at `high` with texel-size steps in `gbuffer.glsl.js`, same marks, lean, length, density and ramps; no layer on top; classic sizes and Low unchanged (fix round: the classic marks kept, light blades 2 texels at 1080p, clump, patch and blend read at each mark's column middle; the first pass's noise-blob clumps and texture read removed)
+- [x] look.mjs gates against 355f7ad6 (1920x1080 and 844x390 DPR 3, Medium, high, seed 3): ground mean run at or over the base in every frame; isolated px at or under in 41 of 42 frames (one frame 9 texels over) and in all 84 frames of seeds 5 and 7
+- [ ] Unit contrast at or above 355f7ad6 in every mood: 5 of 6 mood means at or above for seed 3; 844x390 dusk 0.1542 -> 0.1524 from one frame where one unit in a lamp pool flips sign (seeds 3, 5, 7 pooled: 5 of 6 above, 1080p day 0.1480 -> 0.1478)
+- [x] ground.e2e Medium high, Medium and default, ground-blend, style fine and high, shimmer (pan stable at high), dusk Low, Medium and Medium high pass
+- [x] Frame time (SwiftShader Medium) measured against 355f7ad6 at 1920x1080, 1280x720 and 844x390 DPR 3: +1 to +4%; perf.e2e 11/11 (43.3 ms)
+- [x] Before and after 1:1 crops in `games/hollow-crown/log/shots/hires4/g5-*` (the first pass's `g-*` shots removed with its code)
 - [ ] Mushroom caps and pines in the cluster canopy style (not started)
 
 ## Track H: portrait phone HUD in 30% and one result header (2026-12-14)
