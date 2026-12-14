@@ -548,3 +548,15 @@ Reverted in the round 4 integration (its last critic failed the fix round; `gbuf
 - [ ] Ground strokes at the texel rate that read at 1:1 (open after two reverted attempts)
 - [ ] Mushroom caps and pines in the cluster canopy style
 - [ ] Real GPU and phone frame time (D10)
+
+## Graphics round 5, track S: bog pools drawn as water (2026-12-14)
+
+- [x] Water planes over the 200 off-river bog pools (`buildPools()` in `game/content/map/scene.js`): one per water cell and its 8 neighbours, at level x 0.5 - 0.14, no plane over dry ground, row runs merged, river cells left to the river; `waterCorners()`, terrain, nav and vision unchanged (map.test passes)
+- [x] Pools drawn with a `POOL` build of the water shader (`engine/render/water.js` picks it per mesh from the vertex alpha): noisy shore level, smooth band jitter, body one band darker, depth rim one ramp step lighter (no near-white foam), no reflection, wobble, foam loops, glints, ripples or flow lines
+- [x] New check `qa/hollow-crown/pools.e2e.mjs` (SITE_URL, GAME, SIZES): 68/68 on this build, 14/68 on 43994ddf. Spots 100:50, 105:40 and 88:72, day, dusk and night, 1920x1080 and 844x390 DPR 3. Pits 2.52 to 8.24% -> 0.12 to 0.85% of the frame (gate 1.5); straight edge share 36.6 to 43.1% -> 11.5 to 17.9% (gate 20); dark standing water 20.2 to 48.8% -> 0.9 to 2.5%; 10 to 11 colours by day; a rim on every pool frame; 0 pool pixels change on a pan
+- [x] style.e2e 16/16 fine and high, colour counts the same as 43994ddf
+- [x] look.mjs Medium high seed 3 at both sizes: water foamStraight and tones unchanged, except 844x390 night hero foamStraight 5.5 -> 5.6 (a pool covers a little bank); unit contrast unchanged or up. Isolated px are within 0.08 points of the base in every frame, but up to 3.4% relative in the three crossing frames, where pools come into view
+- [x] Frame time (SwiftShader Medium, high) within +5% of 43994ddf at 1920x1080, 1280x720, 844x390 DPR 3 and the Shardfen spot 100:50 (figures in HISTORY); perf.e2e 11/11
+- [x] shimmer, dusk, render, light, places (known 8/10), fighters, layout, controls, mobile, touch-play, heroes-read, input (known 22/23), node suite
+- [x] Shardfen 1:1 pairs (left 43994ddf, right now) at day, dusk and night, 1920x1080 and 844x390: `games/hollow-crown/log/shots/hires5/s-pools-*`
+- [ ] River deep-band edges rounded with value-noise jitter (step 4 of the brief, optional; not done)

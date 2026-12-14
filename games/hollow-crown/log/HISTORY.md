@@ -4507,3 +4507,57 @@ Base 355f7ad6. The critic failed the first pass: day unit contrast under the bas
 - What a player sees that is different from 355f7ad6: on a portrait phone the HUD is one band lower (recall sits beside Hold Fast and shop on the hero strip row), so more of the field shows; at 320 css wide the strip bars show the current HP and mana without the max; on the end screen the line under VICTORY or DEFEAT gives the player's own K/D/A from their row, and the hero's record is a line in words where there is room. The world looks the same as 355f7ad6 at every size and time of day.
 - Graphics score now (integrator's own judgement, not a critic): 6.5 of 10, unchanged. No graphics change survived this round; the user's ask for more visible resolution on the ground is still open after two reverted attempts (rounds 3 and 4).
 - Open: ground drawn at the texel rate that a person can see at 1:1 without more noise (both attempts kept the classic mark mosaic or replaced it with blobs; a next attempt should redraw path borders, paving joints and dirt strokes, not only light blades), pines and mushroom caps in the cluster canopy style, 5v5 portrait HUD 31.8 to 34.2% (printed, not gated), recall near Hold Fast on a real phone, real GPU and phone frame time, OpenSpec CLI not installed (spec not validated).
+
+## 2026-12-14 Graphics round 5, track S: bog pools drawn as water
+
+Base 43994ddf (round 4 integration). Ask, from the round 5 art scout: the 200 small bog pools off the river (1,260 water cells, mostly Shardfen and Reedmarch) were bare terrain. Each was a square dip in the water ramp: light-blue squares and boxes by day, near-black square holes at dusk and night. They had no shore, rim or bands, and were the cheapest-looking thing on screen at 1:1.
+
+- What changed:
+  - `game/content/map/scene.js` `buildPools()` adds water planes over the pools. Each plane covers a water cell and its 8 neighbours, at the cell's level x 0.5 - 0.14, with no plane over dry ground. Row runs are merged (1,138 triangles in all), and cells under the river planes are left to the river. `waterCorners()`, the terrain, nav and vision are untouched.
+  - `engine/render/water.js` draws meshes with vertex alpha 0 using a `POOL` build of the water shader.
+  - `shaders/water.glsl.js`, pool build only:
+    - A value-noise shore level (lift up to 0.1 on 0.2-tile cells), so the shore is a ragged curve, not cell rows.
+    - The same noise jitters the bands.
+    - The body is one band darker.
+    - A depth rim (ground under 1.1 texels of water) is the shallow band x 0.9, one ramp step above the body. The rim is written as band 0, not foam.
+    - Refraction is a third of the river's.
+    - No reflection, wobble, foam loops, glints, ripples or flow lines.
+  - The river program is unchanged. River frames match 43994ddf except where a pool comes into view.
+- Sources (design.md): Roystan *Toon Water Shader* (depth rim), Catlike Coding *Looking Through Water* (a flat plane over sloped ground gives the shore), Slynyrd *Pixelblog 20* (dark pool body, one-step lighter rim). Nothing from any other game.
+- The scout's prototype numbers did not reproduce on 43994ddf. Run on that tree, the scout's own script gives a base straight-edge share of 42.5% and the prototype 22.5 to 27%, not 10 to 17%. The noisy shore level and pools reaching the river planes' edge bring it to 11.5 to 17.9%.
+- Tried and dropped:
+  - The scout's flat level with the river's foam: a near-white rim by day.
+  - A neighbour-read rim: water pass 2.0 -> 16.7 ms at the 1080p Shardfen spot, 8.2 unrolled.
+  - Clipping the planes to the shore in the mesh: 9.1 ms.
+  - The river's 1/4-tile band jitter: a checker of square blocks on small pools.
+  - The river's refraction share: the old square dip showed as a pale box.
+  - The rim at the shallow band x 1.0 or 1.2: it fell between two ramp steps, and the composite dithered it into dots (crossing 844x390 day iso 12,550 -> 13,744 texels, now 12,868).
+  - Writing the rim as foam: places.e2e river foam straightness 2.4 -> 11.0%.
+- New check `qa/hollow-crown/pools.e2e.mjs`: 68/68 on this build, 14/68 on 43994ddf. Spots 100:50, 105:40 and 88:72; day, dusk and night; 1920x1080 and 844x390 DPR 3; fog and bars off; Medium; pixels high; seed 3.
+  - Pits: 2.52 to 8.24% -> 0.12 to 0.85% of the frame (gate 1.5).
+  - Straight edge steps: 36.6 to 43.1% -> 11.5 to 17.9% (gate 20).
+  - Standing water under luma 40: 20.2 to 48.8% (pits) -> 0.9 to 2.5%.
+  - 9 to 11 colours by day.
+  - The rim is 12.5 to 18% of the pool pixels.
+  - 0 pool pixels change on a 2.5-tile pan.
+- look.mjs, Medium, high, seed 3, 21 frames a size, against 43994ddf:
+  - Colours, water tones and foamStraight are unchanged, except 844x390 night hero foamStraight 5.5 -> 5.6, where a pool covers a little river bank.
+  - Unit contrast is the same or higher (844x390 dusk causeway-west 0.044 -> 0.073).
+  - Isolated px are within 0.08 points in every frame. In the three crossing frames, where pools now show, it is up to 3.4% relative: 844x390 dusk 2.37 -> 2.45%, day 3.08 -> 3.16, night 2.46 -> 2.52.
+- style.e2e 16/16 at fine and high, with the same colour counts as 43994ddf (46/47/45 fine, 46/47/46 high).
+- Frame time, SwiftShader, Medium, pixels high, 8 s, base and new in turn:
+  - Shardfen spot 100:50, 1920x1080: base 135.4, 136.1, 128.7, 129.3, 134.2, 134.9, 134.7 ms; new 139.0, 138.8, 138.1, 139.2 ms, then 138.1, 132.9, 137.0 ms after the last cut (band jitter reuses the shore noise). The last three interleaved pairs give +1.0%.
+  - Pass times at that spot: water 2.1 -> 5.5 to 5.8 ms; the other passes are the same.
+  - Shardfen spot, 1280x720: base 129.3, 129.0, 126.2, 129.4 ms; new 130.2, 136.8, 130.1, 133.0 ms (+3.1%).
+  - Shardfen spot, 844x390 DPR 3: base 169.5, 169.2, 168.7, 167.2 ms; new 172.2, 176.2, 167.3, 176.4 ms (+2.6%).
+  - match-fight, 1920x1080: 225.2, 239.4 -> 220.6, 224.8 ms.
+  - match-fight, 1280x720: 212.7, 215.9 -> 217.8, 211.8 ms.
+  - match-fight, 844x390 DPR 3: 220.2, 223.2 -> 212.9, 232.4 ms.
+  - The match-fight results are within noise; that scene has no pools.
+  - perf.e2e 11/11 (worst median 41.7 ms).
+- Checks, against the STATUS known failures:
+  - Pass: pools 68/68, style 16/16, shimmer 8/8, dusk 9/9 (Low, Medium and Medium high), render 15/15, light 12/12, fighters 19/19, layout 21/21, controls 16/16, mobile 119/119, touch-play 58/58, heroes-read 69/69, perf 11/11.
+  - Known failures only: places 8/10 (palette fit, light pools) and input 22/23 (Space held).
+  - Node suite: all files pass. nav.test (refresh 2.42 ms over its 2 ms) and render.test (GC) failed under load and pass alone.
+- What a player sees: Shardfen's and Reedmarch's bog pools are small rounded water bodies with ragged shores and a lighter one-step rim, in the place's water ramp. By day they are teal; at dusk pale; at night dark blue. The black square holes and pale boxes are gone. Shots: `log/shots/hires5/s-pools-{1920x1080,844x390}-{day,dusk,night}.png`, 1:1 crops with 43994ddf on the left and now on the right.
+- Open: the river's deep-band edges are still torn square blocks under the bridge (the brief's optional step 4, not done). At night the pools are close to the ground in value. Real GPU and phone not measured.

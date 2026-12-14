@@ -610,3 +610,28 @@ Measured (look.mjs, Medium, pixels high, seed 3, bars on, 7 spots, day / dusk / 
 - Other placements were measured and dropped: recall in the top band does not fit at 320 (minimap 64 + recall 44 + score 80 + heads 100 + pause 44 > 320 css); recall in the ability row has no room on the folded layouts (the bag takes the left end); recall behind the bag would hide a control a player needs.
 - Why the result header disagreed with the rows: the line under VICTORY read `Time 9:30   BRANNOC 1-0`, where `1-0` was the hero's win-loss record from the profile, not a score. Next to a 0/2/0 row it read as a kill score that did not match. Now `headerLines(p, rec)` in `result.js` builds the line from the player's own row with the K/D/A column's own formatter (`kdaOf`), so the rows are the one source; the record is a separate line in words ("Record: 1 win, 0 losses"), shown only where the table keeps its full row height.
 - No rendering technique is involved (HUD placement and text), so no outside source applies.
+
+## Graphics round 5, track S: bog pools drawn as water (2026-12-14)
+
+The 200 small bog pools off the river (1,260 nav cells of water material, most in Shardfen and Reedmarch) were bare terrain: `waterCorners()` in `game/content/map/scene.js` sinks a corner by the number of water cells round it, so each pool was a square, cell-aligned dip in the place's water ramp. By day they read as flat light-blue squares and boxes; at dusk and night as near-black square holes. No pool reached the water pass, so they had no shore, rim or bands.
+
+Sources.
+- Roystan, *Toon Water Shader* (roystan.net): shoreline and foam from the depth difference between the water surface and the scene behind it. The pool rim is that: water over ground less than `POOL_RIM` texels deep is the rim, with no neighbour reads.
+- Catlike Coding (Jasper Flick), *Looking Through Water* (Flow tutorial series): water colour from the depth of the scene under a flat surface. A flat plane over sloped ground gives a shore that follows the ground, not the mesh.
+- Raymond Schlitter (Slynyrd), *Pixelblog 20: Top Down Tiles*: a small pixel-art pool is a water body with a lighter one-step rim, not a bright outline.
+- Nothing is copied from any game. The colours are the water pass's own bands, and the composite still picks them in each place's water ramp.
+
+What is built.
+- `buildPools()` in `scene.js` places one horizontal plane at the cell's level x 0.5 - 0.14 over each water cell and its 8 neighbours. Cells whose four corners all stand above the plane are skipped (no water over dry ground). Cells of one row with the same level merge into one quad (1,138 triangles in all). Cells under the river planes (middle within `RIVER_PLANE_HALF` = 4.6 tiles of the river line) are left to the river. `waterCorners()`, the terrain chunks, nav and vision are unchanged.
+- The pool mesh has vertex alpha 0. `engine/render/water.js` reads that byte from the packed mesh and draws pool meshes with a second build of the water shader (`#define POOL`). The river keeps its own build, so the pool branch costs it nothing.
+- In the pool build (`water.glsl.js`):
+  - Value noise (`vnoise`, 0.2-tile cells) lifts the water level by up to `POOL_WOB` = 0.1. The shore wobbles across cell rows instead of running straight; the plane also covers ground up to that lift.
+  - Depth bands come from the same depth under the surface, jittered by the shore noise instead of the river's 1/4-tile hash cells (those read as a checker on a small pool). The body is one band darker than river water of that depth.
+  - The rim is the shallow band (B0), lit like the bands and scaled by `POOL_RIM_K` = 0.9 so it lands on one ramp step above the body. At 1.0 it fell between two steps, and the composite dithered the 1 to 2 texel rim into isolated dots.
+  - The rim is written to the info target as band 0 with foam 0, so river foam metrics (places.e2e, look.mjs) count river foam only.
+  - Refraction is a third of the river's (the bed is the old square dip, and at the river's share its lit cell sides read as a pale box under the water).
+  - No reflection march, refraction wobble, foam loops, glints, ripples or flow lines.
+
+Cost. A first version with a neighbour-read rim cost +14.5 ms in the water pass (SwiftShader, Shardfen 100:50 at 1080p; 2.0 ms on the base). The changes below brought it to +3.4 to +3.7 ms (5.5 to 5.8 ms): the compile-time `POOL` build alone did not help, unrolling the rim and dropping glints gave 7.6 ms, the depth-only rim gave 5.7 ms, and reusing the shore noise for the band jitter 5.5 to 5.8 ms. Clipped triangles were tried and dropped as slower (9.1 ms). Whole-frame figures are in tasks.md and HISTORY.
+
+Not done: the brief's optional step 4 (rounding the river's deep-band edges with value-noise jitter). River frames are unchanged.
