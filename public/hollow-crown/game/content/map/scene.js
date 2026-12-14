@@ -38,7 +38,9 @@ function rampAttr(m, steps, baseDark) {
 }
 
 // Crack glow lights (F7): in the seam of their glow-crack prop, in the seam's magenta, at half the level's strength.
-const CRACK = { y: 0.3, reach: 1, intensity: 0.5, color: '#ff7ad8' };
+// Fix round (critic of 580d6f6c): reach 0.3 of the level radius, so the pool lies under the stones; at full reach it
+// was still a flat lavender disc on the grass (#b07aff 14.9% of a crop by day).
+const CRACK = { y: 0.3, reach: 0.3, intensity: 0.5, color: '#ff7ad8' };
 const WATER_DEPTH = -0.6, LAVA_DEPTH = -0.15, STEP = 0.375;
 // Per place: material -> [dark, mid, light] (hex, all in the shared palette). `*` is the fallback.
 const GRASS = ['#2d5837', '#406d48', '#86b641'], FLOOR = ['#21372c', '#2d5837', '#4f8a48'], RIVER_BED = ['#0d182c', '#1f3a5a', '#2f6a8a'];
