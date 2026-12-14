@@ -516,3 +516,13 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] Ground detail that reads at 1:1: redraw the main ground strokes at the texel rate instead of a sparse layer over classic-grid strokes, with isolated px at or under 1275a414
 - [ ] DPR 3 phones about 4% over 1275a414 and about 5 to 10% over 2bd31949 (from its recorded figures) in SwiftShader; real phone check (D10)
 
+
+## Graphics round 4, track G: ground strokes at the texel rate (2026-12-14)
+
+- [x] Main ground strokes (grass, dirt, paving, moss, sand) redrawn at `high` with texel-size steps in `gbuffer.glsl.js` (`hiStep`): 2-texel blades on their own offsets, patches and clumps as world-noise areas with blade-end edges; same ramps; no layer on top; classic sizes and Low unchanged
+- [x] look.mjs gates against 355f7ad6 (1920x1080 and 844x390 DPR 3, Medium, high): isolated px at or under and ground mean run at or over the base in every frame (seeds 3, 5, 7)
+- [ ] Unit contrast at or above 355f7ad6 in every mood: dusk and night above, day at 1080p 0.150 against 0.159 for seed 3 (seeds 3, 5, 7 pooled: day -2%, all moods +1%; reseeding the classic pattern alone moves it 0.159 -> 0.155)
+- [x] ground.e2e Medium and default, ground-blend, style fine and high, shimmer (pan stable), dusk Low and Medium pass
+- [x] Frame time (SwiftShader Medium) measured against 355f7ad6 at 1920x1080, 1280x720 and 844x390 DPR 3: +3 to +4% (the clump noise read); perf.e2e 11/11 (42.5 ms)
+- [x] Before and after shots and 1:1 pairs in `games/hollow-crown/log/shots/hires4/`
+- [ ] Mushroom caps and pines in the cluster canopy style (not started)

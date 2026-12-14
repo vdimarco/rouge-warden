@@ -179,10 +179,48 @@ int groundStep(vec3 rnd, int base, float c) {
   return r < MID_LO + MID_C * c ? 1 : 0;
 }
 
+// Ground at the texel rate (graphics round 4, track G; design.md "Ground strokes at the texel rate"). At 'high'
+// the classic mark grid drew the ground as a mosaic of 3 x 8 texel slabs (8 marks a tile), so most of the
+// screen kept the classic pixel size. Here the same parts are drawn on a grid of 2-texel blade columns, MARK_H
+// texels tall and leaning like the classic marks: the patches (dark base or mid base), the clumps of the other
+// step in them, and the light blades. Patches and clumps are areas of world noise cut at a level, read at each
+// blade's centre with a small per-blade offset, so an edge is a fringe of blade ends stepping by 1 to 2
+// texels, not a 3-texel stair of slabs. Light blades are 2 texels wide and about as many to a row as the
+// classic light marks, so a row has no more colour changes than before (ground runs at or above the classic
+// grid, look.mjs) and no blade texel is alone (isolated px at or under it). Sources: Slynyrd Pixelblog 2
+// (clusters, empty space, no orphan pixels), t3ssel8r (world-anchored texel-rate detail). 'fine' and Low keep
+// the classic grid (uPix.z = 0).
+const float HI_LEAN = -0.35, HI_W = 2.0, HI_CLUMP = 0.3, HI_CLUMP_JIT = 0.2, HI_PATCH_JIT = 0.03;
+const float HI_DARK = 0.52, HI_MID = 0.48, HI_TUFT = 0.3, HI_TUFT_LV = 0.71;
+const float HI_BLADE = 0.06, HI_BLADE_DIM = 0.02, HI_BLADE_D = 0.035, HI_BLADE_D_DIM = 0.02;
+int hiStep(float tw, float zt, float seed, vec2 dN) {
+  float bx = (vWorld.x / tw + zt * HI_LEAN) / HI_W, col = floor(bx);
+  float by = (zt + MARK_H * hash21(vec2(col, 37.0))) / MARK_H, seg = floor(by);
+  vec3 r = markRand(vec2(col, seg), seed + 40.0);
+  // Patch, clump and tuft fields are read at the blade's centre on this row, so both texels of a blade column
+  // take the same step and an edge never leaves a lone texel (dN: the noise varyings' change a texel across).
+  float off = (col + 0.5 - bx) * HI_W;
+  vec2 nz = vNoise + dN * off, wc = vWorld.xz + vec2(off * tw, 0.0);
+  int base = nz.y + (r.z - 0.5) * HI_PATCH_JIT < PATCH ? 1 : 0;
+  float dim = clamp((1.0 - uSunDir.w) / 0.4, 0.0, 1.0);
+  // A light blade: two texels wide (a 1-texel point on top was tried: the texel beside the point is left alone).
+  if (r.y < (base == 1 ? HI_BLADE + HI_BLADE_DIM * dim : HI_BLADE_D + HI_BLADE_D_DIM * dim)) return 2;
+  float cf = textureLod(uGroundNoise, wc / (HI_CLUMP * 64.0), 0.0).g * 0.75 + nz.x * 0.25 + (r.x - 0.5) * HI_CLUMP_JIT;
+  if (cf > (base == 1 ? HI_DARK : HI_MID)) return 1 - base;
+  // In dim light the dark and mid steps light to one colour, so light tufts (areas of a second noise field)
+  // grow with the dimness, as the classic light marks did (BLADE_DIM): the pools keep their shades.
+  if (dim > 0.3) {
+    float lf = textureLod(uGroundNoise, wc.yx / (HI_TUFT * 64.0) + 0.37, 0.0).r + (r.x - 0.5) * HI_CLUMP_JIT;
+    if (lf > HI_TUFT_LV) return 2;
+  }
+  return base;
+}
+
 void main() {
   vec3 n = normalize(gl_FrontFacing ? vNrm : -vNrm);
   vec3 col = vCol.rgb;
   uint mOut = vInfo.x;
+  vec2 dN = dFdx(vNoise); // here, in uniform control flow (the blade fields read the noise at the blade centre)
   if (vPat != 0u) {
     float tw = uCamFwd.w, zt = vWorld.z * uDepth.z / tw, gx = floor(vWorld.x * MARKS_X + zt * MARK_SLOPE);
     vec2 g = vec2(gx, floor((zt + MARK_H * hash21(vec2(gx, 91.0))) / MARK_H));
@@ -201,9 +239,13 @@ void main() {
       matb = (matb & ~31u) | (k.a & 31u);
       seed = float(k.a & 31u);
     }
-    vec3 rnd = markRand(g, seed);
-    float pn = vNoise.y + (rnd.z - 0.5) * PATCH_JIT;
-    int s = groundStep(rnd, pn < PATCH ? 1 : 0, vNoise.x);
+    int s;
+    if (uPix.z > 0.5) s = hiStep(tw, zt, seed, dN);
+    else {
+      vec3 rnd = markRand(g, seed);
+      float pn = vNoise.y + (rnd.z - 0.5) * PATCH_JIT;
+      s = groundStep(rnd, pn < PATCH ? 1 : 0, vNoise.x);
+    }
     col = uGroundCols[s == 0 ? int(pat & 255u) - 1 : s == 1 ? int((pat >> 8) & 255u) : int(pat >> 16)];
     mOut = matb;
   }
