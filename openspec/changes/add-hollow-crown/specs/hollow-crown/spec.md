@@ -874,9 +874,10 @@ The game SHALL show a unit card for the unit under the mouse on the next frame, 
 #### Scenario: A phone in portrait
 - GIVEN a 3v3 match on a touch phone at 390x844, 360x640 or 320x568
 - WHEN the HUD is drawn
-- THEN the minimap, score, heads and pause share one top band, Hold Fast and shop share the hero strip row
+- THEN the minimap, score, heads and pause share one top band, recall, Hold Fast and shop share the hero strip row
 - AND the rows that any lasting HUD block covers are at most 30% of the screen height
 - AND every touch control is still at least 44 css px on its shorter side
+- AND attack, Q W E R, recall, Hold Fast, shop, pause, the minimap, HP, mana and gold are all on screen (`qa/hollow-crown/info.e2e.mjs`)
 
 #### Scenario: Touch shop
 
@@ -1168,6 +1169,13 @@ The top HUD, the scoreboard K column and the result screen SHALL show the same h
 - GIVEN a match that ends on the Crownstone, a surrender or the time limit
 - WHEN the result screen shows
 - THEN a line under the time names the reason, for example "Veilwood Crownstone fell" or "Time: more buildings kept, 12 to 11" (the buildings the time rule counts), and no quarter band of the frame is more than 70% near-black
+
+#### Scenario: The line under the title agrees with the player's row
+
+- GIVEN a won match in which the player's hero ended 0/2/0, with one earlier win on that hero in the profile
+- WHEN the result screen shows
+- THEN the line under the title reads the match time and the hero's K/D/A from the player's own row ("Time 9:30   Brannoc 0/2/0")
+- AND the hero's record, where it shows, is in words ("Record: 1 win, 0 losses"), never two numbers joined by a dash (`qa/hollow-crown/info.test.mjs`, `qa/hollow-crown/info.e2e.mjs`)
 
 #### Scenario: Boxes stay apart on every layout
 

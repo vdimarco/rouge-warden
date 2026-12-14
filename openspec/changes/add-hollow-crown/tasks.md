@@ -513,7 +513,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Side-by-side shots against 1275a414 (day, dusk, night; 1920x1080 and 844x390 DPR 3) in `games/hollow-crown/log/shots/hires3/int3-*`
 - [x] One full match by touch at 844x390 and one with the mouse at 1280x720 to the end screen
 - [x] Player faction ring grows with the hero stage scale (mark.e2e 5/5); teamfight.e2e accepts each team's darker line step and ink (17/17)
-- [ ] Ground detail that reads at 1:1: redraw the main ground strokes at the texel rate instead of a sparse layer over classic-grid strokes, with isolated px at or under 1275a414
+- [x] Ground detail that reads at 1:1: redraw the main ground strokes at the texel rate instead of a sparse layer over classic-grid strokes, with isolated px at or under 1275a414 (graphics round 4, track G below)
 - [ ] DPR 3 phones about 4% over 1275a414 and about 5 to 10% over 2bd31949 (from its recorded figures) in SwiftShader; real phone check (D10)
 
 
@@ -526,3 +526,11 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Frame time (SwiftShader Medium) measured against 355f7ad6 at 1920x1080, 1280x720 and 844x390 DPR 3: +3 to +4% (the clump noise read); perf.e2e 11/11 (42.5 ms)
 - [x] Before and after shots and 1:1 pairs in `games/hollow-crown/log/shots/hires4/`
 - [ ] Mushroom caps and pines in the cluster canopy style (not started)
+
+## Track H: portrait phone HUD in 30% and one result header (2026-12-14)
+
+- [x] Portrait phone HUD at most 30% of the height (info.e2e 390x844 27.3%, 360x640 28.4%, 320x568 29.2%; was 32.5, 35.3, 37.0%): recall moved from under the top band onto the hero strip row, left of Hold Fast and shop; every control still 44 css px or more
+- [x] Hero strip bars show the current value alone where "now/max" is wider than the bar (320 css wide), cached so no garbage a frame
+- [x] Result header from the player's row: "Time 9:30   Brannoc 0/2/0"; the hero record in words ("Record: 1 win, 0 losses") on its own line where the rows keep full height; no "N-N"
+- [x] Checks: info.test result header, info.e2e result header and phone controls present at 44 css px
+- [x] Before and after shots in `games/hollow-crown/log/shots/hires4/track-h-*`; frame time (SwiftShader Medium) unchanged

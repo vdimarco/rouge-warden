@@ -9,8 +9,8 @@
 // the kill feed under them; banners under the score; hero panel bottom centre with the items and gold
 // panel to its right; minimap bottom right.
 // Touch, portrait (390 x 844; R4 P4E fix, at most 30% of the height): minimap top left, score,
-// enemy heads over ally heads, pause top right, the feed under them; the hero strip with Hold Fast
-// and shop at its right end sits on the item row; attack and Q W E R at the bottom; the move stick
+// enemy heads over ally heads, pause top right, the feed under them; the hero strip with recall, Hold
+// Fast and shop at its right end sits on the item row; attack and Q W E R at the bottom; the move stick
 // in the left half.
 // Touch, landscape (844 x 390) and touch desktops: buttons in a row top left with the hero panel and
 // allies under them; minimap top right with enemies to its left and the feed under them; score
@@ -111,8 +111,8 @@ function portraitControls(L) {
   const [, bandB] = L.toCss(0, L.safe.y + TOP_ROWS);
   const mm = Math.max(56, Math.min(Math.floor(bandB - (s.y + m)), Math.floor(s.w * 0.2))); // 320 px: 64
   const minimap = { id: 'minimap', x: s.x + m, y: s.y + m, w: mm, h: mm };
-  // Pause in the top right corner; Hold Fast and shop are placed by buildLayout on the hero strip row, and
-  // recall (phone controls fix, 2026-12-14) at the left edge under the top band.
+  // Pause in the top right corner; recall (phone controls fix, 2026-12-14), Hold Fast and shop are placed
+  // by buildLayout on the hero strip row (track H, 2026-12-14: recall moved there from under the top band).
   const buttons = [['holdFast', 'holdFast'], ['shop', 'shop'], ['pause', 'pause'], ['recall', 'recall']].map(([id, cmd]) => ({ id, cmd, x: right - B, y: s.y + m, w: B, h: B }));
   return { name: L.name, attack, abilities, items, buttons, minimap, bag, itemsFolded: folded, itemsOpen: false, aimRadius: 80, stickRadius: 48 };
 }
@@ -158,7 +158,7 @@ function buildLayout(L, touch, nA, nE) {
   const U = (c) => toUiRect(L, c);
   const portrait = L.name === 'portrait-phone';
   // the top-left row (landscape) and the right column of the first version hold Hold Fast, shop and pause;
-  // portrait places recall below (it is not part of the top band)
+  // portrait places recall on the hero strip row (it is not part of the top band)
   const btns = (portraitName(L) ? tl.buttons.slice(0, 3) : tl.buttons).map(U), mm = U(tl.minimap), itemsRow = tl.items.map(U);
   const btnBox = { x: Math.min(...btns.map((b) => b.x)), y: Math.min(...btns.map((b) => b.y)), w: 0, h: 0 };
   btnBox.w = Math.max(...btns.map(rightOf)) - btnBox.x; btnBox.h = Math.max(...btns.map(bottomOf)) - btnBox.y;
@@ -194,18 +194,17 @@ function buildLayout(L, touch, nA, nE) {
     // The banner goes under the kill feed (both show over the world for a few seconds).
     ui.banner = R(s.x + (s.w - bw) / 2, bottomOf(ui.feed) + 6, bw, S.banner.h);
     const sh = L.uiLen(44); // slim: the shortest a touch target may be
-    // Hold Fast and shop sit at the right end of the hero strip row (css px, 6 px apart).
+    // Recall, Hold Fast and shop sit at the right end of the hero strip row (css px, 6 px apart). Track H
+    // (2026-12-14): recall joined this row; under the top band it added a third band of 44 css rows and
+    // the HUD covered 32.5 to 37% of the height (limit 30%).
     const [, hyCss] = L.toCss(0, itemsTop - 3 - sh);
     const hb = tl.buttons, bx = L.cssSafe.x + L.cssSafe.w - 8;
-    hb[1].x = bx - hb[1].w; hb[0].x = hb[1].x - 6 - hb[0].w;
-    hb[0].y = hb[1].y = Math.ceil(hyCss);
-    const hold = U(hb[0]);
-    ui.hero = R(s.x + m, itemsTop - 3 - sh, hold.x - 3 - (s.x + m), sh);
+    hb[1].x = bx - hb[1].w; hb[0].x = hb[1].x - 6 - hb[0].w; hb[3].x = hb[0].x - 6 - hb[3].w;
+    hb[0].y = hb[1].y = hb[3].y = Math.ceil(hyCss);
+    const rcl = U(hb[3]);
+    ui.hero = R(s.x + m, itemsTop - 3 - sh, rcl.x - 3 - (s.x + m), sh);
     const cw = L.uiLen(96), ch = L.uiLen(48);
     cancelUi = R(s.x + (s.w - cw) / 2, bottomOf(ui.banner) + 6, cw, ch);
-    // Recall: the left edge, under the top band (left of the kill feed and the cancel zone).
-    const [, rcY] = L.toCss(0, topBottom + 3);
-    const rc = tl.buttons[3]; rc.x = L.cssSafe.x + 8; rc.y = Math.ceil(rcY);
     // R6 P6F: the toast row sits on the hero strip, inside the bottom band; the clear world ends above it.
     ui.toast = R(s.x + m, ui.hero.y - 2 - TOAST_H, s.w - 2 * m, TOAST_H);
     clear = R(s.x, topBottom + 2, s.w, ui.toast.y - 2 - topBottom - 2);
