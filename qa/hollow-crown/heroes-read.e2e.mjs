@@ -9,7 +9,8 @@
 //  clump  a 5v5 bot match (seed 4, Brannoc, Emberhold) runs to 1:15, then every hero but the farthest enemy is
 //         packed round the player's hero (allies and enemies mixed, about 1 tile apart). The bots fight: the
 //         check plays tick by tick, draws every tick, and keeps the frame with the most spell windups (glyphs)
-//         in progress at once, with hit numbers up. It needs windups from 2 or more heroes in one frame.
+//         in progress at once, with hit numbers up. It needs one frame with windups from 2 or more heroes AND 2
+//         or more hit numbers (a glyph frame with no numbers never wins), so names are checked against both.
 //  busy   the same fight with the HUD's passing boxes up (move hint, item hint, kill banner, pinned card).
 //  hud    the label keep-out is switched off and a hero is moved under the bottom HUD panel: the readable
 //         check must report that hero as not labelled (the check catches a covered name).
@@ -156,15 +157,18 @@ async function stageClump(page, keepOut = true) {
     const casts = [];
     m.ctx.events.on('castStart', (e) => casts.push({ unit: e.unit, tick: m.ctx.tick, ticks: e.ticks | 0 }));
     let best = null;
-    for (let t = 0; t < 150; t++) {
+    for (let t = 0; t < 300; t++) {
       app.frameInput(1 / 30); app.step(1); hc.render();
       const now = m.ctx.tick;
       const live = casts.filter((c) => now >= c.tick && now < c.tick + Math.max(6, c.ticks) && app.mirror.f.seen[c.unit & 4095] === 1);
       const casters = new Set(live.map((c) => c.unit)).size;
       const nums = hc.numbers().length;
-      const score = casters * 10 + Math.min(nums, 5);
+      // a frame with both counts first (windups of 2+ heroes AND 2+ hit numbers), then more of the scarcer one;
+      // a glyph frame with no numbers never beats one with both
+      const both = casters >= 2 && nums >= 2;
+      const score = (both ? 1000 : 0) + Math.min(casters, 4) * 10 + Math.min(nums, 8);
       if (casters >= 1 && (!best || score > best.score)) best = { score, casters, live: live.length, nums, tick: now, frame: window.__hr.read() };
-      if (best && best.casters >= 3 && best.nums >= 2 && t > 30) break;
+      if (best && best.casters >= 3 && best.nums >= 3 && t > 30) break;
     }
     return { away, casts: casts.length, casters: new Set(casts.map((c) => c.unit)).size, best };
   });
@@ -242,6 +246,8 @@ async function main() {
       if (ONLY.has('clump')) {
         await check(`${S.name}: clump: real spell windups from 2 or more heroes at once, with hit numbers`, async () => {
           assert(st.best && st.best.casters >= 2, `${st.casts} casts from ${st.casters} heroes; best frame ${st.best ? st.best.casters : 0} casters at once`);
+          assert(st.best.nums >= 2, `best frame (tick ${st.best.tick}) has windups of ${st.best.casters} heroes but only ${st.best.nums} hit numbers`);
+          assert(st.best.frame.numbers.length >= 2, `${st.best.frame.numbers.length} hit numbers seen by the readable check`);
           return `${st.casts} casts from ${st.casters} heroes; frame at tick ${st.best.tick}: windups of ${st.best.casters} heroes, ${st.best.nums} hit numbers`;
         });
         await check(`${S.name}: clump: every seen hero on screen has a readable name (no glyph, glow, mark, plate or number over it)`, async () => {
@@ -300,7 +306,21 @@ async function main() {
           if (foe) { st.pinned = foe.id; st.pinHead = null; }
           for (let t = 0; t < 12; t++) { app.frameInput(1 / 30); app.step(1); hc.render(); }
           hc.render();
-          return { frame: window.__hr.read(), item: !!st.itemHint, banner: !!app.banners.current, hint: !!st.hint, card: !!st.card };
+          // the item hint box against the fixed HUD blocks and the status chips (UI px)
+          const out = st.hudOut, ir = st.itemHintRect, on = [];
+          const ov = (a, r) => r && r.w > 0 && a.x < r.x + r.w && r.x < a.x + a.w && a.y < r.y + r.h && r.y < a.y + a.h;
+          if (ir && out) {
+            for (const k in out.rects) if (!['feed', 'banner', 'cancel', 'toast'].includes(k) && ov(ir, out.rects[k])) on.push(k);
+            if (ov(ir, out.statusRect)) on.push('status');
+            const tl = out.tl, L = st.layout;
+            if (tl && L) for (const c of [tl.attack, ...(tl.abilities || []), ...(tl.buttons || [])]) {
+              if (!c || !c.w) continue;
+              const [x0, y0] = L.toUi(c.x, c.y), [x1, y1] = L.toUi(c.x + c.w, c.y + c.h);
+              if (ov(ir, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 })) on.push('touch:' + (c.id || '?'));
+            }
+          }
+          return { frame: window.__hr.read(), item: !!st.itemHint, banner: !!app.banners.current, hint: !!st.hint, card: !!st.card,
+            itemOn: on, status: !!(out && out.statusRect) };
         });
         await shot(page, `busy-${S.name}`);
         await check(`${S.name}: busy HUD: every seen hero readable, own label clear of the HUD`, async () => {
@@ -308,6 +328,11 @@ async function main() {
           const me = b.frame.labels.find((l) => l.self);
           assert(me && me.alpha === 1 && me.shown === 'BRANNOC' && !me.why.length, 'own label ' + JSON.stringify(me && [me.shown, me.why]));
           return readableNote(b.frame, 4);
+        });
+        await check(`${S.name}: busy HUD: the item hint covers no HUD block, head row or status chip`, async () => {
+          assert(b.item, 'no item hint');
+          assert(!b.itemOn.length, 'item hint over: ' + b.itemOn.join(', '));
+          return `clear${b.status ? ' (status chips up)' : ' (no status chips this frame)'}`;
         });
         await check(`${S.name}: busy HUD: every label over its bar or tied to it by a leader`, async () => {
           const bad = [];

@@ -375,3 +375,6 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] `heroes-read.e2e.mjs`: staged clump with real casts (2 or more windups at once) and hit numbers; pixel check of every plate; HUD check that fails a covered name; teamfight frames from a real bot match (seed 7); `render.test.mjs` clump check
 - [x] Before and after shots in `games/hollow-crown/shots/feedback-followup/` (day and night, three sizes)
 - [ ] Real-device check of the label pass and the thinner scenery lines on a phone GPU
+- [x] Critic fix: the clump check needs one frame with windups of 2 or more heroes AND 2 or more hit numbers (the old score always picked a glyph frame with no numbers)
+- [x] Critic fix: the item hint box moves off the fixed HUD blocks and the status chips (it covered BLIND/EMBER on 390x844 and sat under the ally heads on 844x390); `heroes-read.e2e` busy check
+- [ ] In a very tight clump the opaque plates stack over the hero bodies; consider smaller plates or stacking them to one side

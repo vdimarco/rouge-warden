@@ -1037,6 +1037,9 @@ export function boot(canvas, opts = {}) {
       y = Math.min(r.y, touch && toast ? toast.y : r.y) - 6 - ph - (touch ? 0 : 26);
     }
     x = Math.max(S.x + 2, Math.min(x, S.x + S.w - 2 - pw)); y = Math.max(S.y + 2, Math.min(y, S.y + S.h - 2 - ph));
+    // off the fixed HUD and the status chips (playtest: the hint sat on BLIND/EMBER on 390x844, and under the
+    // ally heads on 844x390)
+    y = offHud(L, x, y, pw, ph, out.statusRect); x = DODGE.x;
     y = dodgeSelf(L, x, y, pw, ph, false, 1); x = DODGE.x; // off the player's own hero and its name (playtest: heroes)
     // the whole hint is a button: a tap or click closes it
     if (ui.button('hint:item', x, y, pw, ph, null, { style: 'plain' })) { st.itemHint = null; return; }
@@ -1546,6 +1549,41 @@ export function boot(canvas, opts = {}) {
     DODGE.x = bx;
     if (key >= 0) { LASTX[key] = bx; LASTY[key] = by; }
     if (!noNote) notePassing(bx, by, w, h);
+    return by;
+  }
+  // A box (UI px) moved off the fixed HUD blocks and one more rect (extra): the nearest spot just above,
+  // under, left or right of a block it hits, inside the safe area and clear of all of them. -> y; x in DODGE.x.
+  function offHud(L, x, y, w, h, extra) {
+    const hits = (xx, yy) => {
+      for (let j = 0; j < staticN; j++) if (hitsR(xx, yy, w, h, STATIC_R[j])) return STATIC_R[j];
+      if (extra && extra.w && hitsR(xx, yy, w, h, extra)) return extra;
+      return null;
+    };
+    DODGE.x = x;
+    if (!hits(x, y)) return y;
+    const S = L.safe;
+    const inside = (xx, yy) => xx >= S.x + 1 && xx + w <= S.x + S.w - 1 && yy >= S.y + 1 && yy + h <= S.y + S.h - 1;
+    let bx = x, by = y, bestD = Infinity;
+    const all = [];
+    for (let j = 0; j < staticN; j++) all.push(STATIC_R[j]);
+    if (extra && extra.w) all.push(extra);
+    // two rounds: the sides of each block, then those spots moved again off a second block
+    let seeds = [[x, y]];
+    for (let round = 0; round < 2 && bestD === Infinity; round++) {
+      const next = [];
+      for (const [sx, sy] of seeds) for (const r of all) {
+        if (!hitsR(sx, sy, w, h, r)) continue;
+        for (const [cx, cy] of [[sx, r.y - h - 2], [sx, r.y + r.h + 2], [r.x - w - 2, sy], [r.x + r.w + 2, sy]]) {
+          const xx = Math.round(cx), yy = Math.round(cy);
+          if (!inside(xx, yy)) continue;
+          if (hits(xx, yy)) { next.push([xx, yy]); continue; }
+          const d = Math.abs(xx - x) + Math.abs(yy - y);
+          if (d < bestD) { bestD = d; bx = xx; by = yy; }
+        }
+      }
+      seeds = next.slice(0, 16);
+    }
+    DODGE.x = bx;
     return by;
   }
   const BANNER_R = { x: 0, y: 0, w: 0, h: 0 };
