@@ -1211,6 +1211,25 @@ Every hero on screen SHALL show its name over its health bar in its team colour,
 - WHEN the frame is drawn at 1280x720, 390x844 or 844x390
 - THEN no HUD widget covers the player's own label, no HUD widget or hit number covers any whole label, every label is over its hero's bar or joined to it by a leader line, and every seen hero on screen still has a label (`heroes-read.e2e.mjs`)
 
+#### Scenario: Names stay on top of spells in a real fight
+
+- GIVEN a tight clump of nine heroes from both teams whose bots cast spells, with windup glyphs from two or more heroes and hit numbers in the same frame
+- WHEN the frame is drawn at 1280x720, 390x844 or 844x390
+- THEN every seen hero on screen that no HUD box hides has a name plate at full strength with at least its first 3 letters, every pixel of each plate is the plate's ink or its letter colour (no glyph, glow, outline, team mark, leader line or other plate drawn over it), no HUD box covers it, and no hit number overlaps a plate or another hit number (`heroes-read.e2e.mjs`)
+- AND the same holds in 3 teamfight frames of a real 5v5 bot match with a fixed seed, with no staging
+
+#### Scenario: A name under the HUD does not count
+
+- GIVEN the label keep-out switched off and an ally moved so that its name plate sits on the hero panel
+- WHEN the readable check runs
+- THEN it reports that hero as not labelled; with the keep-out back on, the plate moves off the panel and the hero is readable again (`heroes-read.e2e.mjs`)
+
+#### Scenario: Heroes stand out from scenery
+
+- GIVEN the fine pixel size, by day and by night
+- WHEN trees, towers, bridges, props and heroes are drawn
+- THEN hero and creep outlines are one base pixel wide (two texels), and scenery outlines are one texel, so heroes carry the strongest lines (before and after shots in `games/hollow-crown/shots/feedback-followup/`)
+
 
 ### Requirement: The fountain of health is easy to find and to read (playtest 2026-12-13)
 

@@ -363,4 +363,15 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 ## Playtest integration, heroes, fountain and polish (2026-12-13)
 
 - [x] Hero labels, fountain and fine-pixel polish together: node suite, controls, input, hud, mobile, touch, match, render, perf, fighters, `bot.mjs 10 normal 1`; only the known failures
-- [ ] Name plates over spell windup glyphs, glow, outlines and unit marks (draw labels after the marks pass, or keep glyphs off plates); hit numbers off each other; `heroes-read.e2e` stages casts
+- [x] Name plates over spell windup glyphs, glow, outlines and unit marks: the world UI (bars, hit numbers, names) draws after the marks pass, straight into the final image (`engine/render/index.js` `worldUI`); hit numbers off each other; `heroes-read.e2e` stages casts
+
+## Hero names, follow-up (playtest 2026-12-13, the critic's play findings)
+
+- [x] Bars, hit numbers and name plates draw after glow, composite, unit cleanup and marks; only the upscale and the HUD come later (`index.js`)
+- [x] Plates are opaque even in a teamfight crowd; leaders draw before every plate, so no leader crosses a plate (`worldui.js`)
+- [x] Hit numbers keep a base pixel off each other and off whole plates; they move up until clear (`worldui.js` `clearOfLabels`)
+- [x] No 2-letter names: fifteen more label places (two plates aside, up to four plates up, under the feet); a faded label only where no whole plate covers it, else none (`worldui.js`)
+- [x] Scenery outlines one texel, unit outlines LW texels, so heroes read first on fine (`composite.glsl.js`)
+- [x] `heroes-read.e2e.mjs`: staged clump with real casts (2 or more windups at once) and hit numbers; pixel check of every plate; HUD check that fails a covered name; teamfight frames from a real bot match (seed 7); `render.test.mjs` clump check
+- [x] Before and after shots in `games/hollow-crown/shots/feedback-followup/` (day and night, three sizes)
+- [ ] Real-device check of the label pass and the thinner scenery lines on a phone GPU

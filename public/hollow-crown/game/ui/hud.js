@@ -437,6 +437,7 @@ const TIP_O = { id: 'hud:tip', style: 'plain' }, TIP_R = { x: 0, y: 0, w: 0, h: 
 // Lines stacked next to the hero panel (R4 P4E): the status strip and the recall channel bar. Above the
 // panel when it sits at the bottom (desktop, portrait), under the score side when it sits at the top
 // (landscape phones: to its right).
+const STATUS_R = { x: 0, y: 0, w: 0, h: 0 };
 const STACK = { x: 0, y: 0, dir: -1 };
 function stackLine(r, h, L, landscapeTop) {
   if (landscapeTop) { const y = STACK.y; STACK.y += h + 2; return y; }
@@ -497,9 +498,12 @@ export function drawHud(ui, L, m, io = NONE) {
   STACK.x = top ? r.toast.x : r.hero.x; STACK.y = top ? r.toast.y + r.toast.h + 2 : Math.min(r.hero.y, r.toast.y);
   const p = m.player || NONE;
   setCardCombat(!!p.fighting);
+  out.statusRect = null;
   if (p.statuses && p.statuses.length) {
     const y = stackLine(r.hero, 11, L, top);
-    drawStatusStrip(ui, STACK.x, y, p.statuses, top ? Math.max(40, (r.score ? r.score.x : r.hero.x + 200) - STACK.x) : r.hero.w + (r.items ? r.items.w + 2 : 0), 'hud:status');
+    const sw = drawStatusStrip(ui, STACK.x, y, p.statuses, top ? Math.max(40, (r.score ? r.score.x : r.hero.x + 200) - STACK.x) : r.hero.w + (r.items ? r.items.w + 2 : 0), 'hud:status');
+    // its box, for the hero name labels' keep-out (main.js labelKeepOut)
+    if (sw > 0) { STATUS_R.x = STACK.x; STATUS_R.y = y; STATUS_R.w = sw; STATUS_R.h = 11; out.statusRect = STATUS_R; }
   }
   recallLine(ui, r.hero, p, L, top);
   const toast = refusedLine(ui, r.toast, m);

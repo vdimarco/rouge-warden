@@ -6,7 +6,7 @@
 // first FRAMES such frames at least 4 s apart are drawn with the camera on the player's hero. A judge in code:
 //  found   the player's hero is found: 30 or more of its id px are on screen, or its hidden-hero line (self
 //          yellow) shows 8 or more px. Its bar (self yellow fill) is logged.
-//  marks   team marks stay apart: every pixel the team rims change is exactly the ally teal (#2f6a8a) or the
+//  marks   team marks stay apart: every pixel the team rims change (outside the world UI drawn over them) is exactly the ally teal (#2f6a8a) or the
 //          enemy crimson (#7a1f24), and no unit's rim holds both colors (rim pixels grouped by the unit id
 //          under them). The units in a crowd (scene.js, dimmed) are logged.
 import fs from 'node:fs';
@@ -51,7 +51,8 @@ for (const [W, H] of SIZES) {
     window.__grabRims = () => {
       hc.render();
       const fin = hc.readLowRes(), nor = hc.readPass('normal');
-      const res = { w: fin.w, h: fin.h, fin: Array.from(flip(fin)), nor: Array.from(flip(nor)) };
+      // ui: the world UI's cover (effects info b), drawn over the marks since the playtest follow-up
+      const res = { w: fin.w, h: fin.h, fin: Array.from(flip(fin)), nor: Array.from(flip(nor)), ui: Array.from(flip(hc.readPass('water'))) };
       window.__dbg({ teamRims: false }); hc.render(); res.off = Array.from(flip(hc.readLowRes()));
       window.__dbg({ teamRims: true }); hc.render();
       return res;
@@ -122,7 +123,7 @@ for (const [W, H] of SIZES) {
       const per = new Map();
       for (let i = 0; i < w * h; i++) {
         const c = (g.fin[i * 4] << 16) | (g.fin[i * 4 + 1] << 8) | g.fin[i * 4 + 2], o = (g.off[i * 4] << 16) | (g.off[i * 4 + 1] << 8) | g.off[i * 4 + 2];
-        if (c === o) continue;
+        if (c === o || g.ui[i * 4 + 2] > 76) continue; // unchanged, or under the world UI (bars, names, numbers)
         if (c === ALLY) ally++; else if (c === ENEMY) enemy++; else { mixed++; continue; }
         const id = g.nor[i * 4 + 3];
         if (!per.has(id)) per.set(id, new Set());

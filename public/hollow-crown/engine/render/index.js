@@ -1,7 +1,7 @@
 // Hollow Crown renderer (ARCHITECTURE 2.3 and 3). Owns the frame graph:
 //   0 prep (camera snap, instance + bone upload)   2 sun shadow (engine/light, when attached)
 //   3 G-buffer (+ grass)   4 light (engine/light, or the stand-in below)   5 water
-//   6 effects (decals, particles, world UI)   7 glow   8 composite   9 upscale   10 UI (engine/ui)
+//   6 effects (decals, particles)   7 glow   8 composite   8b unit marks   8c world UI (bars, numbers, names)   9 upscale   10 UI (engine/ui)
 // Everything draws into a low-res target (about 240 rows, 1-texel margin) and is upscaled by a
 // whole number with the camera's sub-texel shift (research/rendering.md 2.1, 2.2).
 //
@@ -114,7 +114,7 @@ export function createRenderer(canvas, opts = {}) {
   const comp = createCompositePass(gl), up = createUpscalePass(gl), pools = createPoolMap(gl);
   const bones = createBones(gl);
   const marks = createUnitMarks(gl);
-  let frame, gbuf, litA, litB, fin, idxT, viewT, fxDepth, fxFlat, finView, finBoth, compFb, lightProg, partProg, partVao = new Map();
+  let frame, gbuf, litA, litB, fin, idxT, viewT, fxDepth, fxFlat, finView, finUI, finBoth, compFb, lightProg, partProg, partVao = new Map();
   let lightTex, lightData = new Float32Array(MAX_FALLBACK_LIGHTS * 8);
   let glowBuilt = false;
   let palettes = { places: [DEFAULT_PALETTE] }, atlas = null;
@@ -421,7 +421,7 @@ export function createRenderer(canvas, opts = {}) {
       if (t.depth) gl.deleteTexture(t.depth.tex);
       gl.deleteFramebuffer(t.fb);
     }
-    for (const f of [fxDepth, fxFlat, finView, finBoth, compFb]) gl.deleteFramebuffer(f.fb);
+    for (const f of [fxDepth, fxFlat, finView, finUI, finBoth, compFb]) gl.deleteFramebuffer(f.fb);
   }
 
   // Screen boxes of the unit instances (flag FLAG_UNIT) for the unit cleanup pass (R2 GFX-light): the
@@ -483,6 +483,9 @@ export function createRenderer(canvas, opts = {}) {
     fxDepth = fbo([litB.color[0], litA.color[1], litB.color[1]], gbuf.depth);
     fxFlat = fbo([litB.color[0], litB.color[1]], null);
     finView = fbo([fin.color[0]], null);
+    // World UI: the final color, and its cover in the effects info target (b), as when it drew with the
+    // effects; the composite has read that target already, so this only keeps checks that read it working.
+    finUI = fbo([fin.color[0], litB.color[1]], null);
     finBoth = fbo([fin.color[0], fin.color[1]], null);
     compFb = fbo([fin.color[0], fin.color[1], idxT.color[0]], null);
     pools.resize(w, h);
@@ -621,7 +624,7 @@ export function createRenderer(canvas, opts = {}) {
 
   function effects() {
     const f = fx || {};
-    // Decals and world UI blend over the lit image; particles test the scene depth.
+    // Decals blend over the lit image; particles test the scene depth (the world UI draws later, worldUI).
     if (f.decals && f.decals.length) {
       fxFlat.bind();
       gl.disable(gl.DEPTH_TEST);
@@ -636,9 +639,17 @@ export function createRenderer(canvas, opts = {}) {
       drawParticles(f.particles);
       gl.disable(gl.DEPTH_TEST);
     }
+  }
+
+  // World UI (bars, hit numbers, hero name plates) after every world pass: glow, composite, unit cleanup and
+  // the marks (team rims, hidden-hero line, night halo). It draws straight into the final low-res image, so
+  // no spell glyph, glow, outline or mark lands on a name or a bar (playtest follow-up "who the heroes are").
+  // Only the upscale and the HUD come after it. The colours are the UI colours as given (no palette match).
+  function worldUI() {
+    const f = fx || {};
     // bars false (debug, checks): no world bars or numbers, so frame graders read the art alone (R2 GFX-units).
     if (debug.bars && ((f.bars && f.bars.length) || (f.numbers && f.numbers.length))) {
-      fxFlat.bind();
+      finUI.bind();
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
       uiCam.m = camInfo.viewProj; uiCam.w = size.low[0]; uiCam.h = size.low[1]; uiCam.px = Math.max(1, Math.round(size.detail));
@@ -812,6 +823,7 @@ export function createRenderer(canvas, opts = {}) {
         });
         else timed('marks', () => marks.draw(finView, marksT, cleanRects, nRects, marksO, stats));
       }
+      timed('worldui', worldUI);
       if (debug.pass && debug.pass !== 'final') passView(debug.pass);
       timed('upscale', () => up.draw(fin.color[0].tex, size.device, size.scale, camInfo.frac, stats));
       if (ui) timed('ui', drawUiNow);

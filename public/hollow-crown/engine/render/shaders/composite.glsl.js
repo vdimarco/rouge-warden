@@ -1,6 +1,8 @@
 // Composite on the low-res target (research/rendering.md 2.7 to 2.9).
-// - Line width: every line below (outline, rim, crease) is LW = round(detail) texels wide (uPix.y, at most 2),
-//   so on the fine grid it keeps the classic on-screen thickness (one base texel).
+// - Line width: unit lines (outline, rim) are LW = round(detail) texels wide (uPix.y, at most 2), so on the
+//   fine grid they keep the classic on-screen thickness (one base texel). Scenery lines (trees, towers,
+//   bridges, props, creases) are one texel on every grid: on fine they are half as thick as a unit's, so
+//   heroes read before the scenery (playtest follow-up "who the heroes are": the wide night tree lines).
 // - Outer outline, 1 px (LW px), near side only: a pixel is darkened when a 4-neighbour is clearly farther
 //   (second difference of linear depth, so smooth slopes never trigger) or is another object with
 //   a depth step. Color: the pixel's albedo darkened and pushed toward ink #0b0e24, never lighter
@@ -188,7 +190,7 @@ void main() {
   vec3 lit0 = c;
   vec3 wc = worldAt(vec2(p) + 0.5, bg ? 0.5 : dc);          // once, for creases and the place
 
-  int LW = clamp(int(uPix.y + 0.5), 1, 2);
+  int LW = unit ? clamp(int(uPix.y + 0.5), 1, 2) : 1;
   if (uOpt.x != 0 && !bg) {
     bool noLine = (matb & 64u) != 0u;
     bool creases = !unit && id != TERRAIN;

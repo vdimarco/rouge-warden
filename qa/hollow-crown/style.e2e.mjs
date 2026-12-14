@@ -10,7 +10,9 @@
 //     pass, median over the units fully on screen (units cut by the frame edge are skipped). Heights are in base
 //     px (engine/render/size.js): low-res px over the detail (2 on fine at 1280x720), so the size on screen is checked.
 //  2. Unit outline 100%: every silhouette pixel of a unit carries the unit outline flag (edges pass).
-//  3. At most 48 colors in the final low-res frame.
+//  3. At most 48 colors in the final low-res frame of the world art. Since the playtest follow-up the world UI
+//     (bars, hit numbers, name plates) draws after the composite in its own UI colours, on top of the art, so the
+//     count reads the same frame with the world UI off (debug bars false); the note gives the count with it too.
 //  4. Light pools of 3 or 4 rings: rays from each light's ground point over ground pixels (object id 1),
 //     colors counted in runs of 2 px or more until the frame matches the lights-off frame (the method of
 //     light.e2e check 8); the median ray has 3 or 4 shades.
@@ -62,9 +64,11 @@ async function grab(name) {
     const lights = hc.lights();
     hc.debug({ lights: false }); hc.render();
     const off = hc.readLowRes();
-    hc.debug({ lights: true }); hc.render();
+    hc.debug({ lights: true, bars: false }); hc.render();
+    const art = hc.readLowRes();
+    hc.debug({ bars: true }); hc.render();
     const units = hc.state().units.map((u, k) => ({ i: u.id, kind: u.kind }));
-    return { w: fin.w, h: fin.h, fin: flip(fin), off: flip(off), nor: flip(nor), edg: flip(edg), lights, units, detail: hc.cameraInfo().detail || 1 };
+    return { w: fin.w, h: fin.h, fin: flip(fin), art: flip(art), off: flip(off), nor: flip(nor), edg: flip(edg), lights, units, detail: hc.cameraInfo().detail || 1 };
   }, name);
 }
 
@@ -101,8 +105,9 @@ function measure(g) {
     if (e > 100 && e < 160) flagged++;
   }
   // 3. colors
-  const cols = new Set();
-  for (let i = 0; i < w * h; i++) cols.add((g.fin[i * 4] << 16) | (g.fin[i * 4 + 1] << 8) | g.fin[i * 4 + 2]);
+  const cols = new Set(), withUI = new Set();
+  for (let i = 0; i < w * h; i++) cols.add((g.art[i * 4] << 16) | (g.art[i * 4 + 1] << 8) | g.art[i * 4 + 2]);
+  for (let i = 0; i < w * h; i++) withUI.add((g.fin[i * 4] << 16) | (g.fin[i * 4 + 1] << 8) | g.fin[i * 4 + 2]);
   // 4. pool rings
   const col = (b, x, y) => (b[(y * w + x) * 4] << 16) | (b[(y * w + x) * 4 + 1] << 8) | b[(y * w + x) * 4 + 2];
   const shades = [];
@@ -129,7 +134,7 @@ function measure(g) {
       shades.push(runs.size);
     }
   }
-  return { heights, sil, flagged, colors: cols.size, shades };
+  return { heights, sil, flagged, colors: cols.size, colorsUI: withUI.size, shades };
 }
 
 // Our frame beside the locked reference, both 720 px tall.
@@ -173,7 +178,7 @@ for (const name of SCENES) {
   });
   await check(`${name}: at most 48 colors`, async () => {
     assert(m.colors <= 48, `${m.colors} colors`);
-    return `${m.colors} colors`;
+    return `${m.colors} colors (${m.colorsUI} with the world UI on top)`;
   });
   await check(`${name}: light pools of 3 or 4 rings`, async () => {
     const md = median(m.shades), good = m.shades.filter((n) => n >= 3 && n <= 4).length / (m.shades.length || 1);

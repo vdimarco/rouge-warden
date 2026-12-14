@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { lowResSize } from '../../public/hollow-crown/engine/render/size.js';
 import { createPixelCamera } from '../../public/hollow-crown/engine/render/camera.js';
 import { buildPaletteLUT, lookupPalette, nearestPalette, DEFAULT_PALETTE, packAtlasTile, rampOf, autoRamps } from '../../public/hollow-crown/engine/render/palette.js';
-import { buildWorldUI } from '../../public/hollow-crown/engine/render/worldui.js';
+import { buildWorldUI, lastLabels, lastNumbers } from '../../public/hollow-crown/engine/render/worldui.js';
 import { toOklab } from '../../public/hollow-crown/engine/core/color.js';
 import { hex } from '../../public/hollow-crown/engine/core/color.js';
 
@@ -301,6 +301,27 @@ check('world UI: real projection, 200 bars and 20 numbers, no garbage collection
   assert.ok(r.count > 200 * 3 && r.bad === 0, `rects ${r.count}, non-finite values ${r.bad}`);
   assert.ok(r.inView > r.count / 2, `rects in view ${r.inView} of ${r.count}`);
   assert.equal(r.gcs, 0, r.gcs + ' garbage collections');
+});
+
+// Playtest follow-up ("who the heroes are"): in a tight clump every name keeps at least 3 letters and no plate
+// overlaps another; hit numbers on the same spot never overlap each other or a whole plate.
+check('world UI: a clump of 10 named bars and 8 hit numbers on one spot: names 3+ letters, nothing overlaps', () => {
+  const pc = createPixelCamera();
+  pc.setTarget(12, 7);
+  const info = pc.update(429, 242);
+  const cam = { m: info.viewProj, w: 429, h: 242, px: 1, lpx: 1 };
+  const names = ['BRANNOC', 'SELA', 'ORIEL', 'MIRROW', 'GORRUM', 'WREN', 'PELL', 'HESPER', 'FENNA', 'OSSERY'];
+  const bars = names.map((name, i) => ({ x: 12 + (i % 4) * 0.3, y: 1.8, z: 7 + ((i / 4) | 0) * 0.3, hp: 1, team: i & 1 ? 'enemy' : 'ally', w: 14, name, nameColor: '#5fd85f', prio: i === 0 ? 10 : 1, self: i === 0 }));
+  const nums = Array.from({ length: 8 }, (_, i) => ({ x: 12.2, y: 2.4, z: 7.2, text: [568, 278, 31, 1204, 9, 77, 450, 12][i], color: '#ffd24a' }));
+  buildWorldUI(bars, nums, cam);
+  const L = lastLabels(), N = lastNumbers();
+  const ov = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  assert.equal(L.length, names.length, 'labels ' + L.length);
+  for (const l of L) assert.ok(l.n >= 3, `${l.text} cut to ${l.n} letters`);
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) assert.ok(!ov(L[i], L[j]), `${L[i].text} overlaps ${L[j].text}`);
+  for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) assert.ok(!ov(N[i], N[j]), `numbers ${i} and ${j} overlap`);
+  for (const n of N) for (const l of L) if (l.alpha === 1) assert.ok(!ov(n, l), `a number over ${l.text}`);
+  console.log(`     ${L.length} labels (${L.filter((l) => l.n < l.text.length).length} short, ${L.filter((l) => l.alpha < 1).length} faded), ${N.length} numbers apart`);
 });
 
 // CR-perf R0b 4: the palette LUTs of all places (games/hollow-crown/tools/palette/build.mjs reads

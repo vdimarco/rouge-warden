@@ -1562,6 +1562,7 @@ export function boot(canvas, opts = {}) {
     for (let j = 0; j < staticN; j++) put(STATIC_R[j], false);
     for (let j = 0; j < passN; j++) put(PASS_R[j], true);
     if (out && out.tipRect) put(out.tipRect, true);
+    if (out && out.statusRect) put(out.statusRect, false); // the status chips (SLOW, ...) by the hero panel
     renderer.setLabelKeepOut(KO_CSS, n, KO_PASS);
   }
   // A css rect in UI px (whole pixels, rounded outward).

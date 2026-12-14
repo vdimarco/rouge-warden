@@ -56,7 +56,7 @@ void main() {
   sz = textureSize(uNrm, 0) - 1;
   // Line width as the composite's outline (LW = round(detail) texels, at most 2): the Low capsule edge and
   // the night halo keep the classic on-screen thickness on the fine grid. The dashed hidden-hero edge stays
-  // one texel: it draws after the name plates, and a wider dash crossed the hero's own label.
+  // one texel (it once drew after the name plates and a wider dash crossed the hero's own label; the plates now draw after this pass).
   int LW = clamp(int(uPix.y + 0.5), 1, 2);
   vec4 nm = texelFetch(uNrm, p, 0);
   int id = int(nm.a * 255.0 + 0.5);
