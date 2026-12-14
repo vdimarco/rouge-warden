@@ -168,6 +168,41 @@ uvec4 groundBlend(vec2 q, uvec4 own) {
   if (se > s) { k = e; }
   return k;
 }
+// Texel-rate detail (graphics round 3, track W, 2026-12-14; design.md "Ground detail at the texel rate"). At the
+// 'high' pixel size (uPix.z) a second layer is drawn on top of the blade marks at one texel, anchored to the
+// world texel grid (anchored(): the camera pans by whole texels, so the layer holds still, as the Bayer dither):
+// short grass blades (1 texel wide, 2 or 3 tall, one step lighter) on soft ground, pebbles (2 light texels over
+// 2 dark ones) and stepped cracks (a dark run of 3, then 2 one row down) on paving. It only moves the pixel
+// one step along its own place's 3-step ramp, so the palette, the lighting bands and the fog are unchanged.
+// After t3ssel8r's 3D pixel-art grass (world-anchored blades on a texel grid) and Saint11's / Pixel Logic's
+// texture clusters (shapes of 2 or more texels, no lone pixels).
+const vec2 DETAIL_SOFT = vec2(4.0, 5.0), DETAIL_HARD = vec2(6.0, 4.0);
+const float BLADE_DETAIL = 0.6, PEBBLE_DETAIL = 0.14, CRACK_DETAIL = 0.2;
+int groundDetail(int s, uint m) {
+  ivec2 a = anchored(ivec2(gl_FragCoord.xy));
+  bool hard = m == 0u || m == 1u || m == 8u; // stone, brick, glass: paving and road
+  vec2 cs = hard ? DETAIL_HARD : DETAIL_SOFT;
+  ivec2 c = ivec2(floor(vec2(a) / cs)), o = a - c * ivec2(cs);
+  vec3 r = markRand(vec2(c), hard ? 223.0 : 211.0);
+  int k = int(r.z * 1023.0);
+  if (!hard) {
+    if (r.x >= BLADE_DETAIL) return s;
+    int bx = int(r.y * 4.0), h = 2 + (k & 1), by = (k >> 1) % (6 - h);
+    return o.x == bx && o.y >= by && o.y < by + h ? (s < 2 ? s + 1 : 1) : s;
+  }
+  int px = int(r.y * 3.0), py = 1 + (k % 3);
+  if (r.x < PEBBLE_DETAIL) {
+    if (o.x != px && o.x != px + 1) return s;
+    if (o.y == py) return min(s + 1, 2);
+    if (o.y == py - 1) return max(s - 1, 0);
+    return s;
+  }
+  if (r.x < PEBBLE_DETAIL + CRACK_DETAIL) {
+    bool on = (o.y == py && o.x >= px && o.x <= px + 2) || (o.y == py - 1 && o.x >= px + 2 && o.x <= px + 3);
+    return on ? max(s - 1, 0) : s;
+  }
+  return s;
+}
 int groundStep(vec3 rnd, int base, float c) {
   float dim = clamp((1.0 - uSunDir.w) / 0.4, 0.0, 1.0);
   float r = rnd.x, t = rnd.y;
@@ -204,6 +239,7 @@ void main() {
     vec3 rnd = markRand(g, seed);
     float pn = vNoise.y + (rnd.z - 0.5) * PATCH_JIT;
     int s = groundStep(rnd, pn < PATCH ? 1 : 0, vNoise.x);
+    if (uPix.z > 0.5) s = groundDetail(s, matb & 31u);
     col = uGroundCols[s == 0 ? int(pat & 255u) - 1 : s == 1 ? int((pat >> 8) & 255u) : int(pat >> 16)];
     mOut = matb;
   }

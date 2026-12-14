@@ -37,6 +37,8 @@ function rampAttr(m, steps, baseDark) {
   return [m | (baseDark ? 32 : 0), ix[0] + 1, ix[1], ix[2]];
 }
 
+// Crack glow lights (F7): in the seam of their glow-crack prop, in the seam's magenta, at half the level's strength.
+const CRACK = { y: 0.3, reach: 1, intensity: 0.5, color: '#ff7ad8' };
 const WATER_DEPTH = -0.6, LAVA_DEPTH = -0.15, STEP = 0.375;
 // Per place: material -> [dark, mid, light] (hex, all in the shared palette). `*` is the fallback.
 const GRASS = ['#2d5837', '#406d48', '#86b641'], FLOOR = ['#21372c', '#2d5837', '#4f8a48'], RIVER_BED = ['#0d182c', '#1f3a5a', '#2f6a8a'];
@@ -564,9 +566,30 @@ export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks 
     g.instances.push({ at: p.at, h: r.displayHeight * p.scale, xform: placeMatrix(p.at[0], heightAt(p.at[0], p.at[1]), p.at[1], p.yaw, p.scale * g.scale) });
   }
 
+  // Graphics round 3 (track W, art audit F7): a 'crack glow' light had nothing under it, and a cool light
+  // (blue over red) lifts the ground straight into its own ramp, so its pool was a flat violet-blue disc on bare
+  // grass. Each one now stands on a glow-crack prop (broken stones along a glowing seam), and the light (CRACK)
+  // sits in the seam in the seam's magenta at half strength: red over blue, so the composite draws it as a
+  // stepped pool with a dithered rim (the warm-pool path), a glow from the crack, not a disc. Dropping the light
+  // instead uncovered a lime fringe on the next lamp's pool edge (dusk.e2e green halo 4.97 -> 5.02%, gate 5).
+  const crackRecipe = recipes['glow-crack'];
+  if (crackRecipe) for (const l of level.lights || []) {
+    if (l.kind !== 'crack glow') continue;
+    const x = l.at[0], z = l.at.length > 2 ? l.at[2] : l.at[1];
+    let g = groups.get('glow-crack');
+    if (!g) {
+      const built = buildRecipe ? buildRecipe(crackRecipe, { seed: 0 }) : null;
+      g = { recipe: 'glow-crack', mesh: built ? built.mesh : null, scale: built ? built.displayScale : 1, objectId: PROP_ID0 + (nextId++ % PROP_IDS), instances: [] };
+      groups.set('glow-crack', g);
+    }
+    const yaw = ((l.seed ?? 0) * 2.399) % (Math.PI * 2);
+    g.instances.push({ at: [x, z], h: crackRecipe.displayHeight || 0.5, xform: placeMatrix(x, heightAt(x, z), z, yaw, g.scale) });
+  }
+
   const lights = (level.lights || []).map((l, k) => {
-    const x = l.at[0], z = l.at.length > 2 ? l.at[2] : l.at[1], y = (l.at.length > 2 ? l.at[1] : 1) + heightAt(x, z);
-    return { x, y, z, color: l.color, intensity: l.intensity ?? 1, radius: l.radius, steps: l.steps ?? 3, flicker: l.flicker || 0, pulse: l.pulse || 0,
+    const x = l.at[0], z = l.at.length > 2 ? l.at[2] : l.at[1], crack = !!crackRecipe && l.kind === 'crack glow';
+    const y = (crack ? CRACK.y : l.at.length > 2 ? l.at[1] : 1) + heightAt(x, z);
+    return { x, y, z, color: crack ? CRACK.color : l.color, intensity: (l.intensity ?? 1) * (crack ? CRACK.intensity : 1), radius: l.radius * (crack ? CRACK.reach : 1), steps: l.steps ?? 3, flicker: l.flicker || 0, pulse: l.pulse || 0,
       torch: !!l.torch, seed: l.seed ?? k, place: l.place || null };
   });
 

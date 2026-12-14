@@ -466,7 +466,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Frame time measured before and after (SwiftShader, Medium): desktop unchanged, phones faster; High at DPR 3 +38%
 - [x] Shots in `games/hollow-crown/log/shots/hires2/`
 - [ ] Night unit contrast still 6% under 50caf877 (look.mjs)
-- [ ] Ground detail at texel rate at high, tree canopy shading, F7 blue disc, Medium dusk dot grid, outline rule (render.e2e 71%)
+- [ ] (Ground detail, canopy shading and F7 done in graphics round 3, track W) Medium dusk dot grid, outline rule (render.e2e 71%)
 - [ ] Real phone and real GPU frame time for High at DPR 3 (D10)
 - [x] Round 2 fix (critic of 344d9b1c): no snap up to a coarser whole scale; one area cap for Medium and High; phones and 1440p keep at least their 2bd31949 texel rows (render.test); name plates back to their earlier size; shots in `games/hollow-crown/log/shots/hires3/`
 - [ ] DPR 3 phones cost +13% frame time in SwiftShader against 2bd31949 (drawing buffer); needs a real-device check (D10)
@@ -488,3 +488,14 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Before and after shots, side-by-side pairs in `games/hollow-crown/log/shots/hires3/track-u-*`
 - [ ] Phone day unit contrast in look.mjs on the DPR 2 grid (0.152; head at DPR 3 0.213); real phone (D10)
 - [ ] Real GPU and real phone frame time
+
+## Graphics round 3, track W: world detail at high pixels (2026-12-14)
+
+- [x] Ground detail layer at the texel rate at `high` (blades, pebbles, cracks in each place's ramp, world-anchored; shimmer, style, ground, ground-blend pass)
+- [x] Tree canopies in shaded lumps with a lit and a shadow side (ash, bent, veil trees)
+- [x] F7 flat blue disc: crack lights stand on a `glow-crack` prop with a stepped warm pool
+- [x] Frame time measured (SwiftShader Medium +4 to +6%), before and after shots in `log/shots/hires3/w-*`
+- [ ] Medium dusk dot grid 0.38 (gate 0.3): cause is the composite dusk hash (other track)
+- [ ] Outline rule in render.e2e lane-dusk (71%, gate 98)
+- [ ] Mushroom caps and pines in the same lump style
+- [ ] Real GPU and phone frame time of the detail layer

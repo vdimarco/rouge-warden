@@ -16,6 +16,7 @@ import crystalViolet from './crystal-violet.js';
 import deadTree from './dead-tree.js';
 import fern from './fern.js';
 import glassRock from './glass-rock.js';
+import glowCrack from './glow-crack.js';
 import ivyWall from './ivy-wall.js';
 import lampPost from './lamp-post.js';
 import milestone from './milestone.js';
@@ -52,6 +53,7 @@ export const RECIPES = {
   'dead-tree': deadTree,
   'fern': fern,
   'glass-rock': glassRock,
+  'glow-crack': glowCrack,
   'ivy-wall': ivyWall,
   'lamp-post': lampPost,
   'milestone': milestone,
