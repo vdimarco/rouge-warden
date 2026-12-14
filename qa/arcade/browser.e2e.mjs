@@ -22,24 +22,54 @@ const sorted = (games) => games.map((g) => g.id).sort();
 const normalize = (text) => text.replace(/\s+/g, '').toLowerCase();
 
 // A touch must move exactly one cover, even if it crosses much of the screen.
-async function swipe(page, direction) {
+async function swipe(page, direction, vertical = false) {
   const session = await page.context().newCDPSession(page);
   const { width, height } = page.viewportSize();
-  const send = (type, x) =>
-    session.send('Input.dispatchTouchEvent', {
+  const send = (type, fraction) => {
+    // Stay clear of the play action on the left and the chapter controls below.
+    const x = (vertical ? 0.78 : fraction) * width;
+    const y = (vertical ? fraction : 0.6) * height;
+    return session.send('Input.dispatchTouchEvent', {
       type,
-      touchPoints: type === 'touchEnd' ? [] : [{ x: x * width, y: height * 0.6, id: 1 }],
+      touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }],
     });
+  };
   try {
-    await send('touchStart', 0.5 + direction * 0.24);
-    for (let i = 1; i <= 6; i++) await send('touchMove', 0.5 + direction * (0.24 - i * 0.08));
+    const distance = vertical ? 0.58 : 0.48;
+    await send('touchStart', 0.5 + (direction * distance) / 2);
+    for (let i = 1; i <= 8; i++) await send('touchMove', 0.5 + direction * distance * (0.5 - i / 8));
     await send('touchEnd');
   } finally {
     await session.detach();
   }
 }
 
-// Selection changes synchronously, but the previous image may remain until the new one loads.
+// The caption may update partway through a scroll. Require a stable snap point
+// and its matching launch link before sending the next input.
+async function settledChapter(page, index, href) {
+  await page.waitForFunction(
+    ({ index, href }) => {
+      const journey = document.querySelector('#journey');
+      return (
+        journey?.clientHeight > 0 &&
+        journey.scrollHeight > journey.clientHeight &&
+        Math.abs(journey.scrollTop - index * journey.clientHeight) <= 1 &&
+        document.querySelector('#read')?.getAttribute('href') === href
+      );
+    },
+    { index, href },
+  );
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  assert.ok(
+    await page
+      .locator('#journey')
+      .evaluate((el, i) => Math.abs(el.scrollTop - i * el.clientHeight) <= 1, index),
+  );
+}
+
+// The previous image may remain until the new one loads.
 async function selectCover(page, id, action) {
   const old = await page.$('#land img.current');
   try {
@@ -132,17 +162,41 @@ async function exercise(page, touch, width) {
   assert.deepEqual(await ids(page, active), ['fish']);
   assert.equal(await page.getAttribute('#read', 'href'), '/fish/');
   assert.deepEqual((await ids(page, '.rail button[data-id]')).sort(), regular);
+  assert.equal(await page.getAttribute('#position', 'aria-expanded'), 'false');
+  assert.equal(await page.locator('.rail').isVisible(), false);
+  await settledChapter(page, 0, '/fish/');
   await screenshot('browser');
+
+  await selectCover(page, 'tidebreak', async () => {
+    if (touch) return swipe(page, 1, true);
+    const { width, height } = page.viewportSize();
+    await page.mouse.move(width * 0.78, height * 0.6);
+    await page.mouse.wheel(0, Math.round(height * 0.65));
+  });
+  await settledChapter(page, 1, '/tidebreak/');
+  await selectCover(page, 'fish', () => page.keyboard.press('PageUp'));
+  await settledChapter(page, 0, '/fish/');
+  await selectCover(page, 'tidebreak', () => press('#explore'));
+  await settledChapter(page, 1, '/tidebreak/');
+  await selectCover(page, 'fish', () => page.keyboard.press('PageUp'));
+  await settledChapter(page, 0, '/fish/');
 
   await selectCover(page, 'tidebreak', () => press('#forward'));
   await selectCover(page, 'fish', () => press('#prev'));
+  await press('#position');
+  await page.locator('.rail').waitFor({ state: 'visible' });
+  assert.equal(await page.getAttribute('#position', 'aria-expanded'), 'true');
+  await screenshot('browser-rail');
   await selectCover(page, 'tidebreak', () => press('.rail button[data-id="tidebreak"]'));
+  await page.locator('.rail').waitFor({ state: 'hidden' });
+  assert.equal(await page.getAttribute('#position', 'aria-expanded'), 'false');
   await selectCover(page, 'fish', () => page.keyboard.press('ArrowLeft'));
   if (touch) {
     await selectCover(page, 'tidebreak', () => swipe(page, 1));
     await selectCover(page, 'fish', () => swipe(page, -1));
   }
   await press('#shuffle');
+  await page.waitForFunction(() => document.body.dataset.id !== 'fish', null, { timeout: 3000 });
   assert.notEqual(await page.getAttribute(active, 'data-id'), 'fish');
 
   await press('#index');
@@ -224,7 +278,12 @@ try {
     try {
       const count = await exercise(page, touch, width);
       assert.deepEqual(errors, []);
-      console.log('ok', width + 'x' + height, count, 'covers, links, search, collections and controls');
+      console.log(
+        'ok',
+        width + 'x' + height,
+        count,
+        'covers, links, scrolling, rail, search and collections',
+      );
     } catch (error) {
       failures++;
       console.error('FAIL', width + 'x' + height, page.url(), error.message, errors);
