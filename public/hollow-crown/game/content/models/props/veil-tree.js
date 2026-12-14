@@ -12,7 +12,7 @@ export default {
       paint: { pattern: 'stripes', colors: ['#21372c', '#3d818c'], scale: 0.35, round: true, radius: 1 },
       bands: [{ y: [0.95, 1.45], color: '#1a2a26' }] },
     { name: 'top-a', op: 'sphere', r: 0.5, level: 0, at: [0.35, 3.0, 0.1], scale: [1, 0.75, 1], jitter: 0.05, seed: 7, material: 'leaves', color: '#3d818c' },
-    { name: 'top-b', op: 'sphere', r: 0.42, level: 0, at: [-0.3, 2.85, 0.3], scale: [1, 0.75, 1], jitter: 0.05, seed: 8, material: 'leaves', color: '#5fa8c0' },
+    { name: 'top-b', op: 'sphere', r: 0.42, level: 0, at: [-0.3, 2.85, 0.3], scale: [1, 0.75, 1], jitter: 0.05, seed: 8, material: 'leaves', color: '#3d818c' },
     { name: 'top-c', op: 'sphere', r: 0.45, level: 0, at: [0, 2.8, -0.4], scale: [1, 0.75, 1], jitter: 0.05, seed: 9, material: 'leaves', color: '#3d818c' },
   ],
 };

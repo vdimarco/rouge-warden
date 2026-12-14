@@ -19,8 +19,8 @@ function rng(seed) {
 }
 const r2 = (v) => Math.round(v * 100) / 100;
 
-// o: { name, at: [x, y, z], r, squash (y scale), colors: [shadow, mid, lit], accent (color, optional), side (count),
-//      tops (count), lumpLevel (sphere level of the small lumps, default 0: 20 faces, smooth normals), seed, material }. Props stand at a random yaw, so the painted values run by height only
+// o: { name, at: [x, y, z], r, squash (y scale), colors: [shadow, mid, lit], accent (color, optional: every second
+//      side cluster), topColors (optional, one per top cluster, else lit), side (count), tops (count), lumpLevel (sphere level of the small lumps, default 0: 20 faces, smooth normals), seed, material }. Props stand at a random yaw, so the painted values run by height only
 // (shadow under, mid round the middle, lit on top); the light pass gives the sun side and the shade side.
 export function canopy(o) {
   const R = rng(o.seed || 1), [cx, cy, cz] = o.at, r = o.r, sq = o.squash ?? 0.8, mat = o.material || 'leaves';
@@ -33,17 +33,21 @@ export function canopy(o) {
   // Side clusters round the middle (every second one the accent, when there is one).
   const n = o.side ?? 4, a0 = R() * Math.PI * 2;
   for (let k = 0; k < n; k++) {
-    const a = a0 + (k / n) * Math.PI * 2 + (R() - 0.5) * 0.6, d = r * (0.62 + R() * 0.12);
+    // Fix round: the clusters sit deeper in the core (0.5 r out, was 0.62), so the crown reads as one mass with a
+    // lumpy rim, not a cabbage of separate balls each with its own inner outline.
+    const a = a0 + (k / n) * Math.PI * 2 + (R() - 0.5) * 0.6, d = r * (0.5 + R() * 0.08);
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     const col = o.accent && k % 2 === 1 ? o.accent : mid;
-    parts.push({ name: `${o.name}-side${k}`, op: 'sphere', r: r2(r * (0.45 + R() * 0.1)), level: o.lumpLevel ?? 0, at: [r2(cx + x), r2(cy + (R() - 0.6) * r * 0.25 * sq), r2(cz + z)], scale: [1, sq, 1], jitter: 0.06, seed: (o.seed || 1) + 10 + k, material: mat, color: col });
+    parts.push({ name: `${o.name}-side${k}`, op: 'sphere', r: r2(r * (0.45 + R() * 0.1)), level: o.lumpLevel ?? 0, at: [r2(cx + x), r2(cy + (R() - 0.7) * r * 0.2 * sq), r2(cz + z)], scale: [1, sq, 1], jitter: 0.06, seed: (o.seed || 1) + 10 + k, material: mat, color: col });
   }
   // Lit top clusters.
   const tops = o.tops ?? 2;
   for (let k = 0; k < tops; k++) {
+    // Tops sit low in the core (0.3 r up, was 0.42) and are painted no lighter than the place's mid step by the
+    // callers: the light pass gives them their lit side, so they do not outshine heroes at dusk and night.
     const a = a0 + 0.8 + k * (Math.PI * 2 / Math.max(1, tops)), d = r * (0.22 + R() * 0.1);
-    const col = lit;
-    parts.push({ name: `${o.name}-top${k}`, op: 'sphere', r: r2(r * (0.42 + R() * 0.08)), level: o.lumpLevel ?? 0, at: [r2(cx + Math.cos(a) * d), r2(cy + r * 0.42 * sq), r2(cz + Math.sin(a) * d)], scale: [1, sq, 1], jitter: 0.05, seed: (o.seed || 1) + 20 + k, material: mat, color: col });
+    const col = o.topColors ? o.topColors[k % o.topColors.length] : lit;
+    parts.push({ name: `${o.name}-top${k}`, op: 'sphere', r: r2(r * (0.42 + R() * 0.08)), level: o.lumpLevel ?? 0, at: [r2(cx + Math.cos(a) * d), r2(cy + r * 0.3 * sq), r2(cz + Math.sin(a) * d)], scale: [1, sq, 1], jitter: 0.05, seed: (o.seed || 1) + 20 + k, material: mat, color: col });
   }
   return parts;
 }

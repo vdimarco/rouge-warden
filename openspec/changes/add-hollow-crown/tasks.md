@@ -495,7 +495,10 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Tree canopies in shaded lumps with a lit and a shadow side (ash, bent, veil trees)
 - [x] F7 flat blue disc: crack lights stand on a `glow-crack` prop with a stepped warm pool
 - [x] Frame time measured (SwiftShader Medium +4 to +6%), before and after shots in `log/shots/hires3/w-*`
-- [ ] Medium dusk dot grid 0.38 (gate 0.3): cause is the composite dusk hash (other track)
-- [ ] Outline rule in render.e2e lane-dusk (71%, gate 98)
+- [x] Fix round: ground detail as whole shapes (tufts, pebbles, cracks) from the mark under their foot; isolated px and day unit contrast guarded (ground.e2e QUALITY and isolated gate, look.mjs)
+- [x] Fix round: canopy tops no lighter than mid green, ash orange on top, clusters deeper in the core
+- [x] Fix round: F7 crack light reach 0.3, pool under the glow-crack stones
+- [ ] Medium dusk dot grid 0.38 (gate 0.3): the fog-edge Bayer threshold in lightpass.js (track U's file)
+- [x] Outline rule in render.e2e lane-dusk (track U: 15/15)
 - [ ] Mushroom caps and pines in the same lump style
 - [ ] Real GPU and phone frame time of the detail layer
