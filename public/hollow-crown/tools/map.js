@@ -46,7 +46,7 @@ function applyPalette() {
   const pm = st.scene.placeMap;
   let data = pm.data;
   if (st.isolate) data = new Uint8Array(pm.w * pm.h).fill(PLACE_INDEX[st.place] ?? 0);
-  renderer.setPalette({ places: paletteSet(), placeMap: { w: pm.w, h: pm.h, cell: pm.cell, data } });
+  renderer.setPalette({ places: paletteSet(), placeMap: { w: pm.w, h: pm.h, cell: pm.cell, data }, groundMap: st.scene.groundMap });
 }
 
 // Show a place (or any spot) at a mood. o: { at: [x, z], isolate, zoom }.

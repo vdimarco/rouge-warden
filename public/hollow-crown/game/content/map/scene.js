@@ -576,7 +576,21 @@ export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks 
     const id = placeOfRegion(layers.region[(tz * per + (per >> 1)) * w + tx * per + (per >> 1)]);
     data[tz * pw + tx] = id ? PLACE_INDEX[id] : 0;
   }
-  return { terrain, waters, props: [...groups.values()], lights, placeMap: { w: pw, h: ph, cell: 1, data }, heightAt };
+  return { terrain, waters, props: [...groups.values()], lights, placeMap: { w: pw, h: ph, cell: 1, data }, groundMap: flecks ? groundMap(level) : null, heightAt };
+}
+
+// Ground map for the blend across cell edges (2026-12-14; engine/render/shaders/gbuffer.glsl.js): per
+// terrain cell the bytes of its ramp, as rampAttr puts them on the cell's vertices (1 + dark, mid, light,
+// material). Water and lava cells are 0 (no pattern; a neighbour keeps its own ramp there).
+export function groundMap(level) {
+  const { w, h, navCell: s, layers } = level, data = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const m = layers.material[i];
+    if (m === M.water || m === M.lava) continue;
+    const place = placeOfRegion(layers.region[i]) || 'ashfern-wood', a = rampAttr(m, terrainSteps(place, m), false);
+    data[i * 4] = a[1]; data[i * 4 + 1] = a[2]; data[i * 4 + 2] = a[3]; data[i * 4 + 3] = m;
+  }
+  return { w, h, cell: s, data };
 }
 
 // Shape for game/view/scene.js createSceneView.load: one static per terrain chunk and per prop.

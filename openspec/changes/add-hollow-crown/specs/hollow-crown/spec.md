@@ -200,7 +200,7 @@ The match SHALL run a 5-minute day-night cycle (dawn, day, dusk, night) that cha
 
 ### Requirement: The world is drawn as lit pixel art
 
-Every frame SHALL be rendered in 3D at a low resolution and scaled up with texels of one size and no blur beyond the one device pixel across a texel edge. The default pixel size (fine) SHALL draw about twice the rows of the classic grid (854 x 480 at 1280 x 720, 768 x 432 at 1920 x 1080) at the same framing; the classic grid (about 427 x 240 at 1280 x 720, a whole-number scale) SHALL stay available as medium, with large for bigger pixels. Low graphics MAY keep the classic grid for the frame budget, and the settings SHALL then show the pixel size the frame draws. Units SHALL have a dark outline one base pixel wide (two texels on the fine grid), never a light one; rims, the night halo and river foam SHALL keep the same on-screen width on every pixel size. Fog-of-war edges SHALL not show tile-sized stairs. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
+Every frame SHALL be rendered in 3D at a low resolution and scaled up with texels of one size and no blur beyond the one device pixel across a texel edge. The default pixel size (fine) SHALL draw about twice the rows of the classic grid (854 x 480 at 1280 x 720, 768 x 432 at 1920 x 1080) at the same framing; the classic grid (about 427 x 240 at 1280 x 720, a whole-number scale) SHALL stay available as medium, with large for bigger pixels. Low graphics MAY keep the classic grid for the frame budget, and the settings SHALL then show the pixel size the frame draws. Units SHALL have a dark outline one base pixel wide (two texels on the fine grid), never a light one; rims, the night halo and river foam SHALL keep the same on-screen width on every pixel size. Fog-of-war edges SHALL not show tile-sized stairs. Ground materials (path, grass, paving) SHALL meet in curves at the fine pixel size, not along cell sides, and unknown fog SHALL hide the ground's pattern. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
 
 #### Scenario: Hero size on screen
 
@@ -215,6 +215,13 @@ Every frame SHALL be rendered in 3D at a low resolution and scaled up with texel
 - THEN the world is drawn at 854 x 480 texels, 1.5 screen pixels each, with the same view of the map as before; heroes, health bars and hit numbers keep their size on screen
 - AND a pan moves the image smoothly with no texel changing colour on static ground (sharp-bilinear upscale, checked by shimmer.e2e)
 - AND the settings offer fine, small, medium and large, and large shows the old big pixels
+
+#### Scenario: Paths meet grass in curves
+
+- GIVEN night at 1280 x 720 on fine pixels, with fog, shadows and lights off
+- WHEN the camera is over a lane where a path meets grass or paving
+- THEN the edge between the materials is a ragged curve: at most 25% of the edge steps between ground pixels lie in straight runs of 10 texels or more (ground-blend.e2e)
+- AND with fog on, ground the player has never seen shows two flat dark colors (the floor and soft mist patches) over at least 75% of its pixels, with no path or tile blocks in it
 
 #### Scenario: Low graphics shows the pixels it draws
 

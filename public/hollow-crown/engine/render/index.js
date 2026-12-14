@@ -730,10 +730,12 @@ export function createRenderer(canvas, opts = {}) {
       return lod.map.size;
     },
 
-    // paletteSet: array of place palettes, or { places: [...], placeMap: { w, h, cell, data } }.
+    // paletteSet: array of place palettes, or { places: [...], placeMap: { w, h, cell, data }, groundMap }.
     setPalette(set) {
       palettes = Array.isArray(set) ? { places: set } : { places: set.places || [DEFAULT_PALETTE] };
       if (set.placeMap) placeMap = set.placeMap;
+      // groundMap: per terrain cell ramp for the ground blend (gbuffer.glsl.js), null turns it off.
+      if (!Array.isArray(set) && 'groundMap' in set) gb.setGround(set.groundMap);
       if (!lost) makePalette();
     },
     setPlaceMap(data, w, h, cell = 1) { placeMap = { data, w, h, cell }; if (!lost) placeTex = tex2D(gl, { w, h, format: 'r8', data, filter: 'nearest', wrap: 'clamp' }); },

@@ -1,7 +1,7 @@
 // G-buffer pass and instance upload. RT0 RGBA8 albedo + emissive, RT1 RGBA8 oct normal (RG) +
 // material byte (B) + object id (A), depth 24 texture (research/rendering.md 2.3).
 // Also draws the same draw list depth-only for the sun shadow map (used by engine/light).
-import { program, dynamicBuffer } from '../gl/index.js';
+import { program, dynamicBuffer, tex2D } from '../gl/index.js';
 import { MESH_VS, GBUFFER_FS, DEPTH_FS, GROUND_RGB } from './shaders/gbuffer.glsl.js';
 import { FRAME_BINDING } from './shaders/common.glsl.js';
 import { INSTANCE_FLOATS } from './draw.js';
@@ -9,8 +9,24 @@ import { getMesh } from './meshes.js';
 
 const STRIDE = INSTANCE_FLOATS * 4;
 
+// Ground blend (2026-12-14): rg value noise for the edge warp, 64 x 64, read with a linear filter and repeat.
+const NOISE_N = 64;
+function groundNoise() {
+  const d = new Uint8Array(NOISE_N * NOISE_N * 2);
+  for (let i = 0; i < d.length; i++) {
+    let h = Math.imul(i + 1, 2654435761) ^ 0x9e3779b9;
+    h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917); h ^= h >>> 16;
+    d[i] = (h >>> 0) & 255;
+  }
+  return d;
+}
+
 export function createGBufferPass(gl) {
-  let gbProg, depthProg, inst, upOff = 0;
+  let gbProg, depthProg, inst, upOff = 0, noiseTex = null, groundTex = null, groundMap = null;
+  function makeGround() {
+    if (groundTex) { gl.deleteTexture(groundTex.tex); groundTex = null; }
+    if (groundMap) groundTex = tex2D(gl, { w: groundMap.w, h: groundMap.h, format: 'rgba8', data: groundMap.data, filter: 'nearest', wrap: 'clamp' });
+  }
   // One group into the instance buffer at upOff (no subarray view, no closure per frame: R2 GFX-perf).
   function put(g) {
     if (!g.count) return;
@@ -27,7 +43,13 @@ export function createGBufferPass(gl) {
       gl.useProgram(gbProg.prog);
       gl.uniform3fv(gl.getUniformLocation(gbProg.prog, 'uGroundCols'), GROUND_RGB);
       inst = dynamicBuffer(gl, 256 * 1024);
+      noiseTex = tex2D(gl, { w: NOISE_N, h: NOISE_N, format: 'rg8', data: groundNoise(), filter: 'linear', wrap: 'repeat' });
+      groundTex = null;
+      makeGround();
     },
+    // Ground map for the blend across cell edges: { w, h, cell, data: Uint8Array(w * h * 4) } or null (off).
+    setGround(map) { groundMap = map && map.data ? map : null; if (gbProg) makeGround(); },
+    get ground() { return groundMap; },
     get program() { return gbProg; },
 
     // Copy every group of the draw list (solid and water) into one instance buffer.
@@ -84,6 +106,14 @@ export function createGBufferPass(gl) {
       // 18 px a frame where the 1/16 texel vertex snap opens a seam inside a unit, and look.mjs read the
       // unit outline rule 0.3 to 1.4 points lower (measured and reverted, log/HISTORY.md R2b GFX-perf).
       gl.cullFace(gl.BACK);
+      gl.useProgram(gbProg.prog);
+      const U = gbProg.u;
+      if (U.uGroundMap) {
+        noiseTex.bind(5); gl.uniform1i(U.uGroundNoise, 5);
+        (groundTex || noiseTex).bind(6); gl.uniform1i(U.uGroundMap, 6);
+        if (groundTex) gl.uniform4f(U.uGroundGrid, 1 / (groundMap.cell || 1), groundMap.w, groundMap.h, 1);
+        else gl.uniform4f(U.uGroundGrid, 1, 1, 1, 0);
+      }
       pass.drawGroups(gbProg, dl.groups, dl.order, viewProj, bonesTex, stats, false, true, 0, true);
       gl.disable(gl.CULL_FACE);
     },

@@ -112,6 +112,15 @@ const float FOLIAGE_RIM = 1.2, FOLIAGE_SKY = 0.3;
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 const float FOG_FLOOR_NIGHT = 0.1;   // unknown fog of war at night: luma floor (P5C)
 const vec3 FOG_LIFT = vec3(0.62, 0.72, 1.0); // a cool night blue
+const float FOG_GROUND_L = 0.3;      // unknown fog: lightness of the plain ground under it
+const float FOG_FLOOR_GROUND = 0.18; // unknown ground at night: luma floor of the light mist patches
+const float FOG_MIST = 2.5, FOG_MIST_CUT = 0.55;
+float mistHash(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453); }
+float mistNoise(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mistHash(i), mistHash(i + vec2(1.0, 0.0)), f.x), mix(mistHash(i + vec2(0.0, 1.0)), mistHash(i + 1.0), f.x), f.y);
+}
 
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
@@ -278,11 +287,26 @@ void main() {
       float nightW = clamp((1.0 - uGrade.w) / 0.6, 0.0, 1.0);
       if (f.g >= t) c = mix(vec3(l), c, 0.35) * uGrade.z + uShadowTint * 0.12;
       else {
+        // Ground (object id 1) in unknown fog keeps only its shape, not its own colour: the mood tint at
+        // a fixed lightness, shaded by the slope. Its cell pattern (path against grass) no longer shows
+        // through the dark (2026-12-14). Props and buildings keep a little of their own value.
+        if (int(nm.a * 255.0 + 0.5) == 1) {
+          vec3 ft = mix(uGround, uSky, 0.5);
+          c = ft * (FOG_GROUND_L * (0.6 + 0.4 * max(n.y, 0.0)) / max(luma(ft), 1e-3));
+          l = luma(c);
+        }
+        bool fogGround = int(nm.a * 255.0 + 0.5) == 1;
         c = uInk + mix(c, mix(vec3(l), c, 0.3), nightW) * mix(0.06, 0.18, nightW);
-        float lf = luma(c), floorL = FOG_FLOOR_NIGHT * nightW;
+        // Unknown ground skips the composite's night lift (it would pick a ramp per albedo step), so its
+        // floor is set at the lifted level here: a dim cool plain, not a near-black band.
+        // Two levels in soft world-anchored patches (value noise, FOG_MIST tiles): a flat plane at the
+        // lifted level made the night as bright as dusk, one at the dark floor a near-black band on phones.
+        float mist = fogGround ? step(FOG_MIST_CUT, mistNoise(wp.xz / FOG_MIST)) : 0.0;
+        float lf = luma(c), floorL = mix(FOG_FLOOR_NIGHT, FOG_FLOOR_GROUND, mist) * nightW;
         if (lf < floorL) c += (floorL - lf) * FOG_LIFT / luma(FOG_LIFT);
       }
-      oGlow = vec4(0.0);
+      // Glow seed alpha marks fog for the composite: 0 unknown, 1/255 explored (under its halo threshold).
+      oGlow = vec4(0.0, 0.0, 0.0, f.g >= t ? 1.0 / 255.0 : 0.0);
       share = 0.0;
     }
   }

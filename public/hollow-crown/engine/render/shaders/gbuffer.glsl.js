@@ -38,6 +38,7 @@ out float vFlash;
 flat out uvec2 vInfo;               // material byte, id
 flat out uint vPat;                 // ground pattern: 0 = none, else (dark + 1) | mid << 8 | light << 16
 out vec2 vNoise;                    // clump value (marks) and patch value, from world noise at the vertex
+const float GROUND_SEED = 14.0;
 // Value noise on a lattice of cell size s (world units).
 float clump(vec2 g, float s, float seed) {
   vec2 q = g / s, i = floor(q), f = q - i;
@@ -79,8 +80,10 @@ void main() {
 #ifndef SHADOW
   // Ground pattern: the two noise values are found once per vertex (the fragment shader only hashes
   // its mark), which keeps the G-buffer cost low in software GL.
+  // Ground blend (2026-12-14): one noise seed for every material, so the clumps and patches run on
+  // across a material edge instead of changing at the cell's straight side.
   if (row < 0 && (uint(iA.x) & 255u) == 1u && aAttr.y > 0u) {
-    float seed = float(aAttr.x & 31u);
+    float seed = GROUND_SEED;
     vPat = aAttr.y | (aAttr.z << 8) | (aAttr.w << 16);
     vNoise = vec2(clump(w.xz, 0.5, seed), clump(w.xz, 3.0, seed * 13.0 + 5.0));
   }
@@ -100,6 +103,15 @@ in float vFlash;
 flat in uvec2 vInfo;
 flat in uint vPat;
 in vec2 vNoise;
+// Ground blend across cell edges (2026-12-14, "too pixel" follow-up; design.md "Ground blend"). The ground
+// map holds every terrain cell's ramp (dark + 1, mid, light, material; 0 = no pattern: water, lava, none).
+// A ground pixel takes the ramp that wins the bilinear vote of the 4 cell centres round it (marching
+// squares on a dual grid: the 0.5 contour of each material's share), at a point moved by smooth value
+// noise and by a per-blade jitter. Paths and grass then meet in curves with blade-sized raggedness, not
+// in half-tile stairs.
+uniform sampler2D uGroundMap;
+uniform sampler2D uGroundNoise;  // rg value noise, linear filter, repeat
+uniform vec4 uGroundGrid;        // 1 / cell size, cells across, cells down, on (1) or off (0)
 layout(location = 0) out vec4 oAlb;
 layout(location = 1) out vec4 oNrm;
 
@@ -118,6 +130,8 @@ const float PATCH = 0.68, PATCH_JIT = 0.12;
 // style.e2e. Anisotropy 1.08 to 1.38. Shorter blades (5 texels, slope 0.2: 0.97 to 1.2) failed the
 // ground.e2e steps gate (25.6%), and wider blades (6 a tile) failed the grain run rule in places.e2e.
 const float MARKS_X = 8.0, MARK_H = 8.0, MARK_SLOPE = -0.15;
+// Ground blend: noise lattice (tiles a noise texel), smooth warp and blade jitter (in cells).
+const float BLEND_NOISE = 0.8, BLEND_WARP = 0.5, BLEND_JIT = 0.25, BLEND_SEED = 97.0;
 // Step of the ramp (0 dark, 1 mid, 2 light) for the mark at grid cell g. Marks are blades: 1 to 2 px wide and
 // 8 px tall, each column of marks shifted by its own offset, so no row of joints lines up. Light blades
 // are spread out (short runs along rows at every mood: in dim light the dark and mid steps light to one
@@ -131,6 +145,28 @@ vec3 markRand(vec2 g, float seed) {
   h *= 3266489917u;
   h ^= h >> 16;
   return vec3(float(h & 1023u), float((h >> 10) & 1023u), float((h >> 20) & 1023u)) / 1023.0;
+}
+uvec4 groundKey(ivec2 i, uvec4 own) {
+  uvec4 k = uvec4(texelFetch(uGroundMap, i, 0) * 255.0 + 0.5);
+  return k.r == 0u ? own : k;
+}
+// Ramp of the ground pixel at world xz (in the ground map's cells), from the 4 cell centres round it.
+uvec4 groundBlend(vec2 q, uvec4 own) {
+  ivec2 lim = ivec2(uGroundGrid.yz) - 1;
+  vec2 c = q - 0.5, i = floor(c), f = c - i;
+  ivec2 i0 = clamp(ivec2(i), ivec2(0), lim), i1 = clamp(ivec2(i) + 1, ivec2(0), lim);
+  uvec4 a = groundKey(i0, own), b = groundKey(ivec2(i1.x, i0.y), own), d = groundKey(ivec2(i0.x, i1.y), own), e = groundKey(i1, own);
+  if (a == b && a == d && a == e) return a;
+  float wa = (1.0 - f.x) * (1.0 - f.y), wb = f.x * (1.0 - f.y), wd = (1.0 - f.x) * f.y, we = f.x * f.y;
+  float sa = wa + (b == a ? wb : 0.0) + (d == a ? wd : 0.0) + (e == a ? we : 0.0);
+  float sb = wb + (a == b ? wa : 0.0) + (d == b ? wd : 0.0) + (e == b ? we : 0.0);
+  float sd = wd + (a == d ? wa : 0.0) + (b == d ? wb : 0.0) + (e == d ? we : 0.0);
+  float se = we + (a == e ? wa : 0.0) + (b == e ? wb : 0.0) + (d == e ? wd : 0.0);
+  uvec4 k = a; float s = sa;
+  if (sb > s) { k = b; s = sb; }
+  if (sd > s) { k = d; s = sd; }
+  if (se > s) { k = e; }
+  return k;
 }
 int groundStep(vec3 rnd, int base, float c) {
   float dim = clamp((1.0 - uSunDir.w) / 0.4, 0.0, 1.0);
@@ -146,19 +182,33 @@ int groundStep(vec3 rnd, int base, float c) {
 void main() {
   vec3 n = normalize(gl_FrontFacing ? vNrm : -vNrm);
   vec3 col = vCol.rgb;
+  uint mOut = vInfo.x;
   if (vPat != 0u) {
     float tw = uCamFwd.w, zt = vWorld.z * uDepth.z / tw, gx = floor(vWorld.x * MARKS_X + zt * MARK_SLOPE);
     vec2 g = vec2(gx, floor((zt + MARK_H * hash21(vec2(gx, 91.0))) / MARK_H));
     // Soft patches (dark base) from value noise on a 3-tile lattice in world space, broken along the
     // mark grid, so a patch edge is a ragged line of marks, not a half-tile staircase of cells.
-    float seed = float(vInfo.x & 31u);
+    uint pat = vPat, matb = vInfo.x;
+    float seed = float(matb & 31u);
+    // Ground blend: not on emissive ground (lava keeps its own cells) nor off the ground map (the apron).
+    vec2 q = vWorld.xz * uGroundGrid.x;
+    if (uGroundGrid.w > 0.5 && vCol.a < 0.01 && q.x >= 0.0 && q.y >= 0.0 && q.x < uGroundGrid.y && q.y < uGroundGrid.z) {
+      vec2 warp = (texture(uGroundNoise, vWorld.xz / (BLEND_NOISE * 64.0)).rg - 0.5) * 2.0 * BLEND_WARP;
+      warp += (markRand(g, BLEND_SEED).xy - 0.5) * 2.0 * BLEND_JIT;
+      uvec4 own = uvec4(pat & 255u, (pat >> 8) & 255u, pat >> 16, matb & 31u);
+      uvec4 k = groundBlend(q + warp, own);
+      pat = k.r | (k.g << 8) | (k.b << 16);
+      matb = (matb & ~31u) | (k.a & 31u);
+      seed = float(k.a & 31u);
+    }
     vec3 rnd = markRand(g, seed);
     float pn = vNoise.y + (rnd.z - 0.5) * PATCH_JIT;
     int s = groundStep(rnd, pn < PATCH ? 1 : 0, vNoise.x);
-    col = uGroundCols[s == 0 ? int(vPat & 255u) - 1 : s == 1 ? int((vPat >> 8) & 255u) : int(vPat >> 16)];
+    col = uGroundCols[s == 0 ? int(pat & 255u) - 1 : s == 1 ? int((pat >> 8) & 255u) : int(pat >> 16)];
+    mOut = matb;
   }
   oAlb = vec4(mix(col, vec3(1.0), vFlash), vCol.a);
-  oNrm = vec4(octEncode(n), float(vInfo.x) / 255.0, float(vInfo.y) / 255.0);
+  oNrm = vec4(octEncode(n), float(mOut) / 255.0, float(vInfo.y) / 255.0);
 }`;
 
 export const DEPTH_FS = `

@@ -413,7 +413,7 @@ export function boot(canvas, opts = {}) {
     if (!st.mapReady) return false;
     if (st.worldShown !== 'map') {
       view.load(st.map.view);
-      renderer.setPalette({ places: paletteSet(), placeMap: st.map.placeMap });
+      renderer.setPalette({ places: paletteSet(), placeMap: st.map.placeMap, groundMap: st.map.scene.groundMap });
       st.worldShown = 'map';
     }
     view.setModels(models);
@@ -439,11 +439,11 @@ export function boot(canvas, opts = {}) {
     if (s.map) {
       // The real map with the scene's sparks and numbers; units with their G2 models.
       view.load({ ...st.map.view, emitters: s.scene.emitters || [], numbers: s.scene.numbers || null });
-      renderer.setPalette({ places: paletteSet(), placeMap: st.map.placeMap });
+      renderer.setPalette({ places: paletteSet(), placeMap: st.map.placeMap, groundMap: st.map.scene.groundMap });
       st.worldShown = 'map-scene';
       view.setModels(models);
     } else {
-      if (st.worldShown !== 'scene:' + name) renderer.setPalette({ places: null, placeMap: ZERO_PLACES });
+      if (st.worldShown !== 'scene:' + name) renderer.setPalette({ places: null, placeMap: ZERO_PLACES, groundMap: null });
       view.load(s.scene);
       st.worldShown = 'scene:' + name;
       view.setModels(null);

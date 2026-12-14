@@ -388,3 +388,13 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Shop card on hover: 'Shop' and what it does (`inspect.js`)
 - [x] `shop-world.e2e.mjs` at 1280x720, 390x844 and 844x390; before and after shots in `games/hollow-crown/shots/feedback-followup/` (`before-shop-*`, `after-shop-*`, `after-open-*`, `after-card-1280x720`)
 - [ ] Real-device check of the shop sign and the wagon tap on a phone
+
+## Ground blend and plain unknown fog (playtest follow-up 2026-12-14)
+
+- [x] Look up terrain blending (texture splatting, dual-grid marching squares, domain warping, Wang tiles) and name the sources in `design.md`
+- [x] Ground map of cell ramps (`scene.js` `groundMap`), passed to the renderer with the palette (`setPalette({ groundMap })`, `gbuffer.js`)
+- [x] G-buffer: each ground pixel takes the ramp that wins the bilinear vote of the 4 cell centres, at a point moved by value noise and a per-blade jitter; one noise seed for all materials (`gbuffer.glsl.js`)
+- [x] Unknown fog: plain ground (mood tint by slope; at night a dark floor with soft world-anchored mist patches), no light ramps in fog, flat ramp and no night lift for unknown ground (`lightpass.js`, `composite.glsl.js`)
+- [x] `ground-blend.e2e.mjs`: straight edge share and flat unknown fog; perf.e2e inside its gate
+- [x] Before and after shots, day and night, 1280x720 and 390x844 (`games/hollow-crown/shots/feedback-followup/ground-*`)
+- [ ] Real-device check of the blend's cost on a phone GPU

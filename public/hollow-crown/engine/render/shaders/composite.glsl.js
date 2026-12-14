@@ -339,10 +339,17 @@ void main() {
     bool lit = false;   // picked in a light's ramp
     bool edgeLit = false;   // ... on a pool's outer ring
     int lrW = 255;          // the pool map's light ramp here (255 none)
+    // Fog of war (2026-12-14): the light pass leaves the glow seed's alpha under 0.5 there (0 unknown,
+    // 1/255 explored). No light shows in fog, so no pool ramp is picked (lamp pools under the fog drew
+    // dark half-tile blocks), and unknown ground picks in the ramp of its flat fog color, not of its own
+    // albedo step (the blade and path pattern showed through the dark).
+    float seedA = texelFetch(uSeed, p, 0).a;
+    bool fogPx = !bg && seedA < 0.5, unknownPx = fogPx && seedA < 0.5 / 255.0;
     if (water) ramp = int(texelFetch(uPalLab, ivec2(${INFO_COL}, place), 0).x + 0.5);
     else if (!bg && !fx && outline == 0) {
-      ramp = homeRamp(alb, place);
-      if (unit) {
+      ramp = homeRamp(unknownPx && id == TERRAIN ? c : alb, place);
+      if (fogPx) {
+      } else if (unit) {
         // Units: never ink inside, so the outline stays the darkest pixel (CR-style R0b 11).
         float l = luma(c);
         if (l < uPoolInfo.z) c = l > 1e-3 ? c * (uPoolInfo.z / l) : vec3(uPoolInfo.z);
@@ -417,12 +424,14 @@ void main() {
     // The mask (the pool cell and its 4 neighbours) reads the pool map whether or not the lights are drawn,
     // so the ground round a lamp is the same with its light on and off (R4 P4A fix: with the lights off the
     // whole ground was lifted, lamp edges included, and the lifted navy read as green under the warm ring).
-    if (nightW > 0.0 && !bg && !unit && !lit && !fx && outline == 0 && lrW == 255 && litPx.a > 0.997) {
+    if (nightW > 0.0 && !bg && !unit && !lit && !fx && outline == 0 && lrW == 255 && litPx.a > 0.997 && !(unknownPx && id == TERRAIN)) {
       // Not within a pool cell of a light either, so the ground at a pool's edge keeps its dark step and
       // the pool's rays keep their shades. Two bilinear taps of the falloff (g), half a cell to each side,
       // cover the pixel's cell and its 4 neighbours (and 2 diagonals): g > 0 there means a light reaches.
+      // Fog of war (the light pass leaves the glow seed's alpha at 0 there) shows no pool, so it lifts
+      // everywhere: the pool cells no longer cut dark half-tile blocks into the night fog (2026-12-14).
       bool nearPool = false;
-      if (liftMask) {
+      if (liftMask && !fogPx) {
         vec2 t = (vec2(A) + 0.5) / float(PC) - vec2(fdiv(ivec2(uCam.xy), PC)) + 1.0, isz = 1.0 / vec2(textureSize(uPool, 0));
         nearPool = texture(uPool, (t - 0.5) * isz).g + texture(uPool, (t + 0.5) * isz).g > 0.0;
       }
