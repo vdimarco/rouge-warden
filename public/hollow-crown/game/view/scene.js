@@ -823,8 +823,8 @@ export function createSceneView(renderer, opts = {}) {
   const lightCopy = (l) => ({ ...l, color: typeof l.color === 'string' ? hex(l.color) : l.color });
 
   const NO_EXTRA = {};
-  // The fountain is never attacked: no bar over it (its healing pool is game/view/fountain.js).
-  const NO_BAR = { 'fountain-emberhold': 1, 'fountain-veilwood': 1 };
+  // The fountain and the shop are never attacked: no bar over them (the fountain's healing pool is game/view/fountain.js).
+  const NO_BAR = { 'fountain-emberhold': 1, 'fountain-veilwood': 1, 'shop-emberhold': 1, 'shop-veilwood': 1 };
   // extra.more (game/view/fountain.js heal cue): numbers drawn after the hit numbers; joined into one fixed
   // array that grows only when a longer list comes, so a frame allocates nothing.
   const joined = [];

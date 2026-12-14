@@ -44,7 +44,7 @@ export function make(o = {}) {
       // the stump (the largest shape); the beetle stands apart, so the mask leaves it out on both sides
       views: { threeQuarter: { rect: [25, 115, 460, 450] } },
     },
-    kind: 'structure', displayHeight: 2.8,
+    kind: 'structure', displayHeight: 3.4, // 2.8 before the shop follow-up ("players must see where the shop is")
     screenHeight: null, // no game camera height target (none in BUILD_PLAN G2c)
     materials: MATS,
     palette: VEIL_PALETTE,

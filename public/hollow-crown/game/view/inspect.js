@@ -25,6 +25,13 @@ export const FOUNTAIN_DESC = Object.freeze({
   foe: `Heals the enemy side in its pool, and burns heroes of yours who come near.`,
 });
 
+// The shop (playtest follow-up: the shop wagon was never drawn), for its card.
+export const SHOP_NAME = 'Shop';
+export const SHOP_DESC = Object.freeze({
+  own: 'Buy and sell items here. Click or tap the wagon, or press the shop key, to open it.',
+  foe: 'The enemy side buys its items here.',
+});
+
 // Display name of a sim kind name: hero name, else 'bellows-ram' -> 'Bellows ram'.
 const names = new Map();
 export function unitName(kind) {
@@ -95,9 +102,10 @@ export function createInspector(ctx, rules = null) {
     card.name = unitName(kind);
     const hd = HEROES[kind];
     card.short = hd ? shortOf(card.name) : card.name; card.role = hd ? ROLE_WORD[hd.role] || '' : ''; card.title = hd ? hd.title || '' : ''; card.note = '';
-    card.kind = m & MASK.HERO ? 'hero' : m & (MASK.STRUCTURE | MASK.FOUNTAIN) ? 'structure' : (kind === 'cindermaw' ? 'boss' : f.team[i] > 1 ? 'monster' : 'creep');
+    card.kind = m & MASK.HERO ? 'hero' : m & (MASK.STRUCTURE | MASK.FOUNTAIN | MASK.SHOP) ? 'structure' : (kind === 'cindermaw' ? 'boss' : f.team[i] > 1 ? 'monster' : 'creep');
     card.desc = '';
     if (m & MASK.FOUNTAIN) { card.name = FOUNTAIN_NAME; card.short = card.name; card.desc = rel === 'enemy' ? FOUNTAIN_DESC.foe : FOUNTAIN_DESC.own; }
+    if (m & MASK.SHOP) { card.name = SHOP_NAME; card.short = card.name; card.desc = rel === 'enemy' ? SHOP_DESC.foe : SHOP_DESC.own; }
     card.hp = f.hp[i]; card.hpMax = f.hpMax[i] || 1; card.mana = f.mana[i]; card.manaMax = f.manaMax[i];
     card.damage = f.damage[i]; card.armor = f.armor[i]; card.range = f.range[i]; card.speed = f.speed[i];
     card.level = 0; card.items.length = 0; card.gold = 0; card.netWorth = 0;

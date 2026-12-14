@@ -1271,3 +1271,31 @@ Each team's fountain SHALL be drawn in the world, larger than before, with movin
 - WHEN the player right-clicks it (desktop) or taps it (touch)
 - THEN the hero gets a move order, not an attack order
 - AND an attack order on the fountain sent straight to the sim is dropped, and the fountain stays alive at full HP: it is untargetable and invulnerable (`fountain.e2e.mjs`)
+
+### Requirement: Players can see where the shop is (playtest follow-up 2026-12-14)
+
+Each team's shop building SHALL be drawn at its base with no health bar. The minimap SHALL mark each shop with a coin icon. Near the own shop, with gold for the next pick, a small sign SHALL float over it, off the hero, the names and the HUD. A left click or a tap on the own shop SHALL open the shop and give no order. A unit in front of the shop SHALL still be the one clicked. The enemy shop SHALL be no attack target.
+
+#### Scenario: Both shops are drawn
+
+- GIVEN a match (seed 4, Brannoc, Emberhold) at 1280x720, 390x844 or 844x390
+- WHEN the hero stands near its shop
+- THEN both shops are in the view world as structures with their shop models at the rules' shop spots, the scene lists both shop models as having no bar, and hiding the own shop for one frame changes at least 40 low-res pixels round its spot (`shop-world.e2e.mjs`)
+
+#### Scenario: Minimap and sign
+
+- GIVEN a match
+- WHEN the minimap is drawn
+- THEN both shops are listed as kind 'shop' and drawn as a coin icon
+- WHEN the hero stands near its shop with 3000 gold
+- THEN the shop sign shows inside the safe area and off every HUD block
+- AND with 0 gold, or far from the shop, the sign does not show (`shop-world.e2e.mjs`)
+
+#### Scenario: Clicking or tapping the shop opens it
+
+- GIVEN the hero near its shop
+- WHEN the player left-clicks the wagon (desktop) or taps it (touch)
+- THEN the shop opens and the hero gets no move or attack order
+- AND on desktop a click on the sign opens the shop, and hovering the wagon shows the card "Shop" with what it does
+- WHEN the player right-clicks (desktop) or taps (touch) the enemy shop
+- THEN the hero gets no attack order and the shop does not open (`shop-world.e2e.mjs`)

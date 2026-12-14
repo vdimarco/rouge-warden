@@ -357,7 +357,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] `fountain.e2e.mjs` at 1280x720 and 390x844; before and after shots in `games/hollow-crown/shots/feedback-fountain/`
 - [x] Critic fix: the fountain is untargetable and invulnerable in the rules; a click or tap on it is a ground click (`rules/index.js`, `main.js` `orderRelation`, `engine/input/actions.js` 'ground')
 - [x] Critic fix: the low-health edge arrow slides along its edge off the HUD, hints and card, and reads as an arrow; `fountain.e2e.mjs` covers 844x390
-- [ ] The shop (mask SHOP) is not drawn either, for the same reason; draw it too
+- [x] The shop (mask SHOP) is not drawn either, for the same reason; draw it too (2026-12-14, see "The shop in the world")
 - [ ] Real-device check of the pool and the jet on a phone GPU
 
 ## Playtest integration, heroes, fountain and polish (2026-12-13)
@@ -378,3 +378,13 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Critic fix: the clump check needs one frame with windups of 2 or more heroes AND 2 or more hit numbers (the old score always picked a glyph frame with no numbers)
 - [x] Critic fix: the item hint box moves off the fixed HUD blocks and the status chips (it covered BLIND/EMBER on 390x844 and sat under the ally heads on 844x390); `heroes-read.e2e` busy check
 - [ ] In a very tight clump the opaque plates stack over the hero bodies; consider smaller plates or stacking them to one side
+
+## The shop in the world (playtest follow-up 2026-12-14)
+
+- [x] Draw both shop buildings: the view mirror copies SHOP units and shows them through fog; no bar over them; the wagon and the stump drawn 3.4 tall (was 2.8) (`mirror.js`, `scene.js`, shop models)
+- [x] Minimap coin icon for each shop, pushed out beside its fountain's plus (`minimap.js`, `hud-model.js`)
+- [x] Shop sign: near the own shop (10 tiles) with gold for the next pick, a gold label with a coin floats over the wagon and keeps off the hero, the name labels and the HUD; a click on it opens the shop on desktop (`main.js` `drawShopSign`)
+- [x] A left click or a tap on the own wagon opens the shop and selects nothing; the enemy shop is a ground click; a unit in front of the wagon wins the pick (`main.js` `ownShopAt`, `orderRelation`, `picker`)
+- [x] Shop card on hover: 'Shop' and what it does (`inspect.js`)
+- [x] `shop-world.e2e.mjs` at 1280x720, 390x844 and 844x390; before and after shots in `games/hollow-crown/shots/feedback-followup/` (`before-shop-*`, `after-shop-*`, `after-open-*`, `after-card-1280x720`)
+- [ ] Real-device check of the shop sign and the wagon tap on a phone

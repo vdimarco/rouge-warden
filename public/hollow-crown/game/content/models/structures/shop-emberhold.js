@@ -39,7 +39,7 @@ export default {
     // the three lantern pools on the ground are painted over (they are lights, not mesh)
     views: { threeQuarter: { rect: [325, 95, 395, 370], ignore: [[318, 390, 58, 34], [436, 446, 60, 30], [645, 320, 18, 32]] } },
   },
-  kind: 'structure', displayHeight: 2.8,
+  kind: 'structure', displayHeight: 3.4, // 2.8 before the shop follow-up ("players must see where the shop is")
   screenHeight: null, // no game camera height target (none in BUILD_PLAN G2c)
   materials: MATS,
   palette: EMBER_PALETTE,

@@ -68,7 +68,7 @@ import { createGameAudio, simLookup } from './audio/index.js';
 import { PING_SOUNDS } from './audio/events.js';
 import { signalsOf, PING_COLORS, PING_SHOW } from './bots/signals.js';
 import { createPingWheel } from './ui/ping-wheel.js';
-import { drawShopGlow } from './ui/shop.js';
+import { drawShopGlow, shopGlow } from './ui/shop.js';
 import { createTeamCue } from './ui/team-cue.js';
 
 const log = createLog('main');
@@ -231,14 +231,30 @@ export function boot(canvas, opts = {}) {
   camera.setHeight(heightAt);
   view.setGround(heightAt);
   // Heroes win close clicks (P3A, pick.js HERO_WEIGHT): the view's kind tells a hero.
-  const pickWeight = (u) => (viewWorld().f.kind[u.id] === 'hero' ? 0.6 : 1);
+  // The shop wagon is picked only when no other unit is under the pointer (playtest follow-up: a hero standing in front
+  // of the wagon is still the one clicked): the first pass leaves it out (weight Infinity is never picked).
+  let pickNoShop = false;
+  const pickWeight = (u) => {
+    const f = viewWorld().f;
+    if (pickNoShop && f.model && SHOP_MODEL.test(f.model[u.id] || '')) return Infinity;
+    return f.kind[u.id] === 'hero' ? 0.6 : 1;
+  };
   // R4 P4A: units draw at renderer.charScale, so their pick bodies grow with it.
   const pickScaled = () => {
     const list = view.pickList(), k = renderer.charScale || 1;
     if (k !== 1) for (let i = 0; i < list.length; i++) { list[i].height *= k; list[i].radius = 0.5 * k; }
     return list;
   };
-  const picker = createPicker(pixelCam, heightAt, pickScaled, { cssPerLow: () => renderer.size.scale / dpr(), weight: pickWeight });
+  const rawPicker = createPicker(pixelCam, heightAt, pickScaled, { cssPerLow: () => renderer.size.scale / dpr(), weight: pickWeight });
+  const picker = {
+    ground: (px, py) => rawPicker.ground(px, py),
+    unit(px, py) {
+      pickNoShop = true;
+      let id = null;
+      try { id = rawPicker.unit(px, py); } finally { pickNoShop = false; }
+      return id != null ? id : rawPicker.unit(px, py);
+    },
+  };
   const relation = (i) => {
     const w = viewWorld(), f = w.f;
     if (st.match && w === st.mirror) {
@@ -251,8 +267,11 @@ export function boot(canvas, opts = {}) {
   // The fountain's card still reads its side from relation().
   // An own building (gate, tower, keep) is 'allyBuilding': a right click on it moves, and a left click selects
   // it, then moves there once it is selected (engine/input/actions.js).
+  // The enemy shop is no target either (playtest follow-up); the own shop is an own building, and a left click or
+  // a tap on it opens the shop (ownShopAt).
   const orderRelation = (i) => {
     if (st.match && viewWorld() === st.mirror && FOUNTAIN_MODEL.test(st.mirror.f.model[i] || '')) return 'ground';
+    if (st.match && viewWorld() === st.mirror && SHOP_MODEL.test(st.mirror.f.model[i] || '') && st.mirror.f.team[i] !== st.match.player.team) return 'ground';
     const r = relation(i);
     return r === 'ally' && st.match && viewWorld() === st.mirror && st.mirror.f.kind[i] === 'structure' ? 'allyBuilding' : r;
   };
@@ -610,7 +629,8 @@ export function boot(canvas, opts = {}) {
     // First match hint (Mobile and Controls packages): how to move, until the first move order.
     st.hint = hintSeen() ? null : { t: 0, moved: -1 };
     st.itemHint = null; st.itemTip = 0;
-    st.fountains = m.rules.state().fountains.map((p) => [p[0], p[1]]); st.lowHint = null; st.lowSeen = false; fountainCue.clear();
+    const rs = m.rules.state();
+    st.fountains = rs.fountains.map((p) => [p[0], p[1]]); st.shops = (rs.shops || []).map((p) => [p[0], p[1]]); st.shopSign = null; st.lowHint = null; st.lowSeen = false; fountainCue.clear();
     camera.follow(() => (st.match ? [st.match.ctx.world.f.x[st.match.player.id & 4095], st.match.ctx.world.f.z[st.match.player.id & 4095]] : null));
     explore([]);
     fogUpdate(1);
@@ -628,7 +648,7 @@ export function boot(canvas, opts = {}) {
     if (fx.player && fx.player.setViewer) fx.player.setViewer(0, null);
     camera.follow(null); camera.setLock(false); camera.setFollowing(false);
     st.hint = null; st.pulse = null; st.flares = null; st.noGo = null; st.itemHint = null; st.itemTip = 0;
-    st.fountains = null; st.lowHint = null; drawExtra.more = null;
+    st.fountains = null; st.shops = null; st.shopSign = null; st.lowHint = null; drawExtra.more = null;
     fx.clear();
     view.setWorld(world);
   }
@@ -765,7 +785,10 @@ export function boot(canvas, opts = {}) {
       case 'center': if (c.on) camera.setFollowing(true); did = 'follow ' + !!c.on; break;
       case 'cameraLock': camera.toggleLock(); did = 'lock ' + camera.locked; break;
       case 'ranges': selection.setRanges(c.on); did = 'ranges ' + !!c.on; break;
-      case 'select': selection.select(c.target ?? -1); did = 'select'; break;
+      case 'select':
+        // a left click on the own shop wagon opens the shop (playtest follow-up), and does not select it
+        if (m && ownShopAt(c.target)) { st.overlay = 'shop'; did = 'shop true'; events.push({ tick: st.tick, type: 'shopOpen', src: 'world' }); break; }
+        selection.select(c.target ?? -1); did = 'select'; break;
       // Pin the unit card (R4 P4E, M-INFO): Ctrl or Alt + left click on a unit; on the ground it unpins.
       case 'pin': {
         const t = simTarget(c.target);
@@ -804,6 +827,8 @@ export function boot(canvas, opts = {}) {
       case 'tap': { // a touch tap on the world (Mobile package): attack a foe, else move there
         if (!m) break;
         const id = picker.unit(c.x, c.y);
+        // a tap on the own shop wagon, or on its sign over it, opens the shop (playtest follow-up)
+        if ((id != null && ownShopAt(id)) || onShopSign(c.x, c.y)) { st.overlay = 'shop'; did = 'shop true'; events.push({ tick: st.tick, type: 'shopOpen', src: 'world' }); break; }
         const rel = id != null ? orderRelation(id) : null;
         if (rel === 'enemy') { const t = simTarget(id); if (t >= 0) { did = { unit: me, type: 'attack', target: t }; m.queue(did); } }
         // a tap on the fountain also shows its card for a few seconds (playtest "make the fountain more obvious")
@@ -1121,6 +1146,20 @@ export function boot(canvas, opts = {}) {
   }
   const NOGO_S = 1.4; // the cue shows at least 1 s
   const FOUNTAIN_MODEL = /^fountain-/, TAP_CARD_TICKS = 4 * TPS;
+  const SHOP_MODEL = /^shop-/;
+  // Is the css point x, y on the shop sign drawn last frame (touch: the sign is a label, so a tap there reaches the world)?
+  function onShopSign(x, y) {
+    const r = st.shopSign, L = st.layout;
+    if (!r || !r.w || !L) return false;
+    const c = L.cssRect(r);
+    return x >= c.x - 4 && y >= c.y - 4 && x < c.x + c.w + 4 && y < c.y + c.h + 4;
+  }
+  // Is view index i the player's own shop wagon (in a match)?
+  function ownShopAt(i) {
+    if (!st.match || i == null || i < 0 || viewWorld() !== st.mirror) return false;
+    const mf = st.mirror.f;
+    return !!mf.alive[i] && SHOP_MODEL.test(mf.model[i] || '') && mf.team[i] === st.match.player.team;
+  }
   function noGo(me, type, x, z) {
     st.noGo = { x, z, t: 0 };
     if (sound) sound.ui('clink');
@@ -1207,10 +1246,10 @@ export function boot(canvas, opts = {}) {
     events.push({ tick: st.tick, type: 'lowHealthHint', hp: hp / f.hpMax[i] });
   }
   const LOW_UI = [0, 0];
-  function fountainUi(L, x, z) {
+  function fountainUi(L, x, z, up = 0) {
     const sz = renderer.size;
     if (!sz) return null;
-    const s = pixelCam.worldToScreen(x, heightAt(x, z), z), mg = (sz.low[0] - sz.view[0]) / 2;
+    const s = pixelCam.worldToScreen(x, heightAt(x, z) + up, z), mg = (sz.low[0] - sz.view[0]) / 2;
     const k = sz.device[0] / Math.max(1, sz.css[0]);
     const dx = (s[0] + mg - 1) * sz.scale, dy = (s[1] + mg - 1 - sz.view[1]) * sz.scale + sz.device[1];
     const u = L.toUi(dx / k, dy / k);
@@ -1286,6 +1325,46 @@ export function boot(canvas, opts = {}) {
     st.lowArrow = { x: ax, y: ay, dx: ddx, dy: ddy, px: P[0], py: P[1], blocked: arrowBlocked(ax, ay) };
   }
   const LOW_R = { x: 0, y: 0, w: 0, h: 0 };
+  // The shop sign (playtest follow-up: "players must see where the shop is"): while the player's hero is alive within
+  // SHOP_NEAR tiles of its own shop wagon and has the gold for its next pick (shopGlow, the HUD glow's rule), a
+  // small gold-framed label with a coin floats over the wagon, its frame pulsing. It keeps off the player's own hero
+  // and the name labels (dodgeSelf), and is not drawn over a HUD block. On desktop it is a button too (a click opens
+  // the shop); on touch it is only a label, so it stays small, and the tap target is the wagon itself.
+  const SHOP_NEAR = 10, SHOP_UP = 4.4, SIGN_R = { x: 0, y: 0, w: 0, h: 0 };
+  function drawShopSign(L, vm) {
+    st.shopSign = null;
+    const m = st.match;
+    if (!m || !st.shops || st.overlay === 'shop' || flow.screen !== 'match') return;
+    const S = st.shops[m.player.team], f = m.ctx.world.f, i = m.player.id & 4095;
+    if (!S || !m.ctx.world.alive(m.player.id) || f.dead[i]) return;
+    if (Math.hypot(f.x[i] - S[0], f.z[i] - S[1]) > SHOP_NEAR || !shopGlow(vm)) return;
+    const P = fountainUi(L, S[0], S[1], SHOP_UP);
+    if (!P) return;
+    const text = st.touch ? 'TAP TO SHOP' : 'SHOP: CLICK';
+    const tw = ui.fonts.word.measure(text).w;
+    const pw = tw + 20, ph = 14;
+    const x0 = Math.round(P[0] - pw / 2), y0 = Math.round(P[1] - ph);
+    const y = dodgeSelf(L, x0, y0, pw, ph, false, 5), x = DODGE.x;
+    const Sa = L.safe;
+    if (x < Sa.x || y < Sa.y || x + pw > Sa.x + Sa.w || y + ph > Sa.y + Sa.h) return;
+    const out = st.hudOut;
+    if (out && out.rects) for (const k in out.rects) {
+      const r = out.rects[k];
+      if (k === 'feed' || k === 'banner' || k === 'cancel' || !r || !r.w) continue;
+      if (x + pw > r.x && x < r.x + r.w && y + ph > r.y && y < r.y + r.h) return;
+    }
+    if (!st.touch && ui.button('shop:sign', x, y, pw, ph, null, { style: 'plain' })) { st.overlay = 'shop'; events.push({ tick: st.tick, type: 'shopOpen', src: 'sign' }); return; }
+    ui.panel(x, y, pw, ph, { style: 'plain', id: 'shop:sign:panel' });
+    const on = Math.floor(st.fxTime * 3) % 2 === 0;
+    ui.rect(x - 1, y - 1, pw + 2, 1, on ? 'gold' : 'cursor'); ui.rect(x - 1, y + ph, pw + 2, 1, on ? 'gold' : 'cursor');
+    ui.rect(x - 1, y, 1, ph, on ? 'gold' : 'cursor'); ui.rect(x + pw, y, 1, ph, on ? 'gold' : 'cursor');
+    const cy = y + ((ph - 5) >> 1);
+    ui.rect(x + 5, cy, 3, 5, 'gold'); ui.rect(x + 4, cy + 1, 5, 3, 'gold'); ui.rect(x + 6, cy + 1, 1, 3, 'amber');
+    ui.label(text, x + 13, y + ((ph - 8) >> 1), { color: 'gold', id: 'shop:sign:text' });
+    // a small tail down to the wagon, while the sign stands over it
+    if (x === x0 && y === y0) ui.rect(Math.round(P[0]) - 1, y + ph, 3, 2, on ? 'gold' : 'cursor');
+    const r = st.shopSign = SIGN_R; r.x = x; r.y = y; r.w = pw; r.h = ph;
+  }
   // Is the low-health arrow (tip at x, y in UI px; it reaches ARROW_R back) over a HUD block, a hint panel or the card?
   const ARROW_R = 18;
   function arrowBlocked(x, y) {
@@ -1366,6 +1445,7 @@ export function boot(canvas, opts = {}) {
     if (st.overlay !== 'shop') drawItemHint(L, frame.dt, out, vm);
     watchLowHealth(frame.dt);
     if (st.overlay !== 'shop') drawLowHint(L, frame.dt);
+    drawShopSign(L, vm);
     drawNoGo(L, frame.dt);
     // P5B unspent-gold reminder: a pulsing frame round the touch shop button, or round the gold on desktop.
     if (st.overlay !== 'shop') {
@@ -1510,14 +1590,14 @@ export function boot(canvas, opts = {}) {
   }
   function notePassing(x, y, w, h) { const q = rectPool(PASS_R, passN++); q.x = x; q.y = y; q.w = w; q.h = h; }
   // -> y for a passing box (x, y, w, h in UI px; DODGE.x holds its x after the call); the box is noted as
-  // placed unless noNote (noted when drawn). key (0..4; 4 the low-health hint): the box, for its last place. Candidates: its own
+  // placed unless noNote (noted when drawn). key (0..5; 4 the low-health hint, 5 the shop sign): the box, for its last place. Candidates: its own
   // place, its last place, above or below the own hero, a hero label or a passing box placed before, each at
   // its own x, beside the hero or beside a fixed HUD block it would cover. Free means off the own hero, the
   // boxes placed before and the fixed HUD; the nearest free place that also keeps off the other heroes'
   // label places wins, else the nearest free one; with none the box stays (over the fixed HUD it would block
   // taps). The last place wins ties, so a box does not hop while heroes move under it.
   const DODGE = { x: 0 }, CX = new Float64Array(10), CY = new Float64Array(48);
-  const LASTX = new Float64Array(5).fill(NaN), LASTY = new Float64Array(5).fill(NaN);
+  const LASTX = new Float64Array(6).fill(NaN), LASTY = new Float64Array(6).fill(NaN);
   function dodgeSelf(L, x, y, w, h, noNote, key = -1) {
     let bx = x, by = y;
     const clash = (xx, yy) => { if (selfZoneOn && hitsR(xx, yy, w, h, SELF_ZONE)) return true; for (let j = 0; j < passN; j++) if (hitsR(xx, yy, w, h, PASS_R[j])) return true; return false; };
@@ -1627,7 +1707,7 @@ export function boot(canvas, opts = {}) {
     const out = st.hudOut, L = st.layout;
     if (!out || !out.rects || !L) return false;
     // the unit card and the tooltip drawn last frame are HUD too (R4 P4E)
-    for (const r of [st.cardRect, out.tipRect, st.itemHintRect, st.lowHintRect]) {
+    for (const r of [st.cardRect, out.tipRect, st.itemHintRect, st.lowHintRect, st.touch ? null : st.shopSign]) {
       if (!r || !r.w) continue;
       const c = L.cssRect(r);
       if (x >= c.x && y >= c.y && x < c.x + c.w && y < c.y + c.h) return true;

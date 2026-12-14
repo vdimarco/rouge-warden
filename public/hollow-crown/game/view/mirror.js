@@ -31,7 +31,8 @@ import { STRUCTURES } from '../content/structures.js';
 
 // The fountain (mask FOUNTAIN | VISION, no STRUCTURE: creeps and towers must not target it) is in the view
 // too, so its model is drawn and it can be hovered (playtest "make the fountain of health more obvious").
-const VIEW_MASK = MASK.UNIT | MASK.STRUCTURE | MASK.HERO | MASK.FOUNTAIN;
+// The shop (mask SHOP only) had the same gap: its wagon was never drawn. It is in the view too (playtest follow-up).
+const VIEW_MASK = MASK.UNIT | MASK.STRUCTURE | MASK.HERO | MASK.FOUNTAIN | MASK.SHOP;
 export const CORPSES = 64;
 export const CORPSE_TICKS = 60; // 2 s: the longest death clip, then the corpse goes
 const FACTIONS = ['emberhold', 'veilwood'];
@@ -178,7 +179,7 @@ export function createMirror(ctx, opts = {}) {
         const fl = sf.flags[i];
         f.stun[i] = fl & FLAG.STUN ? 1 : 0; f.chan[i] = fl & FLAG.CHANNELING ? 1 : 0; f.wind[i] = sf.atkWind[i] >= 0 ? 1 : 0;
         f.win[i] = winner >= 0 && sf.team[i] === winner && (mask & MASK.HERO) ? 1 : 0;
-        const see = !sf.dead[i] && (sf.team[i] === team || (mask & (MASK.STRUCTURE | MASK.FOUNTAIN)) !== 0 || canSee(ctx, team, id));
+        const see = !sf.dead[i] && (sf.team[i] === team || (mask & (MASK.STRUCTURE | MASK.FOUNTAIN | MASK.SHOP)) !== 0 || canSee(ctx, team, id));
         f.seen[i] = see ? 1 : 0;
         f.alive[i] = see ? 1 : 0;
         if (i + 1 > hi) hi = i + 1;

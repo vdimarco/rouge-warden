@@ -4,7 +4,7 @@
 //   drawMinimap(ui, rect, m, io) -> { look: [x, z] } on a mouse press or drag inside, else null.
 //   minimapPoint(ux, uy) -> [x, z] map tiles for a UI point on the last drawn map square, else null
 //   (P3A: main.js turns a right click there into a move order).
-// m.minimap = { units: [{ x, z, team, hero, self }], structures: [{ x, z, team, kind ('tower' | 'crownstone' | 'fountain'), alive }],
+// m.minimap = { units: [{ x, z, team, hero, self }], structures: [{ x, z, team, kind ('tower' | 'crownstone' | 'fountain' | 'shop'), alive }],
 //   pings: [{ x, z, team, t, type }] (R5 P5D: type gather | danger | omw), boss: { x, z, alive, respawnIn }, view: { x, z, w, h } (tiles) }.
 // io.input (engine/input raw) gives mouse drags; touch drags come from engine/input touch (`look`).
 // The base picture is painted once per size into the G5 icon atlas, so the map costs one quad.
@@ -69,6 +69,17 @@ function fountainIcon(ui, cx, cy, ally) {
   ui.rect(cx, cy - 1, 1, 3, 0xfff1c9ff); ui.rect(cx - 1, cy, 3, 1, 0xfff1c9ff);
 }
 
+// The shop (playtest follow-up: "players must see where the shop is"): a round gold coin, 7 px across, on an ink
+// outline, with a darker stamp in the middle. The enemy's coin sits on a red edge instead of the ink one.
+const SHOP_GAP = 8;
+function shopIcon(ui, cx, cy, ally) {
+  const e = ally ? N.ink : 0xff4b4bff;
+  ui.rect(cx - 2, cy - 4, 5, 9, e); ui.rect(cx - 4, cy - 2, 9, 5, e); ui.rect(cx - 3, cy - 3, 7, 7, e);
+  ui.rect(cx - 2, cy - 3, 5, 7, 0xf2c14eff); ui.rect(cx - 3, cy - 2, 7, 5, 0xf2c14eff);
+  ui.rect(cx - 1, cy - 3, 3, 1, 0xfff1c9ff); // shine on the top edge
+  ui.rect(cx, cy - 1, 1, 3, 0x9a6a1eff); // the stamp
+}
+
 export function drawMinimap(ui, rect, m, io = NONE) {
   const mmData = (m && m.minimap) || NONE;
   const b = 4, n = Math.min(64, rect.w - 2 * b);
@@ -86,6 +97,19 @@ export function drawMinimap(ui, rect, m, io = NONE) {
     const s = structs[i];
     if (s.alive === false) continue;
     if (s.kind === 'fountain') { fountainIcon(ui, sx(s.x), sz(s.z), s.team === myTeam); continue; }
+    if (s.kind === 'shop') {
+      // the shop stands 6 tiles from its fountain (3 map px): push the coin out along that line until the
+      // two icons sit side by side (SHOP_GAP px apart), so neither hides the other
+      let cx = sx(s.x), cy = sz(s.z);
+      for (let j = 0; j < structs.length; j++) {
+        const o = structs[j];
+        if (o.kind !== 'fountain' || o.team !== s.team) continue;
+        const fx = sx(o.x), fy = sz(o.z), dx = cx - fx, dy = cy - fy, d = Math.hypot(dx, dy);
+        if (d < SHOP_GAP) { const k = d > 0.5 ? SHOP_GAP / d : 0; cx = d > 0.5 ? Math.round(fx + dx * k) : fx + SHOP_GAP; cy = d > 0.5 ? Math.round(fy + dy * k) : fy; }
+      }
+      shopIcon(ui, cx, cy, s.team === myTeam);
+      continue;
+    }
     const big = s.kind === 'crownstone' ? 3 : 2;
     ui.rect(sx(s.x) - 1, sz(s.z) - 1, big + 2, big + 2, N.ink);
     if (s.team === myTeam) ui.rect(sx(s.x), sz(s.z), big, big, 0x5fd85fff); // ally
