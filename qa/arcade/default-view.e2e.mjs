@@ -1,5 +1,4 @@
-// Checks which view the arcade home opens, and the controls that change the view, against
-// openspec/changes/arcade-corridor-default and openspec/changes/arcade-alley-default.
+// The illustrated shelf is the default. Named views and cabinet links still open the original arcade.
 // Serve public/ first: python3 -m http.server 8765 --directory public
 // Run: NODE_PATH=qa/browser/node_modules node qa/arcade/default-view.e2e.mjs   (SHOTS=/tmp/dir saves screenshots; CHROME or CHROMIUM_PATH picks the browser)
 import { createRequire } from "module";
@@ -20,6 +19,20 @@ let failures = 0;
 const check = (ok, what) => { console.log((ok ? "  ok   " : "  FAIL ") + what); if (!ok) failures++; };
 const isHall = (page) => page.evaluate(() => !!document.querySelector("#row .cab"));
 const settle = (page) => page.waitForTimeout(600);
+async function checkShelf(page, label, hash = "") {
+  await page.goto(BASE + hash);
+  await page.waitForSelector("body.shelf #stage #read[href]");
+  const state = await page.evaluate(() => {
+    const link = document.querySelector("#read");
+    return {
+      play: link.href, index: document.querySelector("#index")?.getBoundingClientRect().width > 0,
+      covered: !!document.querySelector("#row, .gsw.scoreboard:not([hidden])"),
+      wide: document.documentElement.scrollWidth > innerWidth
+    };
+  });
+  check(page.url() === BASE + hash && state.index && !state.covered && !state.wide, label);
+  if (hash) check(state.play === BASE + "fish/", "the fish cover links to Reel It In on this site");
+}
 
 const exe = process.env.CHROME || process.env.CHROMIUM_PATH;
 const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
@@ -38,10 +51,13 @@ for (const size of SIZES) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
 
-  await page.goto(BASE);
+  await checkShelf(page, "the home opens the shelf with the All Games control");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, size.name + "-shelf.png") });
+  await page.click("#index");
+  await page.click('#library a[href="/?view=alley"]');
   await page.waitForURL(ALLEY);
   await page.waitForFunction(() => !!window.__riftwalk, null, { timeout: 30000 });
-  check(page.url() === ALLEY, "the home opens the Alley");
+  check(page.url() === ALLEY, "All Games can still open the Alley");
   // the Views menu of the Alley: a button of 44 px or more, three views, the Alley marked as the current one
   const menu = await page.evaluate(() => {
     const b = document.getElementById("views"), r = b.getBoundingClientRect(); b.click();
@@ -75,7 +91,7 @@ for (const size of SIZES) {
 
   await page.click(size.width <= 760 ? "#classic-pill" : "#classic-link");
   await page.waitForURL(BASE + "?view=classic");
-  await settle(page);
+  await page.waitForSelector(".gsw.scoreboard:not([hidden]) .board-launch");
   check(await isHall(page), "All games opens the hall page");
   // wide screens show the control in the bar; a phone keeps it in Menu
   const inBar = size.width > 480;
@@ -91,21 +107,20 @@ for (const size of SIZES) {
   check(nav.inView && nav.h >= (inBar ? 24 : 36) && nav.w >= 44, `Corridor control is on screen and ${Math.round(nav.w)}x${Math.round(nav.h)}`);
   check(nav.clear, "the bar's controls do not cover its title");
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, size.name + "-hall.png") });
-  await page.goto(BASE);
-  await settle(page);
-  check(page.url() === BASE && await isHall(page), "the hall is remembered on the next visit");
-  if (!inBar) await page.click(".board-menu summary");
   await page.click(inBar ? ".board-nav .walk-link" : ".board-menu .walk-menu");
   await page.waitForURL(WALK);
-  await page.goto(BASE);
-  await page.waitForURL(WALK);
-  check(page.url() === WALK, "Corridor returns to the corridor, and the corridor is remembered");
+  check(page.url() === WALK, "the classic board opens the Corridor");
   await page.waitForSelector(".cr.is-ready", { timeout: 20000 });
   await page.click(size.width <= 760 ? "#alley-pill" : "#alley-link");
   await page.waitForURL(ALLEY);
-  await page.goto(BASE);
-  await page.waitForURL(ALLEY);
-  check(page.url() === ALLEY, "Alley returns to the Alley and forgets the choice");
+  await checkShelf(page, "visiting the root after the Alley opens the shelf");
+  for (const old of ["classic", "corridor"]) {
+    await page.evaluate((value) => localStorage.setItem("arcade.view", value), old);
+    await checkShelf(page, `a previous ${old} preference leaves the shelf visible`);
+  }
+  await page.goto(BASE + "?view=walk", { waitUntil: "commit" });
+  await page.waitForURL(WALK);
+  check(page.url() === WALK, "?view=walk remains a Corridor alias");
   await ctx.close();
 
   ctx = await visitor();
@@ -114,6 +129,28 @@ for (const size of SIZES) {
   await page.goto(BASE + "#strategy");
   await settle(page);
   check(page.url() === BASE + "#strategy" && await isHall(page), "a group link stays in the hall");
+  check(await page.locator('.cab[data-game="breakthrough"]').isVisible(), "Strategy shows its first cabinet");
+  await page.goto(BASE + "?machines");
+  check(await isHall(page) && !(await page.isVisible(".gsw.scoreboard")), "?machines opens the cabinet hall directly");
+  await checkShelf(page, "a game hash opens the shelf", "#game=fish");
+  await ctx.close();
+
+  // Block graphics contexts on the landing document only, so the destination still runs normally.
+  ctx = await visitor();
+  await ctx.addInitScript(() => {
+    if (location.pathname !== "/") return;
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (type.includes("webgl")) return null;
+      return get.call(this, type, ...args);
+    };
+  });
+  page = await ctx.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  await checkShelf(page, "the shelf works without WebGL");
+  await page.goto(BASE + "?view=alley", { waitUntil: "commit" });
+  await page.waitForURL(WALK);
+  check(page.url() === WALK, "an explicit Alley request falls back to the Corridor without WebGL2");
   await ctx.close();
 
   // a cabinet in the corridor leads to its game on this site
@@ -130,15 +167,13 @@ for (const size of SIZES) {
 
   check(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
 
-  // a clean browser leaves webdriver on and has no stored choice. / is the Alley when WebGL2 is there.
+  // A clean browser leaves webdriver on and has no stored choice.
   ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch });
   await ctx.route("**/worlds/hall/*.spz", (r) => r.fulfill({ contentType: "application/octet-stream", body: SMALL }));
   page = await ctx.newPage();
   const cleanErrors = [];
   page.on("pageerror", (e) => cleanErrors.push(e.message));
-  await page.goto(BASE);
-  await page.waitForURL(ALLEY);
-  check(page.url() === ALLEY, "a clean / opens the Alley");
+  await checkShelf(page, "a clean / opens the shelf");
   const hit = (sel) => page.evaluate((sel) => {
     const el = document.querySelector(sel), b = el.getBoundingClientRect();
     const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);

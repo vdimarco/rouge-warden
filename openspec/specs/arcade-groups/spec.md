@@ -1,7 +1,7 @@
 # Arcade groups
 
 ## Purpose
-The Cottage Arcade's machines stand in a hall of group cabinets, one per game group. The home page opens on All Games (see the `arcade-hall` change), and its Old arcade button shows the hall. Playing a group cabinet opens a row of that group's machines, with a way back to the hall. The groups are the `GROUPS` table in `public/index.html`: Cottage, Action, ASCII Scenes, Strategy, GTA and Lab.
+The Cottage Arcade's machines stand in a hall of group cabinets, one per game group. The home page opens on the game browser. All Games offers a Classic cabinets link to the hall. Playing a group cabinet opens a row of that group's machines, with a way back to the hall. The groups are the `GROUPS` table in `public/index.html`: Cottage, Action, ASCII Scenes, Strategy, GTA and Lab.
 
 ## Requirements
 
@@ -9,7 +9,7 @@ The Cottage Arcade's machines stand in a hall of group cabinets, one per game gr
 The arcade's machines SHALL open on one group cabinet per group instead of every game machine. Each group cabinet SHALL show the group's name, how many games it holds, the names of those games, and art from them. It SHALL take no token. A machine that no group names SHALL get a group of its own (More), so no machine is out of reach.
 
 #### Scenario: Opening the arcade
-- **WHEN** a player opens the arcade at `/` with no group in the address and selects Old arcade in All Games
+- **WHEN** a player opens the arcade at `/` with no group in the address and selects Classic cabinets in All Games
 - **THEN** All Games closes and the row shows exactly six group cabinets (Cottage, Action, ASCII Scenes, Strategy, GTA, Lab), the first is selected, and no game machine is visible
 
 #### Scenario: Choosing a group cabinet
