@@ -548,3 +548,11 @@ Reverted in the round 4 integration (its last critic failed the fix round; `gbuf
 - [ ] Ground strokes at the texel rate that read at 1:1 (open after two reverted attempts)
 - [ ] Mushroom caps and pines in the cluster canopy style
 - [ ] Real GPU and phone frame time (D10)
+
+## Graphics round 5, track P: pines and mushroom caps in clusters (2026-12-14)
+
+- [x] Sources named in design.md (Slynyrd Pixelblog 44 and 15, Pixel Grimoire)
+- [x] Before and after shots (day, dusk, night; 1920x1080, 1280x720, 844x390 DPR 3 touch, 390x844 DPR 3 touch) and side-by-side pairs of the mushroom attempt with 1:1 crops in `games/hollow-crown/log/shots/hires5/`
+- [x] look.mjs against 43994ddf (1920x1080 and 844x390 DPR 3, Medium, high, day, dusk, night, plus a Glowcap spot) and frame time (SwiftShader Medium) for the attempts
+- [ ] Glowcap mushroom caps in the cluster style: tried (dome, rim hem, soft bulges, crown bulge, glowing spots); visible at 1:1 but isolated px over the base in 3 of 42 default look.mjs frames and in every Glowcap frame; versions under the base draw as a plain dome. Not kept
+- [ ] Pines in the cluster style: tried (rim and sunk needle clumps, lit clumps, under-hem bands); every version a person could see raised isolated px in every look.mjs frame and failed ground.e2e on Low, so the pines stay as at 43994ddf. Open: a pine look that adds detail without 1-texel lines (needs the composite's sel-out lines or a texture approach, outside this track's files)
