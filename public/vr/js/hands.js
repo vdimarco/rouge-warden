@@ -1,16 +1,12 @@
-// In Full Swing: what you hold (spec §8). A plunger launcher on each controller (a wooden grip, a brass reel with the
-// three heart lamps, a red cup loaded at the muzzle), or yellow rubber gloves on tracked hands with a small launcher
-// strapped to the back of each hand. Launchers and hand launchers share one instanced draw; the 50 glove joints
-// are a second. Each has an ink outline twin, and the light is the comic cel light of rope.js. Everything is a child of the
-// rig, placed from tracking-space poses.
+// XR gloves and fitted wrist plates share one instanced draw. Tracked joints use a second draw.
+// Keep both in tracking space, with world-space line tips for physics and the chase camera.
 import * as THREE from "three";
 import { COLORS, GAME } from "./config.js";
 import { smoothNormals } from "./comic.js";
-import { PROP_GLSL, HULL_HEAD, hullPush, hullMaterial, inkTwin, partsBuilder, place, addCup, cupOut, rgb } from "./rope.js";
+import { PROP_GLSL, HULL_HEAD, hullPush, hullMaterial, inkTwin, partsBuilder, place, cupOut, rgb } from "./rope.js";
 
-const BY = 0.02; // the barrel's height above the aim ray
-const MUZZLE = [0, BY, -0.1]; // launcher frame: where the rope leaves
-const HAND_TIP = [0, 0.019, -0.042]; // hand launcher frame
+const CONTROLLER_TIP = [0, 0.02, -0.1];
+const HAND_TIP = [0, 0.019, -0.042];
 const JOINTS = 25;
 // each joint's next joint toward the finger tip (−1: a tip, or the wrist)
 const CHILD = [-1, 2, 3, 4, -1, 6, 7, 8, 9, -1, 11, 12, 13, 14, -1, 16, 17, 18, 19, -1, 21, 22, 23, 24, -1];
@@ -18,60 +14,51 @@ const METACARPAL = { 5: 1, 10: 1, 15: 1, 20: 1 };
 // the glove joints that glow for a tutorial hint (hands have no buttons: the fingers that do the job light up)
 const GLOW_JOINTS = { trigger: [3, 4, 8, 9], grip: [12, 13, 14, 17, 18, 19, 22, 23, 24], stick: [8, 9], wrist: [0, 5, 10, 15, 20] };
 const GLOW_ID = { trigger: 1, grip: 2, stick: 3, wrist: 4 };
-const GLOVE = 0xf2c230;
+const GLOVE = 0x313763;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /* ---------------- the models ---------------- */
-// aInfo: part (0 launcher, 1 its plunger, 2 hand launcher, 3 its plunger), glow id, heart lamp 1–3, material.
-function buildLaunchers() {
-  const B = partsBuilder(), R90 = Math.PI / 2;
-  const WALNUT = 0x7a4524, BRASS = COLORS.brass, DARK = 0x1c1412;
-  /* -- the controller launcher, in the aim frame: −z along the ray, +y up -- */
-  B.add(new THREE.CylinderGeometry(0.0165, 0.0165, 0.15, 10), place(0, BY, -0.005, R90), WALNUT, [0, 0, 0, 0]);
-  for (const z of [0.058, -0.052]) B.add(new THREE.TorusGeometry(0.0168, 0.0026, 6, 16), place(0, BY, z), BRASS, [0, 0, 0, 1]);
-  B.add(new THREE.CylinderGeometry(0.0185, 0.021, 0.018, 12), place(0, BY, -0.086, R90), BRASS, [0, 0, 0, 1]);
-  B.add(new THREE.CylinderGeometry(0.0105, 0.0105, 0.002, 10), place(0, BY, -0.0955, R90), DARK, [0, 0, 0, 5]);
-  B.add(new THREE.CylinderGeometry(0.0155, 0.0172, 0.012, 10), place(0, BY, 0.075, R90), BRASS, [0, 0, 0, 1]);
-  // the thumb knob (the stick)
-  B.add(new THREE.CylinderGeometry(0.003, 0.003, 0.01, 6), place(0, BY + 0.015, 0.064), BRASS, [0, 3, 0, 1]);
-  B.add(new THREE.SphereGeometry(0.0078, 10, 8), place(0, BY + 0.022, 0.064, 0, 0, 0, 1, 0.75, 1), 0x2b2222, [0, 3, 0, 2]);
-  // the brass reel on top, with rope wound on it and a crank
-  const RY = BY + 0.037, RZ = 0.01;
-  B.add(new THREE.BoxGeometry(0.012, 0.018, 0.03), place(0, BY + 0.018, RZ), BRASS, [0, 0, 0, 1]);
-  B.add(new THREE.CylinderGeometry(0.0205, 0.0205, 0.022, 14), place(0, RY, RZ, 0, 0, R90), COLORS.rope, [0, 0, 0, 4]);
-  for (const x of [-0.0128, 0.0128]) B.add(new THREE.CylinderGeometry(0.029, 0.029, 0.0036, 18), place(x, RY, RZ, 0, 0, R90), BRASS, [0, 0, 0, 1]);
-  B.add(new THREE.CylinderGeometry(0.0055, 0.0055, 0.034, 8), place(0, RY, RZ, 0, 0, R90), BRASS, [0, 0, 0, 1]);
-  B.add(new THREE.BoxGeometry(0.003, 0.026, 0.006), place(0.0185, RY - 0.011, RZ + 0.004, 0.35), BRASS, [0, 0, 0, 1]);
-  B.add(new THREE.CylinderGeometry(0.0042, 0.0042, 0.012, 8), place(0.025, RY - 0.022, RZ + 0.008, 0, 0, R90), COLORS.wood, [0, 0, 0, 0]);
-  // the heart lamps: a small plate behind the reel, tilted to face your eye
-  const plate = place(0, BY + 0.03, 0.05, -0.55);
-  B.add(new THREE.BoxGeometry(0.042, 0.017, 0.005), plate, BRASS, [0, 0, 0, 1]);
-  [-0.0125, 0, 0.0125].forEach((x, k) => {
-    B.add(new THREE.SphereGeometry(0.0046, 10, 8), new THREE.Matrix4().multiplyMatrices(plate, place(x, 0, 0.0028, 0, 0, 0, 1, 1, 0.7)), 0xff3040, [0, 0, k + 1, 3]);
-    B.add(new THREE.TorusGeometry(0.0052, 0.0011, 5, 12), new THREE.Matrix4().multiplyMatrices(plate, place(x, 0, 0.0028)), BRASS, [0, 0, 0, 1]);
-  });
-  // the grip: along the controller's handle (down and back at 45°), with a brass butt and a lanyard ring (the wrist)
-  const d = [0, -Math.SQRT1_2, Math.SQRT1_2], gc = [0, -0.0265, 0.0605];
-  B.add(new THREE.CylinderGeometry(0.0152, 0.0172, 0.1, 10), place(gc[0], gc[1], gc[2], -Math.PI / 4, 0, 0, 0.86, 1, 1), COLORS.wood, [0, 2, 0, 0]);
-  const at = (k) => [gc[0] + d[0] * k, gc[1] + d[1] * k, gc[2] + d[2] * k];
-  const butt = at(0.052), ring = at(0.064);
-  B.add(new THREE.CylinderGeometry(0.0172, 0.0162, 0.01, 10), place(butt[0], butt[1], butt[2], -Math.PI / 4, 0, 0, 0.88, 1, 1), BRASS, [0, 4, 0, 1]);
-  B.add(new THREE.TorusGeometry(0.0078, 0.0018, 5, 12), place(ring[0], ring[1], ring[2], Math.PI / 4, R90), BRASS, [0, 4, 0, 1]);
-  // the trigger guard and the trigger
-  B.add(new THREE.TorusGeometry(0.0165, 0.0022, 5, 12, Math.PI), place(0, BY - 0.012, 0.004, 0, R90, Math.PI), BRASS, [0, 0, 0, 1]);
-  B.add(new THREE.BoxGeometry(0.005, 0.02, 0.0065), place(0, BY - 0.021, 0.0, 0.35), 0xc23a22, [0, 1, 0, 2]);
-  // the loaded plunger: its mouth just past the muzzle
-  addCup(B, place(0, BY, -0.165), 1);
+// The controller pose uses a curled glove. Tracked hands supply their own joints, so only the
+// fitted backplate is shared. aInfo holds the part, tutorial glow ID, heart index and material.
+function buildGauntlets() {
+  const B = partsBuilder(), CUFF = 0x101329, TRIM = 0xf3395e, LIGHT = 0x7cfbff;
+  const pad = (x, y, z, w, h, d, tilt, color, info) =>
+    B.add(new THREE.SphereGeometry(1, 10, 7), place(x, y, z, tilt, 0, 0, w, h, d), color, info);
 
-  /* -- the hand launcher, in the hand frame: +y out of the back of the hand, −z toward the fingers -- */
-  B.add(new THREE.BoxGeometry(0.046, 0.006, 0.052), place(0, 0.003, 0), 0x4a2c1c, [2, 0, 0, 0]);
-  B.add(new THREE.BoxGeometry(0.032, 0.005, 0.042), place(0, 0.0075, -0.002), BRASS, [2, 0, 0, 1]);
-  B.add(new THREE.CylinderGeometry(0.0095, 0.0095, 0.05, 10), place(0, 0.019, -0.01, R90), WALNUT, [2, 0, 0, 0]);
-  B.add(new THREE.CylinderGeometry(0.0105, 0.0125, 0.009, 10), place(0, 0.019, -0.037, R90), BRASS, [2, 0, 0, 1]);
-  [-0.011, 0, 0.011].forEach((x, k) => {
-    B.add(new THREE.SphereGeometry(0.0038, 8, 6), place(x, 0.0115, 0.02, 0, 0, 0, 1, 0.7, 1), 0xff3040, [2, 0, k + 1, 3]);
-  });
-  addCup(B, new THREE.Matrix4().multiplyMatrices(place(0, 0.019, -0.074), new THREE.Matrix4().makeScale(0.72, 0.72, 0.72)), 3);
+  // Controller frame: −Z follows the aim ray, +Y faces out of the glove.
+  pad(0, -0.011, -0.018, 0.043, 0.028, 0.061, 0.05, GLOVE, [0, 2, 0, 4]);
+  B.add(new THREE.CylinderGeometry(0.034, 0.042, 0.086, 12),
+    place(0, -0.018, 0.062, -1.7, 0, 0, 1, 1, 0.83), CUFF, [0, 4, 0, 4]);
+  for (const z of [0.049, 0.062]) {
+    B.add(new THREE.CylinderGeometry(0.038, 0.039, 0.007, 12),
+      place(0, -0.018, z, -1.7, 0, 0, 1, 1, 0.87), TRIM, [0, 4, 0, 0]);
+  }
+
+  // Distinct handed parts preserve the winding of the ink hull when a controller disconnects.
+  for (let side = 0; side < 2; side++) {
+    const sign = side === 0 ? 1 : -1, part = side + 2;
+    for (let j = 0; j < 4; j++) {
+      const x = sign * (0.029 - j * 0.019), z = [-0.066, -0.071, -0.067, -0.057][j];
+      const glow = j === 0 ? 1 : 2;
+      pad(x, -0.009, z, 0.011, 0.017, 0.029, -0.5, GLOVE, [part, glow, 0, 4]);
+      pad(x, -0.032, z - 0.011, 0.010, 0.022, 0.012, 0.32, CUFF, [part, glow, 0, 4]);
+      pad(x, 0.005, z + 0.002, 0.009, 0.005, 0.012, -0.5, TRIM, [part, glow, 0, 0]);
+    }
+    pad(sign * 0.038, -0.023, -0.024, 0.017, 0.019, 0.035, -0.65, GLOVE, [part, 3, 0, 4]);
+    pad(sign * 0.039, -0.042, -0.056, 0.013, 0.013, 0.022, -0.1, TRIM, [part, 3, 0, 0]);
+  }
+
+  // Same low, tapered shell for both inputs. A cyan seam meets the actual line origin.
+  for (const [part, tip, length] of [[0, CONTROLLER_TIP, 0.134], [1, HAND_TIP, 0.074]]) {
+    const [, y, z] = tip, center = z + length * 0.5;
+    pad(0, y - 0.008, center, 0.026, 0.013, length * 0.5, 0, CUFF, [part, 0, 0, 4]);
+    pad(0, y - 0.003, center, 0.022, 0.010, length * 0.5, 0, TRIM, [part, 0, 0, 0]);
+    pad(0, y + 0.003, center, 0.015, 0.006, length * 0.45, 0, GLOVE, [part, 0, 0, 4]);
+    pad(0, y + 0.005, z + length * 0.32, 0.003, 0.005, length * 0.32, 0.13, LIGHT, [part, 1, 0, 5]);
+    for (let k = 0; k < 3; k++) {
+      pad((k - 1) * 0.011, y + 0.007, z + length * 0.75, 0.0042, 0.003, 0.005, 0, TRIM, [part, 0, k + 1, 3]);
+    }
+  }
   return B.build();
 }
 
@@ -82,13 +69,13 @@ const GLOW_C = glv(COLORS.sludgeGlow);
 export function createHands(rig, scene, settings) {
   let visible = true, glowName = null, glowSide = null, hearts = 3, gold = 0, time = 0;
 
-  const lgeo = buildLaunchers();
+  const lgeo = buildGauntlets();
   smoothNormals(lgeo);
   const instAttr = new THREE.InstancedBufferAttribute(new Float32Array(2 * 4), 4).setUsage(THREE.DynamicDrawUsage);
   lgeo.setAttribute("aInst", instAttr);
   const lVS = `
       attribute vec3 aCol; attribute vec4 aInfo;
-      attribute vec4 aInst; // x: 0 launcher, 1 hand launcher; y: the plunger is loaded; z: this one glows
+      attribute vec4 aInst; // controller/tracked, ready, tutorial glow, hand side
       #ifdef HULL
       attribute vec3 aOutline;
       #endif
@@ -97,8 +84,8 @@ export function createHands(rig, scene, settings) {
       varying vec3 vW; varying vec3 vN; varying vec3 vC; varying vec3 vL; varying float vM; varying float vG; varying float vH;
       void main() {
         float part = aInfo.x;
-        float show = aInst.x > 0.5 ? step(1.5, part) : step(part, 1.5);
-        if (abs(part - 1.0) < 0.5 || part > 2.5) show *= step(0.5, aInst.y);
+        float show = part < 1.5 ? 1.0 - step(0.5, abs(aInst.x - part))
+                                : (1.0 - aInst.x) * (1.0 - step(0.5, abs(part - 2.0 - aInst.w)));
         vW = vec3(0.0); vN = vec3(0.0, 1.0, 0.0); vC = aCol; vL = position; vM = aInfo.w; vG = 0.0; vH = -1.0;
         // the parts this one does not use fold away outside the view
         if (show < 0.5) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
@@ -106,6 +93,7 @@ export function createHands(rig, scene, settings) {
         vec4 w = m * vec4(position, 1.0);
         vW = w.xyz; vN = normalize(mat3(m) * normal);
         if (aInfo.y > 0.5 && abs(aInfo.y - uGlow) < 0.5 && aInst.z > 0.5) vG = 0.55 + 0.45 * sin(uTime * 5.0);
+        if (aInfo.w > 4.5) vC *= mix(0.28, 1.0, aInst.y);
         if (aInfo.z > 0.5) vH = aInfo.z < uHearts + 0.5 ? 1.0 : 0.0;
         #ifdef HULL
         ${hullPush("w.xyz", "mat3(m) * aOutline")}
@@ -125,14 +113,11 @@ export function createHands(rig, scene, settings) {
         vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
         if (!gl_FrontFacing) N = -N;
         vec3 base = vC; float metal = 0.0, gloss = 0.3;
-        if (vM > 0.5 && vM < 1.5) { metal = 1.0; gloss = 0.75; }
-        else if (vM > 1.5 && vM < 2.5) gloss = 0.55;
-        else if (vM > 3.5 && vM < 4.5) gloss = 0.0;
-        else if (vM > 4.5) gloss = 0.3;
-        // the Golden Plunger: wood and brass turn to polished gold
-        if (uGold > 0.5 && (vM < 0.5 || (vM > 0.5 && vM < 1.5))) { base = ${glv(COLORS.gold)} * (vM < 0.5 ? 0.92 : 1.05); metal = 1.0; gloss = 0.9; }
-        // dots in the shade, fixed to the launcher (model space: they never slide over it as your hand moves)
+        if (vM > 3.5) gloss = 0.0;
+        if (uGold > 0.5 && vM < 0.5) { base = ${glv(COLORS.gold)}; metal = 1.0; gloss = 0.9; }
+        // Model-space dots stay fixed as the hand moves.
         vec3 col = shadePropX(base, N, V, metal, gloss, propDots(vL, N, 0.004));
+        if (vM > 4.5) col = vC;
         if (vM > 2.5 && vM < 3.5) {
           // a heart lamp: lit red, or dark glass once that heart is gone
           col = vH > 0.5 ? mix(vec3(1.0, 0.24, 0.28), vec3(1.0, 0.85, 0.7), comicStep(0.86, dot(N, V))) : shadeProp(vec3(0.16, 0.08, 0.1), N, V, 0.0, 0.9);
@@ -201,9 +186,9 @@ export function createHands(rig, scene, settings) {
   const A = new THREE.Vector3(), B = new THREE.Vector3(), Nn = new THREE.Vector3(), BK = new THREE.Vector3();
   const M = new THREE.Matrix4(), S = new THREE.Vector3();
   const frames = [new THREE.Matrix4(), new THREE.Matrix4()];
-  const shown = [{ mode: -1, plunger: false }, { mode: -1, plunger: false }];
+  const shown = [{ mode: -1, ready: false }, { mode: -1, ready: false }];
   const hudSide = () => (settings && settings.hand === "left" ? 1 : 0);
-  // Does launcher i glow? The stick hint lights the turning hand, the wrist hint the hand with the HUD.
+  // Does glove i glow? The stick hint lights the turning hand, the wrist hint the hand with the HUD.
   const glows = (i) => {
     if (!glowName) return false;
     if (glowSide != null) return glowSide === i;
@@ -220,9 +205,9 @@ export function createHands(rig, scene, settings) {
     return GLOW_JOINTS[glowName];
   };
 
-  // The controller launcher's frame: forward along the aim ray, up from the grip. The grip's −z runs up the handle,
+  // The controller frame: forward along the aim ray, up from the grip. The grip's −z runs up the handle,
   // so across the ray it points up; that holds for any runtime that tilts the handle away from the ray.
-  function launcherFrame(h, out) {
+  function controllerFrame(h, out) {
     F.copy(h.aimLocal.dir);
     if (F.lengthSq() < 1e-9) F.set(0, 0, -1); else F.normalize();
     Y.set(0, 0, -1).applyQuaternion(h.gripLocal.quat);
@@ -236,7 +221,7 @@ export function createHands(rig, scene, settings) {
   }
 
   const jp = (J, j, v) => v.set(J[j * 4], J[j * 4 + 1], J[j * 4 + 2]);
-  // The glove joints of one hand into instances k0..k0+24, and the hand launcher's frame on the back of the hand.
+  // The glove joints of one hand into instances k0..k0+24, and the plate frame on the back of the hand.
   function handFrame(h, k0, out) {
     const J = h.joints;
     // the palm normal from the wrist and the index and little metacarpals (a left hand is mirrored)
@@ -277,7 +262,7 @@ export function createHands(rig, scene, settings) {
       joints.setMatrixAt(k0 + j, M);
       jAttr.setX(k0 + j, glowSet && glowSet.includes(j) ? 1 : 0);
     }
-    // the hand launcher: on the back of the hand, a little toward the wrist, pointing along the fingers
+    // the plate: on the back of the hand, a little toward the wrist, pointing along the fingers
     jp(J, 0, A); jp(J, 11, B);
     BK.copy(Nn).negate();
     F.copy(B).sub(A);
@@ -297,9 +282,9 @@ export function createHands(rig, scene, settings) {
       const xr = input.mode === "xr";
       for (let i = 0; i < 2; i++) {
         const h = input.hands[i], sh = shown[i];
-        sh.mode = -1;
+        sh.mode = -1; sh.ready = false;
         if (!xr) {
-          // flat play: the muzzles sit 0.1 m ahead of the grips, low in the view (no launcher is drawn)
+          // flat play: the tips sit 0.1 m ahead of the grips, low in the view
           tips[i].set(0, 0, -0.1).applyQuaternion(h.gripQuat).add(h.gripPos);
           continue;
         }
@@ -312,13 +297,13 @@ export function createHands(rig, scene, settings) {
           nj++;
           tip = HAND_TIP; mode = 1;
         } else {
-          frame = launcherFrame(h, frames[i]);
-          tip = MUZZLE;
+          frame = controllerFrame(h, frames[i]);
+          tip = CONTROLLER_TIP;
         }
         tips[i].set(tip[0], tip[1], tip[2]).applyMatrix4(frame).applyMatrix4(rig.matrixWorld);
         launchers.setMatrixAt(nl, frame);
-        instAttr.setXYZW(nl, mode, out ? 0 : 1, glows(i) ? 1 : 0, 0);
-        sh.mode = mode; sh.plunger = !out;
+        instAttr.setXYZW(nl, mode, out ? 0 : 1, glows(i) ? 1 : 0, i);
+        sh.mode = mode; sh.ready = !out;
         nl++;
       }
       launchers.count = nl; joints.count = nj * JOINTS;
@@ -329,7 +314,7 @@ export function createHands(rig, scene, settings) {
     },
     // the world point a rope leaves from
     tip: (side) => tips[side === "right" || side === 1 ? 1 : 0],
-    // 3 lamps on each reel (hands: on the back of each hand)
+    // 3 lamps on the back of each hand
     setHearts(n) { hearts = n == null ? 3 : clamp(Math.round(n), 0, 3); lmat.uniforms.uHearts.value = hearts; },
     // a tutorial hint: "trigger" | "grip" | "stick" | "wrist" | null. side (0/1) picks one hand; by default the stick
     // hint lights the turning hand and the wrist hint the hand with the HUD.
@@ -339,7 +324,7 @@ export function createHands(rig, scene, settings) {
       lmat.uniforms.uGlow.value = glowName ? GLOW_ID[glowName] : 0;
       if (!glowName) { jAttr.array.fill(0); jAttr.needsUpdate = true; }
     },
-    // Loonie unlock: the Golden Plunger at 100
+    // Loonie unlock: gold trim at 100
     setStyle(bank) { gold = bank >= GAME.unlocks.launcher ? 1 : 0; lmat.uniforms.uGold.value = gold; },
     setVisible(v) {
       visible = H.visible = !!v;
@@ -348,7 +333,7 @@ export function createHands(rig, scene, settings) {
     // what is drawn, for the tests
     info: () => ({
       visible, hearts, gold, glow: glowName,
-      hands: shown.map((s, i) => ({ mode: s.mode === 1 ? "hand" : s.mode === 0 ? "launcher" : null, plunger: s.plunger, tip: tips[i].toArray() })),
+      hands: shown.map((s, i) => ({ mode: s.mode === 1 ? "hand" : s.mode === 0 ? "launcher" : null, ready: s.ready, plunger: false, tip: tips[i].toArray() })),
       launchers: launchers.visible ? launchers.count : 0, joints: joints.visible ? joints.count : 0,
     }),
     meshes: { launchers, joints },

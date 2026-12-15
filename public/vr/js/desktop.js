@@ -286,6 +286,7 @@ export function createDesktop(canvas, camera, settings) {
     inp.phoneHeld = phone.presses;
     inp.phoneLetGo = phone.lets;
     inp.phoneFlip = phone.flips;
+    inp.phoneDive = phone.dives;
     inp.phoneTwist = phone.twists;
     inp.phonePad = phone.padSide ?? -1;
     inp.phoneSteer = phone.steer ?? 0;

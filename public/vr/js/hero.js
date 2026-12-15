@@ -181,8 +181,12 @@ function tailor(geo, skyline) {
       const cuff = smooth(.405,.51,a) * (1-smooth(.59,.74,a)) * smooth(.31,.45,y);
       const shorts = smooth(-.4,-.27,y) * (1-smooth(-.13,.03,y));
       const puff = .1*sleeve + .39*cuff;
-      out.setXYZ(i, x*(1+.13*torso) - (x-centre)*(.26*shorts+.1*leg+.08*shoe),
-        y+(y-.578)*puff, z+(z+.04)*(.2*torso+puff-.11*shorts-.16*shoe));
+      // Fold the back of the jacket up at the nape. The stock model's
+      // backward cap brim would stick through the hair, so tuck it inside.
+      const hood = smooth(.42,.6,y) * (1-smooth(.69,.74,y)) * (1-smooth(.12,.19,a)) * smooth(-.04,-.13,z);
+      const brim = smooth(.745,.774,y) * Math.max(0,-z-.072);
+      out.setXYZ(i, x*(1+.13*torso+.12*hood) - (x-centre)*(.26*shorts+.1*leg+.08*shoe),
+        y+(y-.578)*puff+.072*hood, z+(z+.04)*(.2*torso+puff-.11*shorts-.16*shoe)-.048*hood+.94*brim);
       continue;
     }
     out.setXYZ(i, x*(1+.14*torso)+(x-centre)*(.21*leg+.13*shoe),
@@ -247,12 +251,25 @@ vec3 jacket(vec3 c) {
   vec3 indigo = vec3(.15,.16,.295);
   vec3 scarlet = vec3(.95,.052,.185);
   vec3 chalk = vec3(.86,.97,1.);
-  if (y > .028 && y < .685 && x < .26) {
+  if (y>.76 && p.z<-.047) {
+    c = ink;
+  } else if (y > .028 && (y < .685 || (y < .785 && p.z<-.054)) && x < .26) {
     float panel = y + .54*x;
     c = mix(ink, indigo, smoothstep(.36,.78,panel));
     float fold = y - .21 - .43*x;
     c += vec3(.032,.03,.059)*(1.-smoothstep(.01,.04,abs(fold+.071*sin(13.*p.x))));
-    if (panel>.57 && panel<.585) c = vec3(.36,.27,.44);
+    // The crimson yoke is printed on the jacket and bends with the
+    // shoulder blades. Leave an ink break above the wings.
+    if (panel > .57) c = mix(scarlet*.66, scarlet, smoothstep(.57,.66,panel));
+    if (abs(panel-.566)<.007) c = vec3(.93,.43,.27);
+    // Offset folds give the hood a shallow V down the back.
+    float hood = y - .49 - .53*x - .1*p.x;
+    if (p.z<-.084 && x<.172 && hood>-.016) {
+      c = mix(ink, scarlet*.55, smoothstep(-.016,.011,hood));
+      if (hood > .033-.23*p.x) c = scarlet * .85;
+      if (hood > .063+.19*p.x) c = scarlet * .55;
+      if (hood > .12) c = mix(scarlet, vec3(1.,.44,.22), smoothstep(.14,.21,hood));
+    }
     if (y<.09) c = mix(ink, scarlet, .46 * (1.-smoothstep(.0,.018,abs(y-.064))));
     if (p.z>0. && x<.012) c = indigo*1.8;
     // Split feather emblem, with swept tips cut into the outer bars.
@@ -266,11 +283,13 @@ vec3 jacket(vec3 c) {
   } else if(x>=.26 && y>.31) {
     c = mix(indigo,ink,smoothstep(.32,.68,x));
     float seam = y-.577-.035*sin(33.*x);
-    if(seam>.035) c+=vec3(.05,.042,.09);
+    float tape = x + .47*p.z;
+    if (tape < .43) c = mix(scarlet*.6, scarlet, smoothstep(-.13,.04,seam));
+    if (abs(tape-.454)<.014) c=vec3(.94,.32,.19);
     if(x<.53 && x>.39) c*=.86+.18*sin(91.*x + 14.*p.z);
     if(x>.66 && x<.719) c=scarlet*.76;
     if(abs(x-.647)<.011) c=chalk*.72;
-    if(x>.744) c=mix(ink,scarlet,.9*smoothstep(.78,.86,x));
+    if(x>.744) c=mix(ink,scarlet,.68*smoothstep(.81,.89,x));
   } else if(y<=.028 && y>-.8) {
     c = mix(ink,vec3(.19,.21,.38),smoothstep(-.16,.026,p.z));
     float edge=x+.13*y;
@@ -374,12 +393,8 @@ function readForms(skyline) {
       put(new THREE.SphereGeometry(.048,6,5),j%2 ? 0x271843 : 0x160e2e,
           j*.038,.15+.013*Math.sin(j*4),-.12+.012*Math.abs(j),1,1.22,1.17,-.62);
     }
-    // Folded hood. The valley between the two rolls breaks up the large red area.
-    put(new THREE.SphereGeometry(.14,12,7),0x9f1039,0,-.061,-.139,1.15,.74,.76);
-    put(new THREE.TorusGeometry(.128,.044,6,16),0xff2942,0,.021,-.076,1.08,1,1,1.33);
-    put(new THREE.TorusGeometry(.127,.027,6,16),0xde1239,0,-.027,-.086,1.13,1,1,1.26);
   } else {
-    // Swept locks, headphones, and a folded hood. One merged ink silhouette.
+    // Swept locks and headphones. One merged ink silhouette.
     put(new THREE.SphereGeometry(.13,9,6),0x17102c,0,.173,-.035,1.12,.75,1.14);
     for (let j=-3;j<=3;j++) {
       const fall = Math.abs(j)*.013;
@@ -390,8 +405,6 @@ function readForms(skyline) {
       put(new THREE.CylinderGeometry(.068,.064,.044,8).rotateZ(Math.PI/2),0x170e29,.13*side,.102,-.007);
       put(new THREE.CylinderGeometry(.052,.052,.012,8).rotateZ(Math.PI/2),0xffb727,.155*side,.102,-.007);
     }
-    put(new THREE.TorusGeometry(.121,.046,4,10),0xed1739,0,-.02,-.046,1.14,1,1,1.35);
-    put(new THREE.SphereGeometry(.128,8,5),0xa40e38,0,-.065,-.132,1.16,.74,.74);
   }
   let count = 0;
   for (const g of parts) count += g.attributes.position.count;
@@ -493,7 +506,7 @@ export function createHero(scene, renderer, skyline = false) {
   /* ---- state ---- */
   const S = {
     yaw: 0, inited: false, time: 0, phase: 0,
-    run: 0, air: 0, rise: 0, swing: 0, sweep: 0, lift: 0, load: 0, travel: 0, grip: 0, flutter: 0, land: 0, crouch: 0, dive: 0, diveAgo: 9,
+    run: 0, air: 0, rise: 0, swing: 0, sweep: 0, lift: 0, load: 0, catchAge: 0, grip: 0, lead: 1, drift: 0, land: 0, crouch: 0, dive: 0, diveAgo: 9,
     roll: -1, rollDur: 0.62, atk: null, atkT: 0, hitT: 9, hitX: 0, hitZ: 0, carry: 0, carryOn: false, hidden: false,
     reach: [0, 0], yank: [0, 0], prevYank: [0, 0], prevGround: true, prevVy: 0, cling: 0, prevWall: false,
     tiltQ: new THREE.Quaternion(), headYaw: 0, headPitch: 0,
@@ -637,9 +650,9 @@ export function createHero(scene, renderer, skyline = false) {
     readMesh.position.copy(READ_P).addScaledVector(READ_A, drag);
     readMesh.quaternion.copy(READ_Q);
     if (skyline) {
-      // Let the cloth of the cowl and the hair roll after the shoulders.
-      readMesh.rotateZ(.038*Math.sin(S.time*10.2) + .083*S.load*S.swing);
-      readMesh.rotateX(.037*Math.sin(S.time*13.1) - .04*S.dive);
+      // Let the hair roll after the shoulders.
+      readMesh.rotateZ(.052*S.load*S.swing);
+      readMesh.rotateX(-.04*S.dive);
     }
   }
 
@@ -916,12 +929,18 @@ export function createHero(scene, renderer, skyline = false) {
     let move = 0, cyc = 0;
     for (let k = 1; k < 4; k++) { move += MC.w[k]; cyc += MC.w[k] * L[k].cycle; }
     cyc = move > 0.01 ? cyc / move : L[1].cycle;
-    MC.phase = (MC.phase + (dt * hs) / cyc) % 1;
+    // Rope momentum can briefly carry a runner at several times the sprint
+    // clip's speed. Keep those first strides legible through the landing.
+    MC.phase = (MC.phase + dt * Math.min(hs / cyc, 2.15)) % 1;
     MC.idleT = (MC.idleT + dt) % L[0].duration;
     MC.acc.fill(0); MC.hips.set(0, 0, 0);
     for (let k = 0; k < 4; k++) if (MC.w[k] > 0.001) sampleInto(L[k], (k === 0 ? MC.idleT / L[0].duration : MC.phase) * L[k].frames, MC.w[k]);
     // the sampled turns, through each limb's rest fix, back to turns relative to the fixed parent
-    const I = rig.I, g = MC.on, legW = g * (1 - cr), bodyW = g * (1 - 0.6 * cr);
+    const I = rig.I, g = MC.on;
+    // Keep the mocap footfalls. At rest, settle back into the staggered
+    // takeoff stance rather than planting both feet square to the ledge.
+    const ready = skyline ? MC.w[0] : 0;
+    const legW = g * (1 - cr) * (1 - .88 * ready), bodyW = g * (1 - .6 * cr) * (1 - .68 * ready);
     for (let i = 0; i < BONES.length; i++) {
       const o = i * 4, p = PARENT_I[i];
       WQ.set(MC.acc[o], MC.acc[o + 1], MC.acc[o + 2], MC.acc[o + 3]);
@@ -930,6 +949,10 @@ export function createHero(scene, renderer, skyline = false) {
       MC.D[i].copy(MC.Dc[i]).multiply(MC.corr[i]); // fixed for this rig's rest limbs
       MC.q[i].copy(p < 0 ? TQ.identity() : MC.D[p]).invert().multiply(MC.D[i]);
     }
+    // The clips start on the left foot strike. Open the elbows away from
+    // the jacket and drive the opposite shoulder on each fast stride.
+    const effort = skyline ? MC.w[2] * .52 + MC.w[3] : 0;
+    const pump = effort * Math.cos(MC.phase * TAU + .31);
     // blend into the code-built pose bone by bone, parents first, and write the bones
     for (let i = 0; i < BONES.length; i++) {
       const n = BONES[i], d = I[n], p = PARENT_I[i], side = n.startsWith("Left") ? 0 : n.startsWith("Right") ? 1 : -1;
@@ -937,11 +960,19 @@ export function createHero(scene, renderer, skyline = false) {
       if (n === "Head") w = g * 0.4; // the head mostly keeps looking where the camera looks
       else if (n === "neck") w = g;
       else if (/UpLeg|Leg|Foot|ToeBase/.test(n)) w = legW;
-      else if (side >= 0) w = bodyW * (1 - S.reach[side]) * (side === 0 ? 1 - S.carry : 1); // a rope arm keeps reaching for its anchor (its yank is part of the reach); the carrying arm holds on
+      else if (side >= 0) w = bodyW * (1 - ready) * (1 - S.reach[side]) * (side === 0 ? 1 - S.carry : 1); // a rope arm keeps reaching for its anchor (its yank is part of the reach); the carrying arm holds on
       else w = bodyW;
       // a bone the code-built pose leaves alone (the neck, the shoulders, the hands, the toes) has no turn of its own there
       const own = d.q;
       if (n === "neck" || /Shoulder|Hand$|ToeBase/.test(n)) own.identity();
+      if (effort > .001) {
+        if (n === "LeftArm" || n === "RightArm") {
+          const sx = side === 0 ? 1 : -1;
+          MC.q[i].premultiply(WQ.setFromEuler(E.set(.48 * sx * pump, 0, .19 * sx * effort)));
+        } else if (n === "Spine02") {
+          MC.q[i].premultiply(WQ.setFromEuler(E.set(.13 * effort, .12 * pump, .06 * pump)));
+        }
+      }
       own.slerp(MC.q[i], w);
       d.D.copy(p < 0 ? TQ.identity() : I[BONES[p]].D).multiply(own);
       setBone(d, own);
@@ -1042,28 +1073,36 @@ export function createHero(scene, renderer, skyline = false) {
     else if (want != null) S.yaw = wrap(S.yaw + wrap(want - S.yaw) * ease(dt, ground || cling ? 11 : 7));
 
     /* -- pose weights -- */
-    const fall = smooth(1.5, -2.5, vel.y);          // 0 rising .. 1 falling
+    const fall = smooth(14, -8, vel.y);          // 0 rising .. 1 falling
     S.air += ((ground || cling ? 0 : 1) - S.air) * ease(dt, 14);
     S.run += ((ground ? smooth(0.35, 1.6, hs) : 0) - S.run) * ease(dt, 10);
-    S.swing += (((!ground && !cling && nAtt) ? 1 : 0) - S.swing) * ease(dt, 6);
+    S.swing += (((!ground && !cling && nAtt) ? 1 : 0) - S.swing) * ease(dt, nAtt ? 10 : 8);
     S.rise += (fall - S.rise) * ease(dt, 12);
-    // Distance along this catch drives the leg sweep. Brief handovers
-    // retain the previous pose while the new shoulder takes the load.
+    // Measure the line in the plane of travel. The low point is where
+    // the anchor passes overhead, even if the launch is almost level.
     const grip = (P.ropes[0].state === "attached" ? 1 : 0) | (P.ropes[1].state === "attached" ? 2 : 0);
-    if (grip && !(grip & S.grip)) S.travel = 0;
+    if (grip && !(grip & S.grip)) S.catchAge = 0;
     S.grip = grip;
     if (grip) {
-      S.travel += dt * speed;
-      S.load += ((grip === 2 ? 1 : grip === 1 ? -1 : 0) - S.load) * ease(dt, 11);
-      const sweep = smooth(2, 16, S.travel) * smooth(3, 16, speed);
-      S.sweep += (sweep - S.sweep) * ease(dt, 9);
-      S.lift += (smooth(-7, 7, vel.y) * sweep - S.lift) * ease(dt, 8);
+      S.catchAge += dt;
+      const side = grip === 2 ? 1 : grip === 1 ? -1 : 0;
+      S.load += (side - S.load) * ease(dt, 13);
+      // A two-hand catch still has a leading leg. Keep that choice through release.
+      if (side) S.lead += (side - S.lead) * ease(dt, 10);
+      const ahead = ((anchorMix.x - pos.x) * vel.x + (anchorMix.z - pos.z) * vel.z) / Math.max(1, hs);
+      const angle = Math.atan2(ahead, Math.max(.5, anchorMix.y - pos.y - chestH));
+      const weight = smooth(0, .33, S.catchAge);
+      S.sweep += (weight - S.sweep) * ease(dt, 16);
+      S.lift += (smooth(.51, -.63, angle) * weight * smooth(1, 9, speed) - S.lift) * ease(dt, 12);
     } else if (ground || cling) {
       S.sweep *= Math.exp(-dt * 14);
       S.lift *= Math.exp(-dt * 14);
       S.load *= Math.exp(-dt * 10);
     }
-    S.flutter = (S.flutter + dt * (3 + .09 * Math.min(30, speed))) % TAU;
+    // Relative wind at the shoulders changes with steering and with the
+    // vertical component of the launch, independently of the frame clock.
+    const cross = (vel.x * Math.cos(S.yaw) - vel.z * Math.sin(S.yaw)) / Math.max(6, hs);
+    S.drift += (clamp(3 * cross, -1, 1) - S.drift) * ease(dt, 7);
     // the dive: no rope, not on a wall, falling fast with time to spare before the floor below. It comes in over a fifth of a
     // second and holds until a quarter second before the floor, where the hero tucks for the landing roll (or a rope catches)
     let diveWant = 0;
@@ -1093,9 +1132,13 @@ export function createHero(scene, renderer, skyline = false) {
       const lean = smooth(2, 18, hs);
       if (nAtt) {
         V.a.set(anchorMix.x - pos.x, anchorMix.y - (pos.y + chestH), anchorMix.z - pos.z).normalize();
-        V.u.addScaledVector(V.a, 0.5 * S.swing);
+        V.u.addScaledVector(V.a, (skyline ? 1.1 : .5) * S.swing);
       }
-      if (hs > 0.1) { V.u.x += (vel.x / hs) * lean * (0.28 - .15 * S.swing); V.u.z += (vel.z / hs) * lean * (0.28 - .15 * S.swing); }
+      if (hs > .1) {
+        const pitch = skyline ? .39 + .35 * S.rise - (.28 + .87 * S.lift) * S.swing : .28 - .15 * S.swing;
+        V.u.x += (vel.x / hs) * lean * pitch;
+        V.u.z += (vel.z / hs) * lean * pitch;
+      }
     }
     V.u.normalize();
     if (S.dive > 0.001 && speed > 0.1) {
@@ -1105,7 +1148,7 @@ export function createHero(scene, renderer, skyline = false) {
       if (skyline) {
         // Bank about the current heading, including flights back across
         // the city. The assisted avenue happens to point down world -Z.
-        const sway = .17 * Math.sin(t * 2.55);
+        const sway = .22 * S.drift - .11 * S.lead;
         V.n.set(-Math.sin(S.yaw)+sway*Math.cos(S.yaw), .32, -Math.cos(S.yaw)-sway*Math.sin(S.yaw)).normalize();
       }
       V.u.lerp(V.n, S.dive).normalize();
@@ -1119,12 +1162,16 @@ export function createHero(scene, renderer, skyline = false) {
     let rollK = 0, tuck = 0;
     if (S.roll >= 0) {
       rollK = clamp(S.roll / S.rollDur, 0, 1);
-      tuck = Math.sin(Math.PI * Math.min(1, rollK * 1.15));
-      const turn = TAU * smooth(0, .85, rollK);
+      tuck = Math.sin(Math.PI * Math.min(1, rollK * (S.flip ? 1 : 1.15)));
+      const turn = TAU * smooth(0, S.flip ? .94 : .85, rollK);
       // Compose the turn with the incoming orientation. Replacing it on
       // frame one snapped a pitched dive upright before the flip began.
       QA.setFromAxisAngle(XAX, -turn);
-      tilt.quaternion.copy(S.tiltQ).multiply(QA);
+      tilt.quaternion.copy(S.tiltQ);
+      // Aerial somersaults pass over one shoulder. Leave the grounded
+      // roll on its original axis and return to level before opening.
+      if (skyline && S.flip) tilt.rotateZ(.37 * S.lead * tuck);
+      tilt.quaternion.multiply(QA);
     }
     else tilt.quaternion.copy(S.tiltQ);
     // a hit: the body rocks back from the blow
@@ -1132,7 +1179,7 @@ export function createHero(scene, renderer, skyline = false) {
     root.position.set(pos.x + CL.off.x, pos.y + CL.off.y, pos.z + CL.off.z);
     root.rotation.set(0, S.yaw + (skyline ? P.turn || 0 : 0), 0);
     if (skyline) tilt.rotateZ(P.bank || 0);
-    tilt.position.set(0, chestH - (chestH - ROLL_PIVOT) * tuck, 0);
+    tilt.position.set(0, chestH - (S.flip ? .16 : chestH - ROLL_PIVOT) * tuck, 0);
     holder.position.set(0, -chestH, 0);
     // squash and stretch about the feet, keeping the volume: a spring (substeps keep the spring stable)
     for (let left = dt; left > 1e-6; left -= 1 / 120) {
@@ -1172,6 +1219,21 @@ export function createHero(scene, renderer, skyline = false) {
       foot[sd].p.set(sx * stanceX, ay, az); foot[sd].pitch = 0; foot[sd].yaw = 0; pole[sd].copy(POLE[sd]);
       setArm(sd, sx * 0.1, -1, 0.05, sx * 0.14, -1, 0.42);
     }
+    if (skyline) {
+      const wait = (1 - wR) * (1 - wA) * (1 - wC);
+      const breath = Math.sin(t * 2.3);
+      hipsDx += (.035 + .012 * Math.sin(t * 1.16)) * wait;
+      hipsDy -= (.049 - .007 * breath) * wait;
+      hipsDz -= .035 * wait;
+      hipTw -= .36 * wait;
+      twist += (.77 + .07 * breath) * wait;
+      lean += (.32 - .025 * breath) * wait;
+      bank += .07 * wait;
+      foot[0].p.set(.17, ay, .115); foot[0].yaw = .1;
+      foot[1].p.set(-.16, ay, -.21); foot[1].yaw = -.45;
+      setArm(0, .39, -.77, -.53, .27, -.81, .62);
+      setArm(1, -.21, -.9, -.39, -.24, -.57, .8);
+    }
     // Procedural stride while the clips load and for the offline
     // fallback. Bend knees by rotating the bones, never by moving a joint.
     if (wR > .001) {
@@ -1192,42 +1254,32 @@ export function createHero(scene, renderer, skyline = false) {
         arm[sd].fore.lerp(V.b, wR).normalize();
       }
     }
-    // Unload into a scissored leap. The reaching hand opens first,
-    // the opposite elbow and knee unfold as the climb becomes a fall.
+    // Release into a running leap. Open the leading arm above the
+    // shoulder, then peel both arms away as gravity takes the chest.
+    const lead = S.lead, drift = S.drift;
     if (wA > .001) {
-      const spread = S.rise, lead = nReach ? S.reach[1] - S.reach[0] : S.load;
+      const fall = S.rise;
       for (let sd = 0; sd < 2; sd++) {
-        const sx = sd ? -1 : 1, front = .5 + .5 * sx * lead;
-        const drift = Math.sin(S.flutter + sd * Math.PI);
-        V.a.set(sx * (.54 + .4 * spread), .43 - .74 * front - .19 * spread + .09 * drift, .46 - .86 * front).normalize();
-        V.b.set(sx * .53, .89 - .75 * front - .36 * spread, .46 - .75 * front + .14 * drift).normalize();
-        if (skyline) {
-          // Float at the apex. Let one wrist and its opposite ankle trail.
-          const offset = sx * Math.sin(t * 2.25 + .94);
-          const swingBack = sx * Math.sin(t * 2.25 + .68);
-          V.a.set(sx * .82, -.23 + .47 * offset, -.31 - .32 * offset).normalize();
-          V.b.set(sx * (.48 - .26 * swingBack), -.26 + .34 * swingBack, .27 + .41 * swingBack).normalize();
-        }
+        const sx = sd ? -1 : 1, knee = .5 + .5 * sx * lead;
+        const open = 1 - knee;
+        V.a.set(sx * (.6 + .35 * fall), -.56 + .88 * open + fall * (.48 - .56 * open) + .22 * sx * drift,
+          -.72 + 1.22 * open - .64 * fall * open).normalize();
+        V.b.set(sx * (.49 + .24 * fall), -.68 + 1.36 * open - .34 * fall * open + .13 * sx * drift,
+          -.06 + .64 * open + .27 * fall).normalize();
         arm[sd].up.lerp(V.a, wA).normalize();
         arm[sd].fore.lerp(V.b, wA).normalize();
-        V.k.set(sx * (.18 + .17 * front + .08 * spread), ay + .11 + .47 * front + .045 * drift,
-          -.31 + front * (.61 - .24 * spread));
-        if (skyline) {
-          const bend = .5 + .5 * sx * Math.sin(t * 2.25 + 1.5);
-          V.k.set(sx * (.4 - .15 * bend), ay + .065 + .42 * bend, az - .34 + .52 * bend);
-        }
+        V.k.set(sx * (.21 + .18 * fall + .09 * knee) + .12 * drift,
+          ay + .14 + .43 * knee - .22 * knee * fall, -.49 + .61 * knee - .42 * knee * fall);
         foot[sd].p.lerp(V.k, wA);
-        foot[sd].pitch = (.36 - .28 * front) * wA;
-        pole[sd].lerp(V.a.set(sx * (.35 + .52 * front), .28, 1), wA);
+        foot[sd].pitch += (.84 - .56 * knee - foot[sd].pitch) * wA;
+        foot[sd].yaw += .19 * sx * wA;
+        pole[sd].lerp(V.a.set(sx * (.32 + .56 * knee), .19, 1), wA);
       }
-      hipsDy += (-.03 - hipsDy) * wA;
-      lean += (.14 - lean) * wA;
-      twist -= .33 * lead * wA * (1 - wS);
-      bank -= .19 * lead * wA * (1 - wS);
-      if (skyline) {
-        twist += .22 * Math.cos(2.25 * t + .78) * wA;
-        bank += .1 * Math.sin(2.25 * t + 1.38) * wA;
-      }
+      hipsDy += (-.038 - hipsDy) * wA;
+      lean += (.19 - .25 * fall - lean) * wA;
+      twist += (.61 * lead + .27 * drift) * wA;
+      hipTw -= (.31 * lead + .17 * drift) * wA;
+      bank += (-.21 * lead + .27 * drift) * wA;
     }
     // dive: the arms from a wide swan spread to tucked back along the hips as the speed builds, the legs straight and together,
     // the toes pointed, the back a little arched
@@ -1241,7 +1293,7 @@ export function createHero(scene, renderer, skyline = false) {
         if (skyline) {
           // Open into the wind. The elbows lead their wrists as the
           // shoulder blades roll. Avoid identical straight arms in plan.
-          const wing = sx * Math.sin(t * 2.08 + 1.9);
+          const wing = sx * (.7 * lead - .64 * drift);
           V.a.set(sx * .83, -.41 + .15 * wing, -.31 - .19 * wing);
           V.b.set(sx * .73, -.14 + .32 * wing, .15 + .16 * wing);
         }
@@ -1249,7 +1301,7 @@ export function createHero(scene, renderer, skyline = false) {
         arm[sd].up.lerp(V.a, wD).normalize(); arm[sd].fore.lerp(V.b, wD).normalize();
         V.k.set(sx * 0.07, ay - 0.02, az - 0.1);
         if (skyline) {
-          const kick = Math.sin(t * 3.7 + sd * Math.PI);
+          const kick = sx * (.83 * lead + .29 * drift);
           V.k.set(sx * (.235 + .09 * kick), ay + .21 + .19 * kick, az - .34 - .12 * kick);
           pole[sd].lerp(V.c.set(sx * (.66 + .26*kick), .12, 1), wD);
         }
@@ -1259,19 +1311,20 @@ export function createHero(scene, renderer, skyline = false) {
       hipsDy = hipsDy * (1 - wD) + 0.01 * wD;
       lean = lean * (1 - wD) - 0.14 * wD;
       if (skyline) {
-        hipTw -= .13 * wD * Math.sin(2.08 * t + 1.2);
-        twist += .25 * wD * Math.sin(2.08 * t + 1.9);
+        hipTw -= .17 * wD * drift;
+        twist += .29 * wD * drift;
       }
     }
     // Stretch across the release, then fold one knee and open the other
     // leg. Counter-rotate the pelvis to lead the recovery with the chest.
     if (skyline && P.coil > .001) {
-      const w = P.coil, lead = P.turn > 0 ? 1 : 0;
+      const w = P.coil, lead = (P.coilSide || P.turn) > 0 ? 1 : 0;
       twist += .48 * w * (lead ? 1 : -1);
       hipTw -= .29 * w * (lead ? 1 : -1);
       for (let sd = 0; sd < 2; sd++) {
         const sx = sd ? -1 : 1, folded = sd === lead;
-        V.k.set(sx * (folded ? .23 : .56), ay + (folded ? .61 : .22), az + (folded ? .21 : -.36));
+        if (folded) pole[sd].lerp(V.a.set(.37 * sx, 1, .26), w);
+        V.k.set(sx * (folded ? .25 : .56), ay + (folded ? .52 : .22), az + (folded ? .29 : -.36));
         foot[sd].p.lerp(V.k, w);
         foot[sd].pitch += (.76 - foot[sd].pitch) * w;
         V.a.set(sx * .86, folded ? -.42 : .48, -.22).normalize();
@@ -1284,10 +1337,14 @@ export function createHero(scene, renderer, skyline = false) {
     if (tuck > 0.001) {
       for (let sd = 0; sd < 2; sd++) {
         const sx = sd === 0 ? 1 : -1;
-        V.k.set(sx * 0.11, ay + 0.62, az + 0.34);
+        const offset = S.flip ? sx * lead : 0;
+        // As the ankle passes the hip the knee must point up toward
+        // the chest. A forward pole here flips the shin over the thigh.
+        pole[sd].lerp(V.a.set(.31 * sx, 1, .14), smooth(.12, .76, tuck));
+        V.k.set(sx * (.16 + .05 * offset), ay + .51 + .065 * offset, az + .39 - .064 * offset);
         foot[sd].p.lerp(V.k, tuck);
         foot[sd].pitch += (0.9 - foot[sd].pitch) * tuck;
-        V.a.set(sx * 0.3, -0.55, 0.78).normalize(); V.b.set(-sx * 0.25, -0.3, 0.9).normalize();
+        V.a.set(sx * (.3 + .22 * offset), -.55 - .26 * offset, .78).normalize(); V.b.set(-sx * .25, -.3 + .42 * offset, .9).normalize();
         arm[sd].up.lerp(V.a, tuck).normalize(); arm[sd].fore.lerp(V.b, tuck).normalize();
       }
       hipsDy -= 0.12 * tuck; lean += 0.6 * tuck;
@@ -1317,50 +1374,40 @@ export function createHero(scene, renderer, skyline = false) {
     }
     // Catch, lengthen, pump. Key the shoulders first and drive the
     // opposite knee across the bottom. The hand contact is solved below.
-    const swing = wS * (1 - tuck) * (1 - wD) * (1 - S.carry);
+    const swing = smooth(0, 1, wS) * (1 - tuck) * (1 - wD) * (1 - S.carry);
     if (swing > .001 && !S.atk) {
-      const pull = S.load, sweep = S.sweep, lift = S.lift;
-      // Wind up the hips as the line moves toward vertical, even on
-      // long, nearly level traversals where speed barely changes.
-      const wind = sweep * smooth(16, 56, S.travel) * (1 - lift);
-      const arc = Math.sin(Math.PI * sweep);
-      const drive = smooth(.12, .94, lift);
-      const breath = Math.sin(S.flutter) * .045;
+      const pull = S.load;
+      const hang = S.sweep, drive = smooth(.17, .88, S.lift);
+      const kick = smooth(.66, .99, S.lift);
+      const wind = Math.sin(Math.PI * S.lift);
       for (let sd = 0; sd < 2; sd++) {
-        const sx = sd ? -1 : 1;
-        const lead = .5 + .5 * sx * pull;
-        const bend = (1 - lead) * (1 - drive) + lead * drive;
-        // The foot never overtakes its knee on the way back. Keep the
-        // knee pole forward throughout to avoid a backwards IK flip.
-        const out = .15 + .15 * bend + .1 * arc + .1 * lead * sweep + .14 * lead * wind;
-        const up = .09 + .42 * bend + .08 * arc + .09 * drive + .16 * lead * wind;
-        const forward = -.24 - .19 * sweep + .21 * bend + drive * (.36 + .28 * lead);
-        V.k.set(sx * out, ay + up + sx * breath, forward);
-        if (skyline) {
-          // Keep one leg long through the low point while the other knee
-          // cuts up and out. The trailing toe stays behind the knee.
-          V.k.x += sx * (.12 * bend + .053 * (1 - drive));
-          V.k.y += .125 * bend - .055 * (1 - bend);
-          V.k.z -= .095 * (1 - bend);
-        }
+        const sx = sd ? -1 : 1, front = .5 + .5 * sx * lead;
+        // The rear heel flicks up on the catch. It drops under the
+        // hips *before* the other knee drives, then trails the kick.
+        const rear = (1 - front) * (1 - .26 * hang) * (1 - smooth(.05, .43, S.lift));
+        const knee = front * (.08 + .87 * drive) + .87 * rear;
+        V.k.set(sx * (.14 + .18 * knee + .08 * wind + .18 * kick * front + .073 * rear) + pull * .135 * wind,
+          ay + .02 + .52 * knee + .03 * wind - .11 * kick * front + .17 * kick * (1 - front),
+          -.27 + .23 * hang - .24 * rear + front * (.13 * drive + .23 * kick) - .37 * (1 - front) * drive);
         foot[sd].p.lerp(V.k, swing);
-        foot[sd].pitch += (.36 - .29 * drive - foot[sd].pitch) * swing;
-        foot[sd].yaw += sx * (.1 + .24 * bend) * swing;
-        pole[sd].lerp(V.a.set(sx * (.26 + .7 * bend), .14 + .38 * drive, 1), swing);
-        // The free arm sweeps behind the hip, then leads the next reach.
-        V.a.set(sx * (.48 + .51 * sweep), -.67 + .61 * sweep + .4 * drive + .42 * wind + breath, -.26 - .46 * sweep + .94 * drive).normalize();
-        V.b.set(sx * (.44 + .34 * sweep), -.12 + .51 * drive - .35 * arc, .63 - 1.21 * sweep + .96 * drive).normalize();
-        if (skyline) V.b.set(sx * (.56 - .28 * drive), -.52 + .37 * drive, .21 + .42 * drive).normalize();
+        foot[sd].pitch += (.66 + .21 * rear - .48 * front * drive - foot[sd].pitch) * swing;
+        foot[sd].yaw += (.22 * sx * knee - foot[sd].yaw) * swing;
+        pole[sd].lerp(V.a.set(sx * (.26 + .72 * knee), .18, 1), swing);
+        // The free elbow trails the shoulder. The wrist follows it
+        // through the low point before turning into the next reach.
+        V.a.set(sx * (.32 + .72 * wind + .15 * kick), -.72 + .74 * wind + .34 * kick, -.89 + .61 * kick).normalize();
+        V.b.set(sx * (.42 + .56 * wind - .22 * kick), -.88 + .52 * wind + 1.37 * kick, .58 - 1.06 * wind + .33 * drive).normalize();
         arm[sd].up.lerp(V.a, swing).normalize();
         arm[sd].fore.lerp(V.b, swing).normalize();
       }
-      hipsDx -= .056 * pull * swing;
-      hipsDy += (-.035 - .08 * drive - hipsDy) * swing;
-      hipsDz += (.055 * sweep - .115 * drive) * swing;
-      lean += (.08 + .23 * sweep - .4 * drive - lean) * swing;
-      twist += pull * (.16 + .48 * sweep - .67 * drive - .31 * wind) * swing;
-      hipTw -= pull * (.16 + .2 * sweep - .42 * drive) * swing;
-      bank += pull * (.12 + .33 * sweep - .23 * drive) * swing;
+      hipsDx += (.075 * pull - hipsDx) * swing;
+      hipsDy += (-.04 + .047 * wind - .07 * drive - hipsDy) * swing;
+      hipsDz += (.066 * hang - .13 * drive - hipsDz) * swing;
+      lean += (.25 - .37 * hang + .52 * drive - lean) * swing;
+      twist += (pull * (.6 + .42 * wind - .84 * kick) - twist) * swing;
+      hipTw += (-lead * (.18 + .27 * drive) - hipTw) * swing;
+      // A positive bank raises the left shoulder in model space.
+      bank += (-pull * (.06 + .28 * wind + .07 * kick) - bank) * swing;
     }
     // land: a crouch, arms out, a forward lean
     if (cr > 0.001) {
@@ -1438,7 +1485,7 @@ export function createHero(scene, renderer, skyline = false) {
     if (wD > 0.001) { lookY *= 1 - wD; lookP += (-0.55 - lookP) * wD; } // diving: along the dive, up in the body's frame
     if (skyline) {
       // Spot the launch just before unwinding into the next pose.
-      lookY += .31 * S.load * wS + .3 * Math.sin(P.turn || 0);
+      lookY += -.6 * (twist + hipTw) + .3 * Math.sin(P.turn || 0);
       lookP -= .13 * wS * S.lift;
     }
     if (tuck > 0.001) { lookY *= 1 - tuck; lookP += (0.5 - lookP) * tuck; } // rolling: chin to the chest
@@ -1484,7 +1531,8 @@ export function createHero(scene, renderer, skyline = false) {
       aimBone(I[n + "ForeArm"], I[n + "Arm"].D, arm[sd].fore);
       // legs: the hip joint moves with the hips offset; the ankle target is in the model frame
       const u = I[n + "UpLeg"];
-      hipP.copy(u.pos); hipP.x += hipsDx; hipP.y += hipsDy; hipP.z += hipsDz;
+      hipP.subVectors(u.pos, I.Hips.pos).applyQuaternion(dHips).add(I.Hips.pos);
+      hipP.x += hipsDx; hipP.y += hipsDy; hipP.z += hipsDz;
       if (wArm > 0.001) hipP.lerp(hipW[sd], wL); // on a wall the feet must stay on their holds: the hip where the posed hips put it
       legIK(hipP, foot[sd].p, pole[sd], sd);
       aimBone(u, dHips, thighD);

@@ -64,21 +64,21 @@ export const SCENES = {
     { dur: 3.2, shot: (c) => needleShots(c).king, art: { src: "king", focus: [0.36, 0.4], face: [0.36, 0.3], low: true }, caption: "Meet the Porcelain King. He was Royce Flushmore, the plumbing baron who tried to buy every drain in town.", balloon: { text: "Every drain is MINE!", at: kingMouth } },
     { dur: 2.6, shot: clogShot, art: { src: "clogs", focus: [0.52, 0.45] }, caption: "The city said no. So he flushed himself, crown and all, and came back up a toilet god." },
     { dur: 2.5, shot: (c) => needleShots(c).glow, art: { src: "king-awake", focus: [0.46, 0.25], face: [0.47, 0.2], low: true }, caption: "Tonight his Sludge Gang is out with a clog bomb. First stop: the Market drain.", balloon: { text: "Flood them all!", beside: true, at: kingMouth } },
-    { dur: 1.8, shot: heroShot, art: { src: "hero", focus: [0.33, 0.25], face: [0.33, 0.12], low: true }, caption: "Not on your watch.", balloon: { text: "Plunger up.", at: (c) => V(c.hero.x, c.hero.y + 0.45, c.hero.z) } },
-    { dur: 1.8, shot: lookOut, art: { src: "swing", focus: [0.4, 0.4] }, title: { big: "Mission 1", small: "Sludge Run: catch the bomb runner" } },
+    { dur: 1.8, shot: heroShot, caption: "Not on your watch.", balloon: { text: "Time to fly.", at: (c) => V(c.hero.x, c.hero.y + 0.45, c.hero.z) } },
+    { dur: 1.8, shot: lookOut, title: { big: "Mission 1", small: "Sludge Run: catch the bomb runner" } },
   ],
   // the Sludge Run is won: four different jobs, then the clogs can wake the King
   mission2: [
-    { dur: 3.2, shot: (c) => needleShots(c).wide, art: { src: "swing", focus: [0.4, 0.4] }, title: { big: "Mission 2", small: "Stop the purse snatcher" } },
+    { dur: 3.2, shot: (c) => needleShots(c).wide, title: { big: "Mission 2", small: "Stop the purse snatcher" } },
   ],
   mission3: [
-    { dur: 3.0, shot: heroShot, art: { src: "hero", focus: [0.33, 0.25], face: [0.33, 0.12], low: true }, title: { big: "Mission 3", small: "Catch the person falling" } },
+    { dur: 3.0, shot: heroShot, title: { big: "Mission 3", small: "Catch the person falling" } },
   ],
   mission4: [
     { dur: 3.0, shot: (c) => needleShots(c).wide, art: { src: "city", focus: [0.5, 0.4], low: true }, title: { big: "Mission 4", small: "Clear the roof" } },
   ],
   mission5: [
-    { dur: 3.0, shot: heroShot, art: { src: "swing", focus: [0.4, 0.4] }, title: { big: "Mission 5", small: "Get the pizza to the roof" } },
+    { dur: 3.0, shot: heroShot, title: { big: "Mission 5", small: "Get the pizza to the roof" } },
   ],
   district: [
     { dur: 3.6, shot: clogShot, caption: (c) => c.district.name + ": " + c.district.left + (c.district.left === 1 ? " clog. " : " clogs. ") + (FLAVOUR[c.district.name] || "") },

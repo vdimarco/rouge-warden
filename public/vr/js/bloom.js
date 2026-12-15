@@ -77,10 +77,10 @@ void main() {
     vec2 radial = vUv - .5;
     float rr = dot(radial, radial);
     if (uRush > .015) {
-      vec2 streak = radial * rr * (.008 + .034 * uRush);
+      vec2 streak = radial * rr * (.005 + .021 * uRush);
       vec3 smear = texture2D(uScene, vUv - streak).rgb + texture2D(uScene, vUv + streak).rgb;
       smear += texture2D(uScene, vUv - 2.*streak).rgb + texture2D(uScene, vUv + 2.*streak).rgb;
-      c = mix(c, .25*smear, .64*smoothstep(.015,.44,uRush));
+      c = mix(c, .25*smear, .44*smoothstep(.06,.60,uRush));
     }
     c = (c + glow(vUv)) * (1. - .40*rr);
     // Monotone highlight rolloff keeps the sun brighter than the sky.

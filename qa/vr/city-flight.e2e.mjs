@@ -28,6 +28,10 @@ try {
   const advance = (frames) => page.evaluate(n => G.test.step(1/60, n), frames);
   await page.evaluate(() => { G.renderer.setAnimationLoop(null); G.test.hold(true); G.test.step(1/60, 2); });
   assert.equal(await page.evaluate(() => window.motionPrompted), false, "tilt is opt-in");
+  const deck = await page.evaluate(() => ({
+    grounded: G.P.onGround, altitude: G.P.pos.y, pitch: G.flatcam.pitch, third: !G.flatcam.firstPerson,
+  }));
+  assert(deck.grounded && deck.altitude > 150 && deck.pitch < -.55 && deck.third, "start over the city on a solid lookout");
   const box = await page.locator(".phone-swing").boundingBox();
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
   await touch("touchStart", { x, y });
@@ -67,8 +71,25 @@ try {
   assert(await page.evaluate(() => G.P.turn > .1 && G.P.coil > .1), "release rolls into the right corkscrew");
   await advance(60);
   assert(await page.evaluate(() => !G.P.turn && !G.P.coil && !G.P.bank), "reset after the trick");
+  // Near the lower rim of the pad in landscape there is little travel before the screen edge.
+  await page.setViewportSize({ width: 568, height: 320 });
+  await advance(4);
+  const compact = await page.locator(".phone-swing").boundingBox();
+  const thumb = { x: compact.x + compact.width / 2, y: compact.y + compact.height * .9 };
+  await touch("touchStart", thumb);
+  await advance(24);
+  assert(await page.evaluate(() => G.P.ropes.some(r => r.state === "attached")), "catch before diving");
+  await touch("touchMove", { x: thumb.x + 3, y: thumb.y + 34 });
+  await touch("touchEnd");
+  await advance(18);
+  const dive = await page.evaluate(() => ({
+    pose: G.hero.pose, speed: G.P.vel.y, released: G.P.ropes.every(r => r.state === "idle"),
+    repeated: G.input.phoneDive.some(Boolean),
+  }));
+  assert.equal(dive.pose, "dive");
+  assert(dive.released && dive.speed < -15 && !dive.repeated, "a short downward swipe releases once into a dive");
   assert.deepEqual(errors, []);
-  console.log("PASS: mission, hold, release cue, launch boost, flip, steering, corkscrew and recovery");
+  console.log("PASS: mission, hold, release cue, launch boost, flip, steering, corkscrew, recovery and dive");
 } finally {
   await browser.close();
 }

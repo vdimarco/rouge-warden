@@ -296,7 +296,12 @@ let gameStarted = false, resumable = false, lastMode = null, pendingStart = fals
 let respawning = false, resumeGrace = 0, headInside = false, compiledXR = false, viewShotBefore = null, audioStarted = false;
 const isXR = () => G.mode === "ar" || G.mode === "vr";
 
+// The city missions open on the lookout. Headset placement and the
+// optional practice route still use the original start roof.
+let onDeck = false;
+const DECK_PITCH = -.66;
 function beginIntro(mode) {
+  onDeck = !!city.perch && mode === "desktop" && !FLAGS.skipintro && !FLAGS.nocut && !FLAGS.gauntlet;
   G.state = "intro";
   introYaw = 0;
   release(P, 0); release(P, 1);
@@ -304,9 +309,9 @@ function beginIntro(mode) {
   P.events.length = 0;
   ropes.setMode("special");
   portal.begin(mode, !save.intro);
-  if (FLAGS.skipintro || (mode === "desktop" && D.mobile.enabled)) portal.skip();
-  // flat play, first run: the comic of who the Porcelain King is comes first, then the cottage room
-  if (mode === "desktop" && !save.seen.opening && !FLAGS.nocut && !FLAGS.skipintro) coldOpen();
+  if (onDeck || FLAGS.skipintro || (mode === "desktop" && D.mobile.enabled)) portal.skip();
+  // Keep the original comic opening available for cities without a lookout.
+  if (!onDeck && mode === "desktop" && !save.seen.opening && !FLAGS.nocut && !FLAGS.skipintro) coldOpen();
 }
 // Portal done: the body starts where the head is, on the start roof. The rig does not move.
 function handOff() {
@@ -315,7 +320,11 @@ function handOff() {
   toWorld(inp);
   const hx = inp.head.pos.x, hz = inp.head.pos.z;
   P.frozen = false;
-  teleport(P, hx, S.y, hz);
+  if (onDeck) {
+    const p = city.perch;
+    teleport(P, p.x, p.y, p.z);
+    save.seen.opening = true;
+  } else teleport(P, hx, S.y, hz);
   G.bodyLocal.x = inp.head.local.pos.x; G.bodyLocal.z = inp.head.local.pos.z;
   ropes.setMode("all");
   if (G.state === "paused") G.pausedFrom = "play"; else G.state = "play";
@@ -327,14 +336,21 @@ function handOff() {
   }
   // the turn you looked around with in the opening becomes the rig's, so the view keeps facing where you look
   if (introYaw) { G.rigYaw += introYaw; introYaw = 0; }
-  if (flatOn) { flatcam.settle(); hero.setYaw(G.rigYaw); } // the camera pulls out of the eyes and tips down to the chase view
+  if (onDeck) {
+    G.rigYaw = city.perch.yaw;
+    flatcam.reset(G.rigYaw, DECK_PITCH, false, true);
+    D.setPitch(DECK_PITCH);
+    lastPitchIn = inp.pitch = DECK_PITCH;
+    flatDy = 0;
+  } else if (flatOn) flatcam.settle();
+  if (flatOn) hero.setYaw(G.rigYaw);
   syncRig();
   // the toilet erupted (flat screen): the blast throws the hero out over the lake
   const launched = !!(portal && portal.launch);
   if (launched) { portal.launch = false; launchIntoLake(); if (flatOn) { flatcam.settle(); hero.setYaw(G.rigYaw); } syncRig(); }
   // stepped off the roof in the real room: fade and start on the roof proper
   const tb = city.topBelow(hx, S.y + 0.1, hz, 0.25);
-  if (!launched && (!tb || tb.y < S.y - 0.5)) fadeMove(S.x, S.y, S.z);
+  if (!onDeck && !launched && (!tb || tb.y < S.y - 0.5)) fadeMove(S.x, S.y, S.z);
   const first = !save.intro;
   save.intro = true;
   gameStarted = true;
@@ -342,7 +358,7 @@ function handOff() {
   if (!worldVisible && game.root) game.root.visible = false;
   resumable = true;
   saveNow();
-  // Mission 1, the Sludge Run, starts at once (the King's comic played before the cottage room); a returning save that has not
+  // Mission 1, the Sludge Run, starts at once; a returning save that has not
   // done it gets it too. A save that already won it continues Missions 2–4. The tests (?nocut, ?skipintro) start a job only when they ask.
   if (FLAGS.gauntlet) startGauntlet();
   else if (!FLAGS.nocut && !FLAGS.skipintro) {
@@ -1263,6 +1279,9 @@ function enterPlay(mode) {
   loadRing.visible = false; // from here the portal shows its own progress
   applyComfort(mode === "desktop" ? (D.mobile.enabled ? "phone" : "desktop") : settings.preset);
   showHands(isXR());
+  hero.setVisible(mode === "desktop");
+  view.setSkyline(mode === "desktop");
+  if (mode !== "desktop") onDeck = false;
   setWorldVisible(true);
   G.seatedOffset = comfort.seatedOffset || 0;
   // the rope pulls on the chest: a constant, scaled by the calibrated head height (never tracked, so crouching works)
@@ -1362,7 +1381,7 @@ function flatCamera(fov) {
 // Flat play shows the hero and a chase camera (flatcam.js). The camera is a child of the scene there, placed in world
 // coordinates; the rig still carries the body and the yaw, so the physics, the input and every G.test hook work as before.
 // The intro stays first person (the cottage room is small); the camera pulls out at the hand-off. V (or input.viewDown) toggles.
-let flightView = false, flatOn = false, lastPitchIn = 0, flatDy = 0, viewAttr = "", introYaw = 0; // introYaw: the head's turn in the desktop opening
+let deckView = false, flightView = false, flatOn = false, lastPitchIn = 0, flatDy = 0, viewAttr = "", introYaw = 0; // introYaw: the head's turn in the desktop opening
 const FLAT_LOOK = { dx: 0, dy: 0 }, FLAT_FLAGS = { phone: false, swinging: false, lift: false, forceFirst: false, drive: null }, FLAT_VIEW = { pos: null, quat: null };
 const FLAT_E = new THREE.Euler(0, 0, 0, "YXZ");
 function flatView(on) {
@@ -1372,14 +1391,14 @@ function flatView(on) {
   if (!on) { chain = 0; showLaunch(false); }
   if (!on) {
     shoeInk(hero.feet, camera, G.time, 0);
-    document.body.classList.remove("in-flight");
-    flightView = false;
+    document.body.classList.remove("in-flight", "on-deck");
+    deckView = flightView = false;
   }
   flatcam.active = on;
   if (on) {
     scene.add(camera);
     const intro = G.state === "intro";
-    flatcam.reset(G.rigYaw, intro ? 0 : undefined, intro);
+    flatcam.reset(G.rigYaw, onDeck ? DECK_PITCH : intro ? 0 : undefined, intro && !onDeck, onDeck);
     if (!intro) hero.setYaw(G.rigYaw);
     hero.setVisible(true);
     lastPitchIn = 0; flatDy = 0; // startDesktop has just levelled the input's pitch
@@ -1517,16 +1536,23 @@ function flatFrame(dt, inp, yawDelta) {
   const speed = Math.hypot(P.vel.x, P.vel.y, P.vel.z);
   const lens = PHONE.fov;
   const chase = !flatcam.firstPerson && !driving && play;
+  if (onDeck && play && (!P.onGround || Math.abs(P.pos.y - city.perch.y) > .1)) onDeck = false;
+  FLAT_FLAGS.deck = onDeck && !flatcam.firstPerson;
+  if (FLAT_FLAGS.deck !== deckView) document.body.classList.toggle("on-deck", deckView = FLAT_FLAGS.deck);
   FLAT_FLAGS.skyline = chase;
-  // Preserve the first-person aiming lens. In chase view the rider stays
-  // legible on narrow screens even at the fastest point in the swing.
-  flatcam.fovWant = chase ? (camera.aspect < 1 ? 68 : 62) + 12 * clamp((speed - 10) / 26, 0, 1) + fovKick * .65 :
+  // Ease from a portrait of the rider to a wider view between buildings.
+  // At street level the extra width keeps upcoming tap targets in reach.
+  const altitude = clamp((P.pos.y - 105) / 65, 0, 1);
+  const streetLens = (camera.aspect < 1 ? 68 : 62) + 12 * clamp((speed - 10) / 26, 0, 1) + fovKick * .65;
+  const flightLens = (camera.aspect < 1 ? 62 : 57) + 11 * clamp((speed - 9) / 26, 0, 1) + fovKick * .38;
+  flatcam.fovWant = FLAT_FLAGS.deck ? 54 :
+    chase ? streetLens + (flightLens - streetLens) * altitude :
     inp.easySwing ? lens.base + lens.wide * clamp((speed - lens.from) / (lens.to - lens.from), 0, 1) + fovKick : null;
   flatcam.update(dt, P, hero, FLAT_LOOK, FLAT_FLAGS);
   const flying = play && !driving && !P.onGround && !P.wall;
   if (flying !== flightView) document.body.classList.toggle("in-flight", flightView = flying);
-  const drawInk = flying && !shot && flatcam.opacity > 0.5 && verseMode() === "full" && G.time - boostAt < .42;
-  shoeInk(hero.feet, camera, G.time, drawInk ? clamp((speed - 7) / 12, 0, 1) : 0);
+  const drawInk = flying && !shot && flatcam.opacity > 0.5 && verseMode() === "full" && G.time - boostAt < .30;
+  shoeInk(hero.feet, camera, G.time, drawInk ? .56 * clamp((speed - 7) / 12, 0, 1) : 0);
   // body[data-view] tells the page (the crosshair, the touch buttons) which view is on
   const va = flatcam.opacity < 0.5 ? "first" : "third";
   if (va !== viewAttr) document.body.dataset.view = viewAttr = va;
@@ -1708,7 +1734,13 @@ function phoneFollow(dt, inp) {
   // Blend assistance back after manual aim and cap the angular rate near a reversal.
   const blend = clamp((D.mobile.idle() - F.idle) * 3, 0, 1) * clamp((hs - F.speed) / 3, 0, 1);
   const chase = !flatcam.firstPerson && !picker.specialNear && verseMode() === "full";
-  const gaze = chase ? clamp(Math.atan2(v.y, Math.max(16,hs)) * .74, -.78, .2) : F.pitch;
+  // Keep the next rooftops in sight over a crest. Follow descents more
+  // than climbs so the lens never pitches skyward on a quick re-catch.
+  const height = clamp((P.pos.y - 70) / 76, 0, 1);
+  const travel = Math.atan2(v.y, Math.max(16,hs));
+  const street = clamp(travel * .74, -.78, .2);
+  const aerial = clamp(-.58 + travel * (v.y < 0 ? .51 : .23), -.88, .03);
+  const gaze = chase ? street + (aerial - street) * height : F.pitch;
   D.nudgePitch((gaze - inp.pitch) * (1 - Math.exp(-(chase ? 3.2 : F.pitchRate) * dt * blend)));
   return clamp(diff * (1 - Math.exp(-F.yawRate * dt * blend)), -2.4 * dt, 2.4 * dt);
 }
@@ -1716,7 +1748,7 @@ function phoneFollow(dt, inp) {
 // Title: build the city under the loading bar and fly the attract camera.
 function tickTitle(dt) {
   buildView();
-  if (!shot) attract(G.time);
+  if (!shot) attract(G.time, dt);
   view.update(dt, G.time, camera.position);
 }
 function buildView() {
@@ -1825,7 +1857,7 @@ function playerEasy(avoid, pick) {
 // Aimed taps, special targets and the wall controls still use the city picker.
 function padAnchor(avoid) {
   easyDir();
-  const H = bodyH(), ahead = P.onGround ? 7 : 10, up = 13;
+  const H = bodyH(), ahead = onDeck ? 12 : P.onGround ? 7 : 10, up = onDeck ? 12 : 13;
   const a = aimCopy(easyAnchor(P, easyDx, easyDz, { ahead, up, reach: 5, avoid }));
   const h = a.y - P.pos.y - P.chest;
   const span = Math.hypot(a.x - P.pos.x, a.z - P.pos.z);
@@ -1841,6 +1873,7 @@ function padAnchor(avoid) {
   return a;
 }
 function touchAnchor(i, h, inp, assist) {
+  if (onDeck && !ov.aim[i] && !flatcam.firstPerson) return padAnchor(otherWeb(i));
   if (!assist) return phoneAim(i, h, inp);
   const avoid = otherWeb(i);
   return inp.phonePad === i ? padAnchor(avoid) : playerEasy(avoid);
@@ -1873,7 +1906,7 @@ function aimAndFire(dt, inp) {
     // A 6h building still takes the easy web. Over open water an empty 6h ball stays sky, even when the aim can still
     // see a building across the shore. Over the city, that same empty ball uses the aimed building, and on the ground
     // with nothing aimed the cup dry-fires.
-    if (useEasy && !inp.easySwing) {
+    if (useEasy && !inp.easySwing && !onDeck) {
       if (markedCup()) useEasy = false;
       else {
         const found = playerEasy(undefined, false);
@@ -1915,7 +1948,7 @@ function aimAndFire(dt, inp) {
     if (useEasy && !h.triggerDown && fireWait[i] <= 0) { ropes.aim(i, h.aimPos, h.aimDir, P.vel); lastAim[i] = null; continue; }
     const pk = pickerOn && !ov.aim[i] && !useEasy;
     let a;
-    if (useEasy) a = playerEasy(otherWeb(i));
+    if (useEasy) a = onDeck ? padAnchor(otherWeb(i)) : playerEasy(otherWeb(i));
     else if (pk) { ropes.aim(i, h.aimPos, h.aimDir, P.vel); a = picker.result(); } // the reticle follows the aim; the picker decides
     else a = ropes.aim(i, h.aimPos, h.aimDir, P.vel);
     lastAim[i] = a;
@@ -2006,11 +2039,14 @@ function clearAnchor(i, h, proposed) {
   const near = playerEasy(otherWeb(i), false);
   if (near && !near.sky) list.push(near);
   easyDir();
-  const H = bodyH();
-  let sx = P.pos.x + easyDx * 10 * H, sy = P.pos.y + 12 * H, sz = P.pos.z + easyDz * 10 * H;
-  const cx = P.pos.x, cy = P.pos.y + (P.chest || 0), cz = P.pos.z;
-  let vx = sx - cx, vy = sy - cy, vz = sz - cz, sd = Math.hypot(vx, vy, vz);
-  if (sd > cap) { const k = cap / sd; sx = cx + vx * k; sy = cy + vy * k; sz = cz + vz * k; }
+  // easyDir can be a velocity. Normalize it before measuring in body
+  // heights, then reserve room for the trailing wrist during an aerial pose.
+  const H = bodyH(), forward = 10 * H / Math.max(.01, Math.hypot(easyDx, easyDz));
+  const cx = P.pos.x, cy = P.pos.y + P.chest, cz = P.pos.z;
+  const vx = easyDx * forward, vy = 12 * H - P.chest, vz = easyDz * forward;
+  const reach = cap - Math.hypot(from.x - cx, from.y - cy, from.z - cz);
+  const k = clamp(reach / Math.hypot(vx, vy, vz), 0, 1);
+  const sx = cx + vx * k, sy = cy + vy * k, sz = cz + vz * k;
   list.push({ x: sx, y: sy, z: sz, nx: 0, ny: -1, nz: 0, tag: "sky", id: "sky", bid: -1, easy: true, easyH: H, sky: true, valid: true, same: false, special: false });
   const seen = new Set();
   let clipped = null;
@@ -2029,7 +2065,7 @@ function clearAnchor(i, h, proposed) {
 }
 function shoot(i, h, a) {
   // Phone taps keep the picker's own aim. The fire-time line check is the mouse and pad swing.
-  if (!ov.aim[i] && !G.input.easySwing) {
+  if (flatOn && !isXR() && !ov.aim[i] && !G.input.easySwing && !a.pad) {
     const pick = clearAnchor(i, h, a);
     if (!pick) { dryFire(i, h, h.aimDir); return; }
     a = pick;
@@ -2061,7 +2097,7 @@ function shoot(i, h, a) {
   audio.sfx("fire", { pos: h.aimPos });
   haptic(i, 0.2, 20);
   pushRing({ type: "fire", side: i, target: { tag: a.tag, id: a.id } });
-  wordAtHand("THWIP", i);
+  if (!G.input.easySwing && !a.pad) wordAtHand("THWIP", i);
 }
 function dryFire(i, h, dir) {
   if (G.input.easySwing) D.mobile.miss(i);
@@ -2151,7 +2187,7 @@ const phoneRopeT = [0, 0], phoneGroundT = [0, 0], phoneSlowT = [0, 0], handoffT 
 const moves = createFlightMoves();
 let showingLaunch = false, chain = 0, praiseUntil = 0;
 const launchCue = $("#launchCue"), praise = $("#launchPraise");
-const trickNames = { flip: "Flip", twist: "Corkscrew", stretch: "Boost" };
+const trickNames = { flip: "Flip", dive: "Dive", twist: "Corkscrew", stretch: "Boost" };
 const launchNeedle = $("#launchNeedle"), launchLabel = launchCue.querySelector("span");
 function showLaunch(on, rope) {
   const meter = rope?.state === "attached" && !P.onGround && !rope.sticky && !SPECIAL_TAGS[rope.target.tag];
@@ -2233,6 +2269,7 @@ function phoneLetGo(i, vault, manual = false) {
   // the other plunger still holds (a double swing): it carries you on, and flings when it lets go
   if (P.ropes[1 - i].state === "attached") return;
   const f = PHONE.fling;
+  const dive = manual && G.input.phoneDive?.[i] && !P.wall;
   if (vault) {
     // reeled right up to the anchor (a wall ahead): up and over, on the way you look
     const yaw = G.rigYaw + yawOfQuat(G.input.head.local.quat);
@@ -2240,7 +2277,8 @@ function phoneLetGo(i, vault, manual = false) {
   } else {
     const hs = Math.hypot(v.x, v.z);
     if (hs > 0.5) { v.x += (v.x / hs) * f.forward; v.z += (v.z / hs) * f.forward; }
-    v.y = Math.max(v.y, 0) + f.up;
+    // Drive into the fall and let the existing clearance check blend into the dive and landing roll.
+    v.y = dive ? Math.min(v.y, -16) : Math.max(v.y, 0) + f.up;
   }
   P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
   fovKick = f.kick;
@@ -2251,18 +2289,18 @@ function phoneLetGo(i, vault, manual = false) {
       boostAt=G.time;
       const hs=Math.hypot(v.x,v.z);
       if(hs>.5){v.x+=v.x/hs*MOVES.release.forward;v.z+=v.z/hs*MOVES.release.forward;}
-      v.y+=MOVES.release.up;
+      v.y += dive ? -MOVES.release.up : MOVES.release.up;
       fovKick+=MOVES.release.kick;
       D.mobile.buzz(45);
       audio.sfx("ui",{pitch:1.35});
       pushRing({type:"boost",side:i,perfect:true,speed:Math.hypot(v.x,v.y,v.z),added:MOVES.release.forward});
     }
-    const trick = flip ? "flip" : twist ? "twist" : "stretch";
+    const trick = dive ? "dive" : flip ? "flip" : twist ? "twist" : "stretch";
     if (flip) hero.flip(.72);
-    else moves.launch(trick, twist || (i ? 1 : -1));
+    else if (!dive) moves.launch(trick, twist || (i ? 1 : -1));
     launchResult(perfect, trick);
   } else chain = 0;
-  if (G.time - whooshAt >= 2) { whooshAt = G.time; wordAhead("WHOOSH", P.pos, 6, 1.6, 1.2); }
+
   pushRing({ type: "fling", side: i, speed: Math.hypot(v.x, v.y, v.z) });
 }
 // Mouse and pad: a real let-go. On the GO cue it boosts forward and up and flips. A fast let-go outside the cue still
@@ -2466,7 +2504,7 @@ function after(dt, inp, yawDelta) {
   // third person: the ropes leave the hero's own hands (the old muzzles stay for first person)
   if (flatOn && flatcam.opacity > 0.5) { TIPS[0] = hero.hand(0); TIPS[1] = hero.hand(1); }
   markGoldInk(dt);
-  ropes.update(dt, P, TIPS, G.time);
+  ropes.update(dt, P, TIPS, G.time, flatOn && flatcam.firstPerson && flatcam.opacity <= 0.5);
   game.update(dt, G.time, P, inp); // before the hand-off it only lets the sleeping King breathe
   ui.paintMission(); // the score-row card was drawn at the start of the frame, before this objective existed
   if (inPlay) {
@@ -2478,7 +2516,7 @@ function after(dt, inp, yawDelta) {
   // comfort: the 50 ms low-passed acceleration, the smooth-turn rate, and whether a snap happened
   const speed = Math.sqrt(P.vel.x * P.vel.x + P.vel.y * P.vel.y + P.vel.z * P.vel.z);
   // WHOOSH: once as you cross 20 m/s, 14 m ahead along your path, at most every 4 s
-  if (inPlay && speed >= 20 && whooshArmed && G.time - whooshAt >= 4) {
+  if (inPlay && !inp.easySwing && speed >= 20 && whooshArmed && G.time - whooshAt >= 4) {
     whooshAt = G.time; whooshArmed = false;
     const hp = inp.head.pos, k = 14 / speed;
     fx.word("WHOOSH", FXP.set(hp.x + P.vel.x * k, hp.y + P.vel.y * k + 1.2, hp.z + P.vel.z * k), { vel: P.vel, scale: 1.3 });
@@ -2994,7 +3032,7 @@ function fightKeys(inp, mx, mz) {
 }
 
 /* ---------------- the loop ---------------- */
-let lastTime = -1, fps = 60, titleCompiled = false;
+let lastTime = -1, fps = 60, titleDraw = -1;
 const frameMetrics = FLAGS.debug ? createFrameMetrics() : null;
 if (frameMetrics) for (const type of ["keydown", "pointerdown"]) addEventListener(type, (e) => {
   if (!e.repeat && G.state === "play" && G.input?.visible && !document.hidden && !G.held) frameMetrics.input(e.timeStamp);
@@ -3044,12 +3082,10 @@ function render(frame, rdt = 0) {
     renderer.compile(scene, camera);
     compiledXR = true;
   }
-  // The title covers the canvas with the key art (index.html sets data-art when it has loaded), so nothing behind it needs
-  // drawing: that saves a full city render on the headset's browser. Once the city is built, its programs compile once
-  // without a draw, so the first frame of play does not stall on them.
-  if (G.mode === "title" && !shot && !samples.length && !FLAGS.debug && document.documentElement.hasAttribute("data-art")) {
-    if (G.viewDone && !titleCompiled) { titleCompiled = true; renderer.compile(scene, camera); }
-    return;
+  // The title shares the game scene. Limit idle GPU use once it is built.
+  if (G.mode === "title" && G.viewDone && !shot && !samples.length && !FLAGS.debug) {
+    if (G.time - titleDraw < 1/30 - .001) return;
+    titleDraw = G.time;
   }
   // A painted comic panel covers the canvas. The draw under it is what a software frame spends its time on,
   // and that stall runs past the music horizon, so the scene goes quiet while the music step still moves.
@@ -3075,12 +3111,28 @@ function readSamples() {
 }
 
 /* ---------------- the attract camera and named shots ---------------- */
-// Over the lake at golden hour, looking north at the skyline and the Needle; it drifts slowly left and right.
-function attract(t) {
+// A slow orbit of the actual playable lookout. Use a separate body so
+// going back to the title cannot move the player or release a held line.
+let coverBody = null;
+const coverInput = { head: { quat: new THREE.Quaternion() } };
+function attract(t, dt) {
+  const p = city.perch || city.start;
+  if (!coverBody) {
+    coverBody = createPlayer(city);
+    teleport(coverBody, p.x, p.y, p.z);
+    coverInput.head.quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw);
+  }
   rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); rig.updateMatrixWorld(true);
-  const a = REDUCED ? 0.15 : Math.sin(t * 0.035);
-  camera.position.set(-90 + 330 * a, 62 + (REDUCED ? 0 : 18 * Math.sin(t * 0.05)), 560 - (REDUCED ? 0 : 50 * Math.cos(t * 0.035)));
-  camera.lookAt(-90 + 140 * a, 105, 40);
+  view.setSkyline(true);
+  hero.setVisible(true); hero.setOpacity(1); hero.setYaw(p.yaw);
+  hero.update(dt, coverBody, null, coverInput);
+  const wide = camera.aspect > 1, orbit = REDUCED ? 0 : Math.sin(t*.14);
+  const yaw = p.yaw - .11 + .11*orbit, pitch = -.62 + .032*orbit;
+  camera.rotation.set(pitch, yaw, 0, "YXZ");
+  camera.position.set(wide ? .68*camera.aspect : 0, wide ? .24 : -.40, wide ? 3.45 : 4.35)
+    .applyQuaternion(camera.quaternion);
+  camera.position.x += p.x; camera.position.y += p.y + 1; camera.position.z += p.z;
+  if (camera.fov !== 52) { camera.fov = 52; camera.updateProjectionMatrix(); }
 }
 let shot = null, diorama = null;
 function shotPose(name) {
@@ -3107,7 +3159,7 @@ function setShot(name) {
   if (diorama) { diorama.removeFromParent(); diorama = null; }
   if (viewShotBefore) { setWorldVisible(viewShotBefore.world); renderer.setClearColor(COLORS.fog, 1); viewShotBefore = null; }
   shot = name ? shotPose(name) : null;
-  if (hero && flatOn) hero.setVisible(!shot); // a named shot is the city, not the hero (flatFrame keeps it in step)
+  if (hero && (flatOn || G.mode === "title")) hero.setVisible(!shot); // a named shot is the city, not the hero (flatFrame keeps it in step)
   if (!shot) return null;
   if (shot.diorama) {
     viewShotBefore = { world: worldVisible };

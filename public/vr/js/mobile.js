@@ -34,7 +34,7 @@ const SAY = {
   swing: 'Swinging. Tap again, or hold to keep it.',
   hold: 'Holding on. Lift your thumb to let go.',
   steer: 'Drag to steer. Release on gold.',
-  both: 'Two plungers! Tap again to swing on.',
+  both: 'Both lines out! Tap again to swing on.',
   fly: 'Flying. Tap the next building.',
   wall: 'On the wall. Left thumb climbs. Tap the right side to swing off.',
   kept: 'Keeping this rope. Tap a closer building.',
@@ -46,7 +46,7 @@ export function createMobile(canvas, active, opts = {}) {
   const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   // fires, aims and holds: one slot per plunger (0 the left, 1 the right)
   // presses: a finger holds that plunger down now (its rope does not let go by itself); lets: that finger lifted after a hold (an edge)
-  const state = { turn: 0, pitch: 0, moveX: 0, moveY: 0, reel: 0, yank: 0, jump: false, menu: false, view: false, fires: [false, false], aims: [null, null], pairs: [false, false], presses: [false, false], lets: [false, false], flips: [false, false], twists: [0, 0], sprint: false };
+  const state = { turn: 0, pitch: 0, moveX: 0, moveY: 0, reel: 0, yank: 0, jump: false, menu: false, view: false, fires: [false, false], aims: [null, null], pairs: [false, false], presses: [false, false], lets: [false, false], flips: [false, false], dives: [false, false], twists: [0, 0], sprint: false };
   // no touch point: a stub with every method, so main.js calls them with no guard
   if (!touch) { state.holds = [false, false]; return { dots: () => [], stick: () => null, coach: () => false, get enabled() { return false; }, sample: () => state, reset() {}, start() {}, tap() {}, miss() {}, target() {}, released() {}, idle: () => Infinity, rush() {}, climbing() {}, marker() {}, pop() {}, buzz() {}, use() {}, safe: () => null }; }
   let on = true, sensors = false, wasActive = false;
@@ -63,14 +63,14 @@ export function createMobile(canvas, active, opts = {}) {
   const INK = '#140a18';
   const jumpIcon = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12 12 4 20 12M6 19l6-6 6 6"/></svg>';
   const flightButtons = `
-    <button class="phone-swing" type="button" data-action="swing" aria-label="Swing. Hold and drag to steer, swipe up to flip.">
+    <button class="phone-swing" type="button" data-action="swing" aria-label="Swing. Hold and drag to steer, swipe up to flip or down to dive.">
       <svg aria-hidden="true" viewBox="0 0 36 32">
         <path d="M7 10a13 13 0 1 0 22 14m-5-1 6-1 .7 6M29 4 14 18"/>
         <circle cx="13" cy="19" r="3" fill="currentColor"/><circle cx="29" cy="4" r="1.5"/>
       </svg>SWING
     </button>
     <button class="phone-launch" data-action="jump" aria-label="Jump" type="button" hidden>${jumpIcon}<span>JUMP</span></button>`;
-  panel.innerHTML = `<div class="phone-rush" aria-hidden="true"></div><div class="phone-safe" aria-hidden="true"></div><div class="phone-top"><button data-action="motion" aria-label="Motion aim" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3h8v18H8z M4 8q-3 4 0 8 M20 8q3 4 0 8 M11 18h2"/></svg>Motion</button><button data-action="center" hidden aria-label="Center the aim" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2v5m0 10v5M2 12h5m10 0h5 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 12h.1"/></svg>Center</button><button class="phone-view" data-action="view" aria-label="Switch between the view behind you and your own eyes"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M2 12Q12-3 22 12 12 27 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>View</button><button data-action="menu" aria-label="Pause game"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 5h2v14H7zM15 5h2v14h-2z"/></svg>Pause</button></div><div class="phone-crosshair" aria-hidden="true"></div><div class="phone-target" data-kind="swing" hidden aria-hidden="true"><svg class="pt-body" viewBox="-28 -28 56 56"><g class="pt-ring"><circle r="19" fill="none" stroke="${INK}" stroke-width="10"/><circle r="19" fill="none" stroke="currentColor" stroke-width="5"/><path d="M0-26V-13M0 26V13M-26 0H-13M26 0H13" fill="none" stroke="${INK}" stroke-width="7"/><path d="M0-24V-15M0 24V15M-24 0H-15M24 0H15" fill="none" stroke="currentColor" stroke-width="3"/></g><g class="pt-star"><polygon points="${STAR}" fill="none" stroke="${INK}" stroke-width="8" stroke-linejoin="miter"/><polygon points="${STAR}" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter"/></g></svg><svg class="pt-arrow" viewBox="-28 -28 56 56"><polygon points="0,-24 19,3 7,3 7,23 -7,23 -7,3 -19,3" fill="currentColor" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/></svg></div>${flightButtons}<div class="phone-climb" hidden role="group" aria-label="Climb"><button data-action="hop" aria-label="Jump off the wall">${jumpIcon}JUMP</button></div><div class="phone-stick idle" aria-hidden="true"><i></i></div>${'<div class="phone-touch" hidden aria-hidden="true"></div>'.repeat(DOTS)}<div class="phone-coach" hidden role="note"><p><b>LEFT</b>Drag to walk, climb and drive.</p><p><b>RIGHT</b>Tap to swing. Hold to keep the rope. Drag to look.</p></div><div class="phone-bottom"><p class="phone-hint" role="status">${SAY.tap}</p></div>`;
+  panel.innerHTML = `<div class="phone-rush" aria-hidden="true"></div><div class="phone-safe" aria-hidden="true"></div><div class="phone-top"><button data-action="motion" aria-label="Motion aim" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3h8v18H8z M4 8q-3 4 0 8 M20 8q3 4 0 8 M11 18h2"/></svg>Motion</button><button data-action="center" hidden aria-label="Center the aim" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2v5m0 10v5M2 12h5m10 0h5 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 12h.1"/></svg>Center</button><button class="phone-view" data-action="view" aria-label="Switch between the view behind you and your own eyes"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M2 12Q12-3 22 12 12 27 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>View</button><button data-action="menu" aria-label="Pause game"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 5h2v14H7zM15 5h2v14h-2z"/></svg>Pause</button></div><div class="phone-crosshair" aria-hidden="true"></div><div class="phone-target" data-kind="swing" hidden aria-hidden="true"><svg class="pt-body" viewBox="-28 -28 56 56"><g class="pt-ring"><circle r="19" fill="none" stroke="${INK}" stroke-width="10"/><circle r="19" fill="none" stroke="currentColor" stroke-width="5"/><path d="M0-26V-13M0 26V13M-26 0H-13M26 0H13" fill="none" stroke="${INK}" stroke-width="7"/><path d="M0-24V-15M0 24V15M-24 0H-15M24 0H15" fill="none" stroke="currentColor" stroke-width="3"/></g><g class="pt-star"><polygon points="${STAR}" fill="none" stroke="${INK}" stroke-width="8" stroke-linejoin="miter"/><polygon points="${STAR}" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter"/></g></svg><svg class="pt-arrow" viewBox="-28 -28 56 56"><polygon points="0,-24 19,3 7,3 7,23 -7,23 -7,3 -19,3" fill="currentColor" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/></svg></div>${flightButtons}<div class="phone-climb" hidden role="group" aria-label="Climb"><button data-action="hop" aria-label="Jump off the wall">${jumpIcon}JUMP</button></div><div class="phone-stick idle" aria-hidden="true"><i></i></div>${'<div class="phone-touch" hidden aria-hidden="true"></div>'.repeat(DOTS)}<div class="phone-coach" hidden role="note"><p><b>LEFT</b>Drag to move</p><p><b>RIGHT</b>Hold to swing</p></div><div class="phone-bottom"><p class="phone-hint" role="status">${SAY.tap}</p></div>`;
   document.body.append(panel);
   const button = name => panel.querySelector(`[data-action="${name}"]`), hint = panel.querySelector('.phone-hint'), rushEl = panel.querySelector('.phone-rush');
   const ring = panel.querySelector('.phone-target'), arrowEl = panel.querySelector('.pt-arrow'), safeEl = panel.querySelector('.phone-safe');
@@ -132,7 +132,7 @@ export function createMobile(canvas, active, opts = {}) {
     latched[0] = latched[1] = false; drags.clear(); pressing[0] = pressing[1] = null; pull = 0; center(); stickClear();
     Object.assign(state, { turn:0, pitch:0, moveX:0, moveY:0, reel:0, yank:0, jump:false, menu:false, view:false });
     state.fires[0] = state.fires[1] = false; state.aims[0] = state.aims[1] = null; state.lets[0] = state.lets[1] = false;
-    padFinger = null; pendingPad = -1; state.flips.fill(false); state.twists.fill(0);
+    padFinger = null; pendingPad = -1; state.flips.fill(false); state.dives.fill(false); state.twists.fill(0);
     label(); dotsDraw();
   }
   // the hint line when no rope is out and nothing else has spoken: it depends on motion aim
@@ -185,10 +185,14 @@ export function createMobile(canvas, active, opts = {}) {
     d.holding = false;
     if (pressing[d.side] !== d) return;
     pressing[d.side] = null;
-    const swipe = d.pad && d.y0 - d.y >= 42;
-    const twist = d.pad && !swipe && Math.abs(d.x - d.x0) >= 24 ? Math.sign(d.x - d.x0) : 0;
-    if (letGo && (t - d.t >= HOLD || swipe || twist) && latched[d.side]) {
-      state.flips[d.side] = !!swipe;
+    const dx = d.x - d.x0, dy = d.y - d.y0;
+    const flip = d.pad && dy <= -42;
+    // A steering drag often arcs downward. Only a predominantly vertical swipe dives.
+    const dive = d.pad && dy >= d.diveDistance && dy > Math.abs(dx) * 1.35;
+    const twist = d.pad && !flip && !dive && Math.abs(dx) >= 24 ? Math.sign(dx) : 0;
+    if (letGo && (t - d.t >= HOLD || flip || dive || twist) && latched[d.side]) {
+      state.flips[d.side] = flip;
+      state.dives[d.side] = dive;
       state.twists[d.side] = twist;
       state.lets[d.side] = true; latched[d.side] = false; label();
       hint.textContent = latched[0] || latched[1] ? SAY.swing : SAY.fly;
@@ -231,6 +235,9 @@ export function createMobile(canvas, active, opts = {}) {
     drags.set(ev.pointerId, d);
     if (fromPad) {
       // The pad has no look gesture to disambiguate, so throw on contact.
+      // Leave room to lift before the bottom edge, including on short landscape screens.
+      const room = rect.top + rect.height - d.y0;
+      d.diveDistance = clamp(Math.min(room * 0.5, rect.height * 0.1), 24, 42);
       padFinger = d;
       swing.setPointerCapture?.(ev.pointerId);
       press(d);
@@ -461,8 +468,8 @@ export function createMobile(canvas, active, opts = {}) {
       pendingPad = -1;
       const drag = heldPad && !mover ? padFinger.x - padFinger.x0 : 0;
       const steer = Math.sign(drag) * clamp((Math.abs(drag) - 5) / 65, 0, 1);
-      const out={...state,padSide,steer,moveX:mover ? state.moveX : steer,flips:[...state.flips],twists:[...state.twists],turn:state.turn+smoothYaw-sy,pitch:state.pitch+smoothPitch-sp,fires:[...state.fires],aims:[...state.aims],pairs:[...state.pairs],presses:[...state.presses],lets:[...state.lets],holds:[...latched],reel:pull>.12?pull:0};
-      state.flips.fill(false); state.twists.fill(0);
+      const out={...state,padSide,steer,moveX:mover ? state.moveX : steer,flips:[...state.flips],dives:[...state.dives],twists:[...state.twists],turn:state.turn+smoothYaw-sy,pitch:state.pitch+smoothPitch-sp,fires:[...state.fires],aims:[...state.aims],pairs:[...state.pairs],presses:[...state.presses],lets:[...state.lets],holds:[...latched],reel:pull>.12?pull:0};
+      state.flips.fill(false); state.dives.fill(false); state.twists.fill(0);
       pull*=Math.exp(-6*dt); state.turn=state.pitch=state.yank=0;state.jump=state.menu=state.view=false;
       state.fires[0]=state.fires[1]=false; state.aims[0]=state.aims[1]=null; state.lets[0]=state.lets[1]=false;
       return out;

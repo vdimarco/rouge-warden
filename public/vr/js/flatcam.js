@@ -70,9 +70,10 @@ export function createFlatCam(camera, city) {
     setPitch(p) { S.pitch = FC.pitch = clamp(p, -PITCH_FP, PITCH_FP); },
     // Start the view: yaw, pitch (the default looks down at the hero), and whether the camera starts at the eye (it then
     // pulls out to the chase position, unless a first-person flag holds it there).
-    reset(yaw, pitch = PITCH0, atEye = false) {
+    reset(yaw, pitch = PITCH0, atEye = false, deck = false) {
       S.yaw = FC.yaw = wrap(yaw); S.pitch = FC.pitch = pitch; S.hold = 9; S.dist = S.room = ARM; S.recover = false; S.settle = false; S.turn = null;
-      center.reset(0); boom.reset(ARM); rise.reset(0); shoulder.reset(.95);
+      center.reset(deck ? 1 : 0); boom.reset(deck ? 3.55 : ARM); rise.reset(0); shoulder.reset(deck ? .08 : .95);
+      if (deck) { camera.fov = 54; camera.updateProjectionMatrix(); }
       VX.lat = VX.bank = VX.trauma = VX.zoom = VX.pvx = VX.pvz = 0;
       S.fp = FC.firstPerson = false; S.blend = atEye ? 0 : 1;
     },
@@ -143,8 +144,12 @@ export function createFlatCam(camera, city) {
       // pitch eases up to FLATCAM.lift, where the next buildings are. It only raises the pitch, and it leaves the follow timer alone.
       // main turns flags.lift off while a clog or a pipe is near the view: the lift would pull it off the screen.
       const rope = !!P.ropes && (P.ropes[0].state !== "idle" || P.ropes[1].state !== "idle");
-      FC.lifting = !!(flags && flags.lift) && !fp && S.hold > FLATCAM.liftHold && (rope || (!P.onGround && speed > 6)) && S.pitch < FLATCAM.lift;
-      if (FC.lifting) S.pitch += (FLATCAM.lift - S.pitch) * ease(dt, FLATCAM.liftRate);
+      // At altitude the next targets are below the horizon. Ease toward
+      // the streets until the chase comes back between the buildings.
+      const overhead = flags?.skyline ? smooth(65, 155, P.pos.y) : 0;
+      const aim = FLATCAM.lift - .55 * overhead;
+      FC.lifting = !!(flags && flags.lift) && !fp && S.hold > FLATCAM.liftHold && (rope || (!P.onGround && speed > 6)) && S.pitch < aim;
+      if (FC.lifting) S.pitch += (aim - S.pitch) * ease(dt, FLATCAM.liftRate);
       // while you swing and move fast, the view turns slowly toward where you go (never right after you moved it yourself)
       FC.following = !!(flags && flags.swinging) && !fp && speed > 6 && hs > 3 && S.hold > HOLD_LOOK && !S.turn;
       if (FC.following) S.yaw = wrap(S.yaw + wrap(Math.atan2(-vx, -vz) - S.yaw) * ease(dt, 1 / FOLLOW_TAU) * smooth(3, 7, hs));
@@ -170,7 +175,7 @@ export function createFlatCam(camera, city) {
       EYE.set(px, py + COMFORT.standingHead, pz);
       // A continuous blend leaves shoulder room on foot and centers the
       // body while flying. Keep the collision probe on the same pivot.
-      const flight = center.step(flags?.skyline && !fp && !P.wall ? (P.onGround ? .26 : 1) : 0, dt);
+      const flight = center.step(flags?.skyline && !fp && !P.wall ? (P.onGround && !flags.deck ? .26 : 1) : 0, dt);
       // Rise into the aiming position when looking high on foot, while
       // allowing a low tracking angle during a free aerial launch.
       const track = flight * (1 - smooth(.0, .25, S.pitch) * (1 - smooth(.26, 1, flight)));
@@ -185,7 +190,8 @@ export function createFlatCam(camera, city) {
       // through take-off with less dolly travel and matching headroom.
       const widePhone = flags?.phone && camera.aspect > 1;
       const extension = flags?.skyline ? .16 : widePhone ? .82 : 2.6;
-      const reach = boom.step(full + (airborne ? extension * smooth(11, 16, hs) : 0), dt);
+      const length = flags?.deck ? 3.55 : flags?.skyline ? full - .65 * smooth(.26, 1, flight) * smooth(70, 145, py) : full;
+      const reach = boom.step(length + (airborne ? extension * smooth(11, 16, hs) : 0), dt);
       const extraLift = rise.step(airborne ? (widePhone ? .73 : 1.15) * smooth(8, 14, hs) : 0, dt);
       const arm = reach * (1 - (1 - ARM_UP) * smooth(0, PITCH_MAX, S.pitch));
       // its angle: the view's while you look down; above the default it bends smoothly toward the floor over the head

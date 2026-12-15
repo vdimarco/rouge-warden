@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e0482c">
 <title>In Full Swing: one-hand city swinging</title>
-<meta name="description" content="Swing through the city at sunset on plunger ropes. Plunge twelve rooftop clogs and flush the Porcelain King. A VR game for Meta Quest 3.">
+<meta name="description" content="Swing through the city at sunset on twin wrist lines. Plunge twelve rooftop clogs and flush the Porcelain King. A VR game for Meta Quest 3.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://arcade.uptick.systems/vr/">
 <meta property="og:title" content="In Full Swing">
-<meta property="og:description" content="Shoot plungers on ropes. Swing through the city at sunset. Flush the Porcelain King.">
+<meta property="og:description" content="Launch from the rooftops. Ride the sunset. Catch the Sludge Gang.">
 <meta property="og:image" content="https://arcade.uptick.systems/arcade/vr.webp">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -41,7 +41,6 @@
         document.head.appendChild(l);
       };
       pre("fonts/bangers-400.woff2", "font", "font/woff2");
-      pre("art/keyart.webp", "image");
     }
   })();
 </script>
@@ -82,24 +81,14 @@ a:focus-visible, button:focus-visible, input:focus-visible + span { outline: 4px
 
 /* ---------------- the title: the key art, halftone dots, comic lettering ---------------- */
 #title { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 18px; padding: calc(var(--sat) + 3.2vh) 16px calc(var(--sab) + 2.4vh); overflow-x: hidden; overflow-y: auto; text-align: center; }
-/* the art fills the page, and drifts and zooms very slowly (a Ken Burns move). It sits over the live city, which stops drawing once the art shows. */
-.stage { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--ink); }
-.stage .art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 52% 40%; transform: scale(1.04); transform-origin: 46% 48%; }
-/* the move starts (the "drift" class, set by the script at the end) two seconds after the city is built, so the build has every frame first */
-.stage .art.drift { animation: burns 60s ease-in-out infinite alternate; will-change: transform; }
-@keyframes burns { to { transform: scale(1.16) translate3d(-1.6%, -1.2%, 0); } }
+.stage { position:fixed; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
 /* Ben-Day dots: fixed to the page, denser toward the top and bottom edges where the lettering sits, and a dark foot for the menu */
 .stage .tone { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(20, 10, 24, 0.5) 0%, rgba(20, 10, 24, 0) 24%, rgba(20, 10, 24, 0) 52%, rgba(20, 10, 24, 0.55) 78%, rgba(20, 10, 24, 0.86) 100%); }
 .stage .tone::before, .stage .tone::after { content: ""; position: absolute; left: 0; right: 0; background: var(--dots); }
 .stage .tone::before { top: 0; height: 34%; background-size: 6px 6px; -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0) 100%); mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0) 100%); opacity: 0.55; }
 .stage .tone::after { bottom: 0; height: 52%; background-size: 7px 7px; -webkit-mask-image: linear-gradient(0deg, #000 10%, rgba(0, 0, 0, 0) 100%); mask-image: linear-gradient(0deg, #000 10%, rgba(0, 0, 0, 0) 100%); opacity: 0.7; }
-/* the comic page's border */
-.stage .frame { position: absolute; inset: 0; border: clamp(6px, 1.1vw, 14px) solid var(--ink); box-shadow: inset 0 0 0 3px rgba(255, 216, 74, 0.35); }
-
 .logo { position: relative; width: 100%; max-width: 1040px; animation: pop 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
 @keyframes pop { from { opacity: 0; transform: scale(0.6) rotate(-5deg); } }
-/* the burst of speed lines behind the lettering */
-.logo::before { content: ""; position: absolute; left: 50%; top: 42%; width: min(150vw, 1500px); aspect-ratio: 1; transform: translate(-50%, -50%); z-index: -1; pointer-events: none; background: repeating-conic-gradient(from 2deg at 50% 50%, rgba(20, 10, 24, 0) 0deg 4.6deg, rgba(20, 10, 24, 0.5) 4.6deg 5.6deg, rgba(20, 10, 24, 0) 5.6deg 9.4deg, rgba(20, 10, 24, 0.5) 9.4deg 9.9deg, rgba(20, 10, 24, 0) 9.9deg 14deg); -webkit-mask-image: radial-gradient(closest-side, rgba(0, 0, 0, 0) 22%, #000 46%, rgba(0, 0, 0, 0) 72%); mask-image: radial-gradient(closest-side, rgba(0, 0, 0, 0) 22%, #000 46%, rgba(0, 0, 0, 0) 72%); }
 .kicker { margin: 0 auto 0.5em; display: table; padding: 5px 16px 3px; background: var(--yellow); color: var(--ink); border: 3px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); transform: rotate(-1.6deg); font: 400 clamp(14px, 1.9vw, 21px) / 1.1 var(--comic); letter-spacing: 0.12em; text-transform: uppercase; }
 .logo h1 { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 0.28em; font-family: var(--logo); font-weight: 400; line-height: 0.92; font-size: clamp(50px, 11.6vw, 160px); letter-spacing: 0.02em; transform: rotate(-2.4deg) skewX(-6deg); }
 /* each word is two layers: an ink copy with an outline and a hard extruded shadow, and a copy on top that carries the sunset fill and its halftone dots */
@@ -176,7 +165,6 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 6px; border: 2px solid
 }
 @media (max-height: 560px) { #title { padding-top: calc(var(--sat) + 1.6vh); gap: 8px; } .tag { display: none; } .btn.primary { min-height: 52px; padding-top: 8px; } .logo h1 { font-size: clamp(40px, 9vw, 96px); } .kicker { margin-bottom: 0.2em; } .bottom, .menu { gap: 10px; } }
 @media (max-width: 420px) { .btn { padding: 9px 16px 6px; letter-spacing: 0.06em; } .kicker { letter-spacing: 0.06em; } dialog { padding: 18px 16px 16px; } }
-@media (prefers-reduced-motion: reduce) { .stage .art.drift { animation: none; will-change: auto; } .logo { animation: none; } .btn, .preset span, .load, .load .track i, .look-hint { transition: none; } }
 
 /* flat play with no pointer lock: how to get the mouse look back, a caption box over the hero's head (main.js shows it). It lies
    under the HUD (z-index 12) and the lock-on marker (11): the spoken line, the toast and the edge arrow draw over it, never the other way.
@@ -240,9 +228,7 @@ body[data-view="first"] .phone-crosshair { display:block; }
 @media (prefers-reduced-motion:reduce) { .phone-target.pop .pt-body { animation:none; filter:brightness(1.35) saturate(1.3); } }
 .phone-bottom { position:absolute; bottom:max(12px,env(safe-area-inset-bottom)); left:max(16px,env(safe-area-inset-left)); right:max(16px,env(safe-area-inset-right)); display:flex; flex-direction:column; align-items:center; gap:6px; }
 .phone-hint { margin:0; max-width:min(340px,100%); padding:5px 12px 3px; text-align:center; color:var(--ink); background:var(--cream); border:3px solid var(--ink); box-shadow:3px 3px 0 var(--ink); font:700 16px/1.15 var(--ui); letter-spacing:.03em; }
-/* the two plunger badges, low in the corners over the hint: each half of the city throws its own plunger. A badge lights while its
-   plunger holds. They take no taps. */
-/* a ring under each right finger: grey while it waits, yellow once its plunger flies, blue while it looks */
+/* a ring under each right finger: grey while it waits, yellow once its line flies, blue while it looks */
 .phone-touch { position:absolute; left:-34px; top:-34px; width:68px; height:68px; box-sizing:border-box; display:grid; place-items:center; border:4px solid var(--ink); border-radius:50%; background:rgba(255,253,245,.3); color:var(--ink); font:400 22px/1 var(--comic); pointer-events:none; }
 .phone-touch[hidden] { display:none; }
 .phone-touch[data-mode="rope"] { background:rgba(255,216,74,.75); box-shadow:3px 3px 0 var(--ink); }
@@ -292,7 +278,6 @@ body:has(#phoneControls:not([hidden])) .fs-sub { max-width:calc(100vw - 16px); p
 body[data-device="touch"] #title {
   padding:calc(var(--sat) + 4vh) max(20px,env(safe-area-inset-right)) calc(var(--sab) + 18px) max(20px,env(safe-area-inset-left));
 }
-body[data-device="touch"] .stage .art { object-position:40% 42%; }
 body[data-device="touch"] .stage .tone { background:linear-gradient(#160d3980,transparent 28%,transparent 51%,#100921eb 83%); }
 body[data-device="touch"] .kicker, body[data-device="touch"] .tag,
 body[data-device="touch"] .load[aria-valuenow="100"] { display:none; }
@@ -425,17 +410,10 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
     </div>
 <div id="launchPraise" hidden></div>
 <main id="title">
-  <!-- The art replaces the live city behind the title: main.js stops drawing the city once data-art is set on <html> -->
-  <div class="stage" aria-hidden="true">
-    <img class="art" src="art/keyart.webp" alt="" width="1920" height="1080" decoding="async" loading="lazy" onload="document.documentElement.setAttribute('data-art', '')">
-    <i class="tone"></i>
-    <i class="frame"></i>
-  </div>
+  <div class="stage" aria-hidden="true"><i class="tone"></i></div>
 
   <header class="logo">
-    <p class="kicker"><span>A Cottage Arcade machine for phone &amp; Quest</span></p>
     <h1 aria-label="In Full Swing"><span class="l1" data-t="IN FULL">IN FULL</span> <span class="l2" data-t="SWING">SWING</span></h1>
-    <p class="tag">Shoot plungers on ropes. Swing through the city at sunset. Flush the Porcelain King.</p>
   </header>
 
   <div class="bottom">
@@ -477,7 +455,7 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
     <section data-for="headset">
       <h3>Headset controllers</h3>
       <ul>
-        <li>Point at a building and pull the trigger to shoot a plunger. Hold the trigger to stay on the rope.</li>
+        <li>Point at a building and pull the trigger to cast a wrist line. Hold the trigger to stay on the rope.</li>
         <li>Let go of the trigger to let go of the rope.</li>
         <li>Squeeze the grip to reel in.</li>
         <li>Pull your hand back hard to yank. A yank gives you speed and pumps a clog.</li>
@@ -524,7 +502,7 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
     <section data-for="touch">
       <h3>Phone and touch</h3>
       <ul>
-        <li>Hold SWING and slide sideways to steer with one thumb. Release on gold for a boost. Swipe up as you release for a flip.</li>
+        <li>Hold SWING and slide sideways to steer with one thumb. Release on gold for a boost. Swipe up as you release for a flip or down to dive.</li>
         <li>Left thumb: put it anywhere on the left side and drag to walk. Push it to the edge to run. In the air it steers, on a wall it climbs, and in a car it drives.</li>
         <li>Right thumb: tap the right side to swing. Tap a building, or tap anywhere and the game picks the building the ring marks. Tap again before you land to swing on.</li>
         <li>Tap, and the rope lets go by itself and flings you on. Hold your thumb down, and the rope holds until you lift it. Then it flings you on.</li>
@@ -559,18 +537,6 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
     s.onload = function () { if (window.GameSwitch) window.GameSwitch.open("vr"); };
     document.body.appendChild(s);
   });
-</script>
-<script>
-  // The art's slow Ken Burns move starts two seconds after the city is built. Until then the frames go to the build, and
-  // a page that moves a full-screen picture every frame is slow to compose on a software renderer. Reduced motion: never.
-  (function () {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    var art = document.querySelector(".stage .art");
-    (function wait() {
-      if (window.G && window.G.viewDone) setTimeout(function () { art.classList.add("drift"); }, 2000);
-      else requestAnimationFrame(wait);
-    })();
-  })();
 </script>
 <script type="module" src="js/main.js"></script>
 <script src="/arcade/analytics.js" data-game="vr"></script></body>

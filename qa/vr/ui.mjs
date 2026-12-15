@@ -240,7 +240,7 @@ try {
   await page.evaluate(() => G.test.hold(true));
   await step(page, 3);
   const fits = [];
-  for (const text of ["Loonie bank 30. Your ropes have a gold stripe.", "Loonie bank 60. Your plunger cups are gold.", "Loonie bank 100. You have the Golden Plunger.", "Loonie bank 140. Every flush has fireworks.", "5 Loonies"]) {
+  for (const text of ["Loonie bank 30. Your ropes have a gold stripe.", "Loonie bank 60. Your line tips are gold.", "Loonie bank 100. Your wrist guards are gold.", "Loonie bank 140. Every flush has fireworks.", "5 Loonies"]) {
     await page.evaluate((t) => G.ui.toast(t), text);
     await step(page, 0.5);
     fits.push({ text, ...(await page.evaluate(() => {

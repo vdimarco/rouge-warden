@@ -1,6 +1,5 @@
-// In Full Swing: the plunger ropes you see (spec §8). Aim assist and the two reticles, the cups in flight and stuck to
-// walls, the dry fire, and both ropes in one instanced draw. physics.js owns what a rope does; this module only reads
-// P.ropes. It also exports the comic prop kit that hands.js and game.js share: cel light in three bands, ink hulls, the cup model.
+// In Full Swing: aim assist, reticles, travelling line tips and both cables in one instanced draw.
+// Physics owns line state. Hands and game props share the cel shading and ink outlines below.
 import * as THREE from "three";
 import { SWING, GAME, COLORS, SUN_DIR } from "./config.js";
 import { GLSL, INK, inkK, syncInk, smoothNormals } from "./comic.js";
@@ -10,15 +9,14 @@ const RANGE = SWING.ropeRange * SWING.rangeGrace; // the real reach: 10 % past t
 const FAR = 400; // the exact ray looks this far, so a wall out of reach still gets a hollow reticle
 const RET_TAN = Math.tan(0.75 * DEG); // reticles are 1.5° across wherever they land
 const MAX_SEG = 16; // rope segments per rope
-const ROPE_R = 0.012;
-const MIN_W = Math.tan(0.14 * DEG).toFixed(6); // a far rope never gets thinner than about 0.28° (5 px in the headset), or 3 px on a flat screen where that would be 2, inside its ink line
-const CUP_TAN = Math.tan(0.35 * DEG); // a far cup keeps its rim about 0.7° across, so you can see where it stuck
-const CUP_RIM = 0.037, STUB_END = 0.095; // the cup model: rim radius, and where the rope ties on behind the stub
+const ROPE_R = 0.004;
+const MIN_W = Math.tan(0.07 * DEG).toFixed(6); // prevent subpixel breakup in the headset
+const TIP_TAN = Math.tan(0.23 * DEG), TIP_RADIUS = 0.012;
 const RINGS = [1 / 3, 2 / 3, 1], PER_RING = 8; // the cone search: 24 rays
-const PIPE_COS = Math.cos(60 * DEG); // a pipe takes a cup only from within 60° of its outward normal
+const PIPE_COS = Math.cos(60 * DEG); // a pipe catches the line only from within 60° of its outward normal
 const SNAP_MAX = Math.sin(30 * DEG); // a target's own size widens its snap cone by at most 30°
-const DRY_OUT = 0.16, DRY_DROP = 0.5; // a dry fire: out, then the drop (s); then it reels back like a released cup
-const RETURN = 0.18; // a released cup zips back to the muzzle in this long
+const DRY_OUT = 0.16, DRY_DROP = 0.5; // a dry fire: out, then the drop (s); then it reels back like a released tip
+const RETURN = 0.18; // a released tip zips back to the wrist in this long
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const sideOf = (s) => (s === 1 || s === "right" ? 1 : 0);
 
@@ -27,7 +25,7 @@ const sideOf = (s) => (s === 1 || s === "right" ? 1 : 0);
 export const rgb = (hex) => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
 const glv = (hex) => { const c = rgb(hex); return `vec3(${c[0].toFixed(4)}, ${c[1].toFixed(4)}, ${c[2].toFixed(4)})`; };
 
-// One comic light model for every small prop, so a plunger in your hand and a toilet on a roof read like the key art: the
+// One comic light model for every small prop: the
 // low sun cut into three bands (shade toward blue-violet, lit toward orange, a step 1-2 px wide), metal as a hard sky and
 // ground reflection, one flat highlight and Ben-Day dots in the shade. Same call as before: shadeProp(base, N, V, metal, gloss).
 export const PROP_GLSL = `
@@ -134,28 +132,25 @@ export function place(px, py, pz, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = 
   return new THREE.Matrix4().compose(VP.set(px, py, pz), QU.setFromEuler(EU.set(rx, ry, rz)), VS.set(sx, sy, sz));
 }
 
-// The plunger: a red rubber suction cup with a short wooden stub and a brass eye where the rope ties on.
-// Local frame: the mouth is at z = 0 and opens toward −z; the stub points along +z and ends at STUB_END.
-export function addCup(B, m, part = 0, cupHex = COLORS.cup) {
-  const T = new THREE.Matrix4().multiplyMatrices(m, place(0, 0, 0, Math.PI / 2)); // built along +y, turned so +y is +z
-  const V2 = THREE.Vector2;
-  // one profile from the inside of the dome, down the inner wall, round the lip and up the outside to the neck
-  const prof = [[0, 0.019], [0.012, 0.018], [0.022, 0.012], [0.029, 0.004], [0.034, 0.0], [0.037, 0.003], [0.034, 0.011],
-    [0.027, 0.019], [0.019, 0.026], [0.013, 0.031], [0.0105, 0.036], [0.0095, 0.041], [0, 0.042]].map(([x, y]) => new V2(x, y));
-  B.add(new THREE.LatheGeometry(prof, 14), T, cupHex, [part, 0, 0, 2]);
-  B.add(new THREE.CylinderGeometry(0.0075, 0.0075, 0.05, 8, 1, true), new THREE.Matrix4().multiplyMatrices(T, place(0, 0.065, 0)), 0xd9b06c, [part, 0, 0, 0]);
-  B.add(new THREE.TorusGeometry(0.0085, 0.0028, 6, 10), new THREE.Matrix4().multiplyMatrices(T, place(0, 0.09, 0, Math.PI / 2)), COLORS.brass, [part, 0, 0, 1]);
-  return B;
+// A short four-point glint rides the end of the line in flight and at contact.
+// Keeping the centre exactly on the anchor avoids a floating attachment at oblique angles.
+function lineGlint() {
+  const parts = partsBuilder();
+  for (const roll of [0, Math.PI / 2]) {
+    parts.add(new THREE.OctahedronGeometry(TIP_RADIUS),
+      place(0, 0, 0, 0, 0, roll, 1, 0.29, 0.35), 0x98efff, [0, 0, 0, 0]);
+  }
+  return parts.build();
 }
 
 /* ---------------- the ropes ---------------- */
-export const cupOut = [false, false]; // true while a cup is away from its launcher (hands.js hides the loaded one)
+export const cupOut = [false, false]; // the wrist light dims until the line returns
 
 export function createRopes(scene, city, settings) {
   let mode = "all", visible = true, stripe = 0, goldCup = 0;
   const targets = new Map(), tlist = []; // tlist: the same targets as an array, so the aim loop allocates nothing
   const validFns = [];
-  // the head, for the reticle size and the cup size: the camera is a child of the rig
+  // the head, for the reticle size and the glint size: the camera is a child of the rig
   let camera = null;
   scene.traverse((o) => { if (!camera && o.isPerspectiveCamera) camera = o; });
   const HEAD = new THREE.Vector3();
@@ -165,12 +160,12 @@ export function createRopes(scene, city, settings) {
     return HEAD;
   };
 
-  /* ---- meshes: ropes (1 draw), cups (1 draw), reticles (1 draw) ---- */
+  /* ---- meshes: ropes (1 draw), line tips (1 draw), reticles (1 draw) ---- */
   const ropeGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0);
   const segAttr = new THREE.InstancedBufferAttribute(new Float32Array(MAX_SEG * 2 * 3), 3).setUsage(THREE.DynamicDrawUsage);
   ropeGeo.setAttribute("aSeg", segAttr);
   const ropeVS = `
-      attribute vec3 aSeg; // x: metres of rope from the cup to this segment's start, y: segment length
+      attribute vec3 aSeg; // x: metres of rope from the tip to this segment's start, y: segment length
       ${HULL_HEAD}
       varying vec3 vW; varying vec3 vN; varying float vS; varying float vA;
       void main() {
@@ -178,7 +173,7 @@ export function createRopes(scene, city, settings) {
         vec3 axis = (m * vec4(0.0, position.y, 0.0, 1.0)).xyz;
         vec3 rad = normalize(mat3(m) * vec3(position.x, 0.0, position.z));
         // real thickness up close; far away it widens a little so it never breaks up into flickering pixels
-        float r = max(${ROPE_R.toFixed(4)}, distance(axis, cameraPosition) * max(${MIN_W}, uInkK * 1.5));
+        float r = max(${ROPE_R.toFixed(4)}, distance(axis, cameraPosition) * max(${MIN_W}, uInkK * 1.1));
         vW = axis + rad * r;
         #ifdef HULL
         ${hullPush("vW", "rad")}
@@ -197,22 +192,15 @@ export function createRopes(scene, city, settings) {
       ${PROP_GLSL}
       void main() {
         vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
-        // three hemp strands twist round the rope, one turn every 7 cm; each seam is an ink dash. Far away the dashes blend
-        // into the rope's own tone, so it never shimmers
-        float ph = vS * 14.0 + vA * 0.159155;
-        float f = fract(ph * 3.0), w = fwidth(ph * 3.0), far = clamp(w * 1.6 - 0.2, 0.0, 1.0);
-        float seam = (1.0 - smoothstep(0.0, 0.17 + w, f)) * (1.0 - far);
-        vec3 base = ${glv(0xf1e2b4)};
-        // the Loonie unlock: one strand turns gold
-        float g = fract(ph);
-        float gold = uStripe * smoothstep(0.02, 0.06 + w, g) * smoothstep(0.34, 0.30 - w, g) * (1.0 - far * 0.6);
-        base = mix(base, ${glv(COLORS.gold)}, gold);
-        vec3 col = shadeProp(base, N, V, gold * 0.8, 0.3 * gold);
-        col = mix(col, vec3(0.20, 0.10, 0.24), seam * 0.8);
-        float edge = smoothstep(.05,.82,dot(N,V));
-        vec3 silk = mix(vec3(.04,.66,.94),vec3(1.,.96,.83),edge);
+        // Fade the weave before it goes subpixel. The white core and cyan edge stay readable at range.
+        float ph = vS * 8.0 + vA * 0.159155;
+        float weave = 1.0 - smoothstep(0.03, 0.33, fwidth(ph));
+        float edge = smoothstep(0.05, 0.82, dot(N, V));
+        vec3 col = mix(vec3(.05,.60,.93), vec3(.97,.99,1.), edge);
+        col *= 1.0 - 0.2 * weave * smoothstep(0.74, 1.0, cos(ph * 18.84956));
+        float gold = uStripe * mix(0.36, smoothstep(-0.38, 0.48, cos(ph * 6.28319)), weave);
+        col = mix(col, ${glv(COLORS.gold)}, gold);
         float bead = 1.-smoothstep(.01,.065,abs(fract(vS*.082+uClock*1.25)-.5));
-        col = mix(col,silk,.74*(1.-gold));
         gl_FragColor = vec4(col+vec3(.22,.36,.4)*bead, 1.0);
       }`,
   });
@@ -223,22 +211,19 @@ export function createRopes(scene, city, settings) {
   ropeMesh.count = 0;
   ropeMesh.visible = false; // until update() has something to draw
   ropeMesh.onBeforeRender = (renderer, sc, camera) => syncInk(renderer, camera); // (the rope's own width reads the pixel size too)
-  ropeMesh.add(inkTwin(ropeMesh, hullMaterial({ vertexShader: ropeVS, width: 0.0022, px: 1.7 })));
+  ropeMesh.add(inkTwin(ropeMesh, hullMaterial({ vertexShader: ropeVS, width: 0.001, px: 0.85 })));
   scene.add(ropeMesh);
 
-  const cupGeo = addCup(partsBuilder(), new THREE.Matrix4()).build();
+  const cupGeo = lineGlint();
   smoothNormals(cupGeo);
   const cupVS = `
-      attribute vec3 aCol; attribute vec4 aInfo;
       #ifdef HULL
       attribute vec3 aOutline;
       #endif
       ${HULL_HEAD}
-      varying vec3 vW; varying vec3 vN; varying vec3 vC; varying float vM;
       void main() {
         mat4 m = modelMatrix * instanceMatrix;
         vec4 w = m * vec4(position, 1.0);
-        vW = w.xyz; vN = normalize(mat3(m) * normal); vC = aCol; vM = aInfo.w;
         #ifdef HULL
         ${hullPush("w.xyz", "mat3(m) * aOutline")}
         #endif
@@ -246,19 +231,11 @@ export function createRopes(scene, city, settings) {
       }`;
   const cupMat = new THREE.ShaderMaterial({
     uniforms: { uGold: { value: 0 } },
-    side: THREE.DoubleSide,
     vertexShader: cupVS.replace(HULL_HEAD, ""),
     fragmentShader: `
       uniform float uGold;
-      varying vec3 vW; varying vec3 vN; varying vec3 vC; varying float vM;
-      ${PROP_GLSL}
       void main() {
-        vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
-        if (!gl_FrontFacing) N = -N;
-        vec3 base = vC; float metal = 0.0, gloss = 0.3;
-        if (vM > 1.5 && vM < 2.5) { gloss = 0.6; if (uGold > 0.5) { base = ${glv(COLORS.gold)}; metal = 1.0; gloss = 0.9; } }
-        else if (vM > 0.5 && vM < 1.5) { metal = 1.0; gloss = 0.8; }
-        gl_FragColor = vec4(shadeProp(base, N, V, metal, gloss), 1.0);
+        gl_FragColor = vec4(mix(${glv(0x98efff)}, ${glv(COLORS.gold)}, uGold), 1.0);
       }`,
   });
   const cupMesh = new THREE.InstancedMesh(cupGeo, cupMat, 2);
@@ -267,7 +244,7 @@ export function createRopes(scene, city, settings) {
   cupMesh.frustumCulled = false;
   cupMesh.count = 0;
   cupMesh.visible = false;
-  cupMesh.add(inkTwin(cupMesh, hullMaterial({ vertexShader: cupVS, width: 0.0016, px: 1.8 })));
+  cupMesh.add(inkTwin(cupMesh, hullMaterial({ vertexShader: cupVS, width: 0.0008, px: 0.85 })));
   scene.add(cupMesh);
 
   // Reticles: a comic target mark that faces your head, 1.5° across. Yellow with a thick ink edge: a ring, four ticks and a
@@ -489,18 +466,18 @@ export function createRopes(scene, city, settings) {
   }
 
   /* ---- drawing ---- */
-  // A cup at p, its stub along out, sized so a far one stays visible. Returns where the rope ties on (into A).
-  function putCup(k, p, out, head) {
-    const s = Math.max(1, (p.distanceTo(head) * CUP_TAN) / CUP_RIM);
+  // Keep the glint aligned with the surface normal, with a minimum angular size.
+  function putGlint(k, p, out, head) {
+    const s = Math.max(1, (p.distanceTo(head) * TIP_TAN) / TIP_RADIUS);
     QT.setFromUnitVectors(ZAX, out);
     M.compose(p, QT, SC.set(s, s, s));
     cupMesh.setMatrixAt(k, M);
-    return A.copy(out).multiplyScalar(STUB_END * s).add(p);
+    return A.copy(p);
   }
-  // The rope from the cup end a to the muzzle b: straight, or sagging by h, with a decaying twang of amplitude tw.
-  // s runs from the cup, so when you reel in, the strands slide into the launcher.
+  // The rope from the tip end a to the wrist b: straight, or sagging by h, with a decaying twang of amplitude tw.
+  // s runs from the tip, so when you reel in, the strands slide toward the wrist.
   let seg = 0;
-  function putRope(a, b, h, tw, twT) {
+  function putRope(a, b, h, tw, twT, firstPerson) {
     const len = a.distanceTo(b);
     if (len < 1e-4 || seg >= MAX_SEG * 2) return 0;
     C.copy(b).sub(a).divideScalar(len);
@@ -514,6 +491,13 @@ export function createRopes(scene, city, settings) {
     for (let k = 0; k <= n; k++) {
       const u = k / n;
       PTS[k].copy(a).lerp(b, u).addScaledVector(G, 4 * h * u * (1 - u)).addScaledVector(T, wave * Math.sin(Math.PI * u) * Math.sin(u*11 + twT*38));
+    }
+    // Flat first-person hands are hidden. Carry the final span below the bottom of the
+    // view as the lens widens, leaving the grip pose and the aim ray unchanged.
+    if (firstPerson && camera) {
+      const end = PTS[n].applyMatrix4(camera.matrixWorldInverse);
+      end.y = Math.min(end.y, end.z * 1.05 / camera.projectionMatrix.elements[5]);
+      end.applyMatrix4(camera.matrixWorld);
     }
     let s0 = 0;
     for (let k = 0; k < n; k++) {
@@ -535,14 +519,14 @@ export function createRopes(scene, city, settings) {
   }
   const easeOut = (x) => 1 - (1 - x) * (1 - x), easeIn = (x) => x * x;
 
-  function update(dt, P, tips, time) {
+  function update(dt, P, tips, time, firstPerson = false) {
     ropeMat.uniforms.uClock.value = time;
     const head = headPos();
     seg = 0;
     let nCup = 0, nRet = 0;
     for (let i = 0; i < 2; i++) {
       const r = P.ropes[i], st = S[i], tip = tips && tips[i] ? tips[i] : head;
-      // state changes: a new shot starts at the muzzle; a let-go cup zips back to it
+      // state changes: a new shot starts at the wrist; a released tip zips back to it
       if (r.state !== "idle") { st.dry = -1; st.ret = -1; }
       if (r.state === "flying" && st.prev !== "flying") st.from.copy(tip);
       if (r.state === "attached" && st.prev !== "attached") { st.tw = Math.min(0.5, 0.025 * st.from.distanceTo(r.anchor)); st.twT = 0; st.lenT = r.lenTarget; }
@@ -617,11 +601,11 @@ export function createRopes(scene, city, settings) {
       }
       // the mesh rope stays for a headset and a test aim
       if (st.cupOn && visible && !r.easy && !r.inkLine) {
-        const tie = putCup(nCup++, st.cup, st.out, head);
+        const tie = putGlint(nCup++, st.cup, st.out, head);
         st.rope.a.copy(tie); st.rope.b.copy(tip);
         st.twT += dt; // before drawing, so a pluck bends the rope in the frame it starts
         if (st.twT > 1.2) st.tw = 0;
-        st.segs = putRope(tie, tip, h, st.tw, st.twT);
+        st.segs = putRope(tie, tip, h, st.tw, st.twT, firstPerson);
       }
       // the reticle: only while this hand aimed this frame
       if (st.aimed && st.show && visible) {
@@ -657,22 +641,22 @@ export function createRopes(scene, city, settings) {
     addTarget(t) { if (t && t.id != null && t.pos) { targets.set(t.id, t); tlist.length = 0; targets.forEach((v) => tlist.push(v)); } },
     removeTarget(id) { targets.delete(id); tlist.length = 0; targets.forEach((v) => tlist.push(v)); for (const st of S) if (st.ps === id) st.ps = null; },
     targets: () => tlist.slice(),
-    // No target: the cup flies SWING.dryFly m along the aim, drops, and reels back.
+    // No target: the line flies SWING.dryFly m along the aim, drops, and reels back.
     dryFire(side, from, dir) {
       const st = S[sideOf(side)];
       st.dryDir.set(dir.x, dir.y, dir.z);
       if (st.dryDir.lengthSq() < 1e-9) st.dryDir.set(0, 0, -1); else st.dryDir.normalize();
       st.dryFrom.set(from.x, from.y, from.z);
-      st.dryStart = true; // the next update starts it from the muzzle
+      st.dryStart = true; // the next update starts it from the wrist
       st.dry = 0; st.ret = -1;
-      cupOut[sideOf(side)] = true; // the launcher shows an empty muzzle from this frame on
+      cupOut[sideOf(side)] = true; // dim the wrist light immediately
     },
     update,
     setVisible(v) {
       visible = !!v;
       if (!visible) { ropeMesh.visible = cupMesh.visible = retMesh.visible = false; ropeMesh.count = cupMesh.count = retMesh.count = 0; }
     },
-    // Loonie unlocks: a gold strand at 30, a golden cup at 60
+    // Loonie unlocks: a gold strand at 30, a golden tip at 60
     setStyle(bank) {
       stripe = bank >= GAME.unlocks.stripe ? 1 : 0; goldCup = bank >= GAME.unlocks.cup ? 1 : 0;
       ropeMat.uniforms.uStripe.value = stripe; cupMat.uniforms.uGold.value = goldCup;

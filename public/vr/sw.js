@@ -2,7 +2,7 @@
 // index.html registers it with scope "./". A plain classic worker (no modules, no importScripts), so every browser runs it.
 // VERSION must equal VERSION in js/config.js (qa/vr/pwa.mjs checks it). A new VERSION makes a new cache and drops the old one.
 
-const VERSION = "1.35.0";
+const VERSION = "1.36.0";
 const PREFIX = "fullswing-";
 const CACHE = PREFIX + VERSION;
 
@@ -32,7 +32,6 @@ const PRECACHE = [
   "./fonts/barlow-condensed-500.woff2",
   "./fonts/barlow-condensed-700.woff2",
   "./fonts/barlow-condensed-800.woff2",
-  "./art/keyart.webp",
   "./art/sky.webp",
   "./art/windows.webp",
   "./art/murals.webp",
@@ -42,8 +41,6 @@ const PRECACHE = [
   "./art/cutscene/city.webp",
   "./art/cutscene/king.webp",
   "./art/cutscene/clogs.webp",
-  "./art/cutscene/hero.webp",
-  "./art/cutscene/swing.webp",
   "./art/cutscene/king-awake.webp",
   "./art/cutscene/finale.webp",
   "./anim/locomotion.json",

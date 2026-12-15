@@ -371,11 +371,13 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
       varying vec3 vW; varying float vY; varying vec3 vC; varying float vL; varying vec3 vR; varying vec2 vAx; varying float vRad;
       void main() {
         if (aLvl < 0.004) { ${OFF} }
-        vec3 axis = aBase + vec3(0.0, position.y * aDim.y, 0.0);
+        // Above the rooftops, keep the marker near the roof it belongs to.
+        float above = smoothstep(25.,105.,cameraPosition.y - aBase.y);
+        vec3 axis = aBase + vec3(0., position.y * aDim.y * (1. - .86*above), 0.);
         // wider with height, and never thinner than a pixel or two from far away
-        float rr = max(aDim.x * (1.0 + 0.5 * position.y), distance(axis, cameraPosition) * 0.006);
+        float rr = max(aDim.x * (1.0 + 0.5 * position.y), distance(axis, cameraPosition) * mix(.006, .002, above));
         vec3 dir = vec3(position.x, 0.0, position.z);
-        vW = axis + dir * rr; vY = position.y; vC = aCol; vL = aLvl; vR = dir; vAx = aBase.xz; vRad = rr;
+        vW = axis + dir * rr; vY = position.y; vC = aCol; vL = aLvl*(1.-.64*above); vR = dir; vAx = aBase.xz; vRad = rr;
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
     fragmentShader: `
@@ -1116,7 +1118,7 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
   function unlocked(th) {
     sfx("unlock");
     const U_ = GAME.unlocks;
-    toast(th === U_.stripe ? "Loonie bank " + th + ". Your ropes have a gold stripe." : th === U_.cup ? "Loonie bank " + th + ". Your plunger cups are gold." : th === U_.launcher ? "Loonie bank " + th + ". You have the Golden Plunger." : "Loonie bank " + th + ". Every flush has fireworks.");
+    toast(th === U_.stripe ? "Loonie bank " + th + ". Your ropes have a gold stripe." : th === U_.cup ? "Loonie bank " + th + ". Your line tips are gold." : th === U_.launcher ? "Loonie bank " + th + ". Your wrist guards are gold." : "Loonie bank " + th + ". Every flush has fireworks.");
   }
 
   // A pump: the toilet spurts and the fountain sinks a little. The third one flushes.
@@ -2142,7 +2144,7 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
     if (beamDirty) { beams.a.aLvl.needsUpdate = true; beamDirty = false; }
     if (ringDirty) { rings.a.aC.needsUpdate = rings.a.aN.needsUpdate = rings.a.aF.needsUpdate = true; ringDirty = false; }
     if (splatT > 0) { splatT = Math.max(0, splatT - dt); splatMat.uniforms.uAmt.value = splatT / 0.6; splat.visible = splatT > 0; }
-    swingWind(dt);
+    if (!flatKind()) swingWind(dt); // The chase camera has screen-edge streaks and shoe trails.
     fxUpdate();
   }
   // a fast rope leaves a few cream crescents behind the body. Reuse the particle pool.

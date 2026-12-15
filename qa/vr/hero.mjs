@@ -590,7 +590,7 @@ try {
   await reset(page);
   await page.evaluate(() => { G.test.uiPress("exit"); __h.step(5); });
   const out = await page.evaluate(() => ({ mode: G.mode, parent: G.camera.parent === G.rig, vis: G.hero.root.visible, on: G.test.flat().on, view: document.body.dataset.view || "" }));
-  check(out.mode === "title" && out.parent && !out.vis && !out.on && out.view === "", "Exit gives the camera back to the rig and hides the hero", out);
+  check(out.mode === "title" && out.parent && out.vis && !out.on && out.view === "", "Exit returns the camera to the rig and displays the live title character", out);
   await page.evaluate(() => { document.querySelector("#playFlat").click(); });
   await waitFor(page, () => G.mode === "desktop", null, 60000);
   await step(page, 90);

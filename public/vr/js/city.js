@@ -870,6 +870,17 @@ export function generate(seed = WORLD.seed) {
       colliders.push({ type: "cyl", id: colliders.length, x, z, r: MAST_R, y0: t.y1, y1: r2(t.y1 + h), tag: "antenna", bid: b.id });
     }
   }
+  // The first mission and its title share a real, walkable lookout.
+  // Resolve from the tower bounds so alternate city seeds still work.
+  const tower = buildings.find(b => b.x === 11 && b.z === 136 && b.h === 180);
+  let perch = null;
+  if (tower) {
+    const t = tower.tiers[tower.tiers.length-1], size = 3.2;
+    const cx = t.minX + .45, cz = t.minZ + .45, base = t.y1, y = base + 8;
+    perch = { x: cx - 1, y, z: cz - .68, cx, cz, base, size, yaw: 1.27 };
+    colliders.push({ type: "box", id: colliders.length, minX: cx-size/2, maxX: cx+size/2,
+      minZ: cz-size/2, maxZ: cz+size/2, minY: base, maxY: y, tag: "building", bid: tower.id });
+  }
   Q = makeQueries(colliders);
   const arena = pickArena(buildings, start, [goldRing, ...clogs, ...loonies, ...trials.map((t) => t.start), ...safe], Q);
 
@@ -881,7 +892,7 @@ export function generate(seed = WORLD.seed) {
 
   return {
     seed, bounds: { ...B }, shoreZ: SHORE,
-    buildings, colliders,
+    buildings, colliders, perch,
     streets: { xs: XS.slice(), zs: ZS.slice(), width: WORLD.street, avenues: AVENUES.map((a) => ({ ...a })) }, parks,
     districts: DISTRICTS.map((d) => ({ ...d })),
     needle, dome: { x: DOME.x, z: DOME.z, r: DOME.r, h: DOME.h }, expressway: { ...XWAY },

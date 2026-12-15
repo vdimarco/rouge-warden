@@ -240,7 +240,7 @@ async function run(w, h, touch) {
     const longest = [...new Set(Object.values(table).flat())].reduce((a, b) => (b.length > a.length ? b : a));
     const toastEl = document.querySelector(".fs-toast"), probe = toastEl.cloneNode(false);
     toastEl.parentNode.appendChild(probe);
-    const all = "Loonie bank 120. Your plunger cups are gold. Every flush has fireworks. You have the Golden Plunger. Keep swinging, there are more clogs.".split(" ");
+    const all = "Loonie bank 120. Your line tips are gold. Every flush has fireworks. Your wrist guards are gold. Keep swinging, there are more clogs.".split(" ");
     let text = "";
     for (let n = 1; n <= all.length; n++) { probe.textContent = text = all.slice(0, n).join(" "); if (LAY.lineCount(probe) >= 2) break; }
     const lines = LAY.lineCount(probe);

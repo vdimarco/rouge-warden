@@ -62,7 +62,7 @@ export const CRIME_LINES = {
   tanker: ["A sludge tanker is leaking! It'll flood the block!", "That tanker is about to blow!"],
   thief: ["Stop, thief!", "A purse snatcher! Get him!"],
 };
-export const QUIPS = ["Nobody expects the plunger.", "That's a clean sweep.", "Flushed out!", "All in a day's plunge.", "Back to the sewer with you."];
+export const QUIPS = ["Caught you!", "That's a clean sweep.", "Flushed out!", "All in a day's plunge.", "Back to the sewer with you."];
 // Gauntlet round n (1, 2, ...): { goons, brutes, pace, windup }
 export function gauntletRound(n) {
   const G = JOB.gauntlet;
@@ -112,10 +112,10 @@ export const JOB_LINES = {
   gauntlet: "The Gauntlet: wave after wave. How long can you last?",
   taxi: "A fare! Get them across town, fast.",
   thief: "Stop, thief! A goon grabbed a purse. Run him down!",
-  sludge: "Mission 1: catch the runner before he blows the Market drain!",
+  sludge: "Catch the runner before he reaches the drain.",
   mugging: "Three goons are mugging someone. Stop them!",
   getaway: "Rope the getaway car to stop it, then deal with the crew.",
-  tanker: "Plug the leak with your plunger (rope it three times) and beat the crew.",
+  tanker: "Hit the leak three times with your wrist lines and beat the crew.",
   lid: "The lid is rattling. Stand on it until it seats.",
   gust: "A gust is kicking up. Swing through it three times.",
   wheel: "A wheel got loose. Get on the ground in front of it.",
@@ -772,7 +772,7 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
       A.timer -= dt;
       const D = A.data, crew = combat.group("job", crewScratch), left = crew.reduce((n, q) => n + (combat.alive(q) ? 1 : 0), 0), sealed = D.seals >= JOB.tanker.seals;
       if (!sealed && (D.glugT -= dt) <= 0) { D.glugT = 1.6; emit({ type: "leak", x: D.leak.x, y: D.leak.y, z: D.leak.z }); }
-      if (sealed && left === 0) { emit({ type: "say", line: "Tanker's stable. A plunger patch works every time." }); end(true, "sealed"); return; }
+      if (sealed && left === 0) { emit({ type: "say", line: "Tanker's stable. That patch should hold." }); end(true, "sealed"); return; }
       if (A.timer <= 0) { end(false, "flood"); return; }
       const what = (sealed ? "Leak sealed" : "Seal the leak: " + D.seals + "/" + JOB.tanker.seals) + (left ? ", " + left + " goons left" : "");
       A.card = card("SLUDGE TANKER " + fmt(A.timer), what, sealed ? crew.find((q) => combat.alive(q)) || D.leak : D.leak, { short: fmt(A.timer), n: left });

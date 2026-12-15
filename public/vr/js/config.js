@@ -2,7 +2,7 @@
 // Plain data with no imports, so the Node tests and the page share it.
 // Units are metres and seconds. Y is up, street level is y = 0, and the lake lies to the south (+z).
 
-export const VERSION = "1.35.0";
+export const VERSION = "1.36.0";
 export const SAVE_KEY = "plungerd.vr.v1";
 export const PACKAGE_ID = "com.cottagearcade.fullswing";
 
@@ -212,7 +212,7 @@ export const GAME = {
 // order; the first is the gold ring, as in the spoken tutorial. A headset keeps the spoken tutorial. "of": a live count.
 export const TRAINING = {
   mouse: [
-    { id: "rope", text: "Swing at the gold ring", keys: ["LEFT MOUSE", "OR E"], line: 0 },
+    { id: "rope", text: "Hold to swing", keys: ["LEFT MOUSE", "OR E"], line: 0 },
     { id: "swing", text: "Let go when the ring says GO", keys: ["RELEASE"], line: 1 },
     { id: "again", text: "Swing again before you land", keys: ["LEFT MOUSE", "OR E"], line: 2 },
     { id: "reel", text: "Reel in", keys: ["HOLD SHIFT"], line: 3 },
@@ -222,7 +222,7 @@ export const TRAINING = {
     { id: "plunge", text: "Plunge a clog: rope it, then pump", keys: ["F", "F", "F"], of: 3, line: 7 },
   ],
   pad: [
-    { id: "rope", text: "Swing at the gold ring", keys: ["RT"], line: 0 },
+    { id: "rope", text: "Hold to swing", keys: ["RT"], line: 0 },
     { id: "swing", text: "Let go when the ring says GO", keys: ["RELEASE RT"], line: 1 },
     { id: "again", text: "Swing again before you land", keys: ["RT"], line: 2 },
     { id: "reel", text: "Reel in", keys: ["HOLD LB"], line: 3 },
@@ -253,38 +253,38 @@ export const COLORS = {
 // LINES_HANDS, LINES_DESKTOP, LINES_PAD and LINES_PHONE keep the same keys and order, so ui.sayLine(group, i, kind) can pick the
 // right words. The three flat tables also have a wall group: the first wall line.
 export const LINES = {
-  intro: ["Shoes off. Plunger up.", "Hear that? Something is backing up.", "Shoot the crack. Hold the trigger.", "Now pull back hard.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Shoot it. Hold the trigger.", "Now pull back hard. Hold on!"],
+  intro: ["Shoes off. Wrists up.", "Hear that? Something is backing up.", "Shoot the crack. Hold the trigger.", "Now pull back hard.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Shoot it. Hold the trigger.", "Now pull back hard. Hold on!"],
   tutorial: ["Shoot the gold ring. Hold the trigger.", "Swing out. Let go at the bottom.", "Shoot again before you land.", "Squeeze the grip to reel in.", "Pull back hard to yank.", "Push the right stick to turn.", "Look at your left wrist.", "That green light is a clog. Plunge it."],
   clog: ["That's a clog. Plunge it.", "Pull back hard. Like you mean it.", "Flushed.", "The city thanks you. Quietly."],
   king: ["Twelve clogs. One King.", "The King is on the Needle.", "Rip his pipes off.", "Flushed. For good this time.", "He felt that one.", "He is getting angry."],
   splash: ["The lake is not a shortcut.", "Back to the roof."],
 };
 export const LINES_HANDS = {
-  intro: ["Shoes off. Plunger up.", "Hear that? Something is backing up.", "Pinch at the crack. Keep pinching.", "Now pull your hand back hard.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Pinch at it. Keep pinching.", "Now pull your hand back hard. Hold on!"],
+  intro: ["Shoes off. Wrists up.", "Hear that? Something is backing up.", "Pinch at the crack. Keep pinching.", "Now pull your hand back hard.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Pinch at it. Keep pinching.", "Now pull your hand back hard. Hold on!"],
   tutorial: ["Pinch at the gold ring. Keep pinching.", "Swing out. Open your fingers at the bottom.", "Pinch again before you land.", "Make a fist to reel in.", "Pull your hand back hard to yank.", "Tap the arrows on your wrist to turn.", "Look at your left wrist.", "That green light is a clog. Plunge it."],
   clog: LINES.clog, king: LINES.king, splash: LINES.splash,
 };
 // Mouse and keys. The game picks the building, so the lines say look at it and let go when the ring says GO.
 export const LINES_DESKTOP = {
-  intro: ["Shoes off. Plunger up.", "Hear that? Something is backing up.", "Aim at the crack. Hold the left mouse button.", "Now press F to yank.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Aim at it. Hold the left mouse button.", "Now press F to yank. Hold on!"],
-  tutorial: ["Look at the gold ring. Hold the left mouse button.", "Swing out. Let go when the ring says GO.", "Swing again before you land.", "Hold Shift to reel in.", "Press F to yank.", "Move the mouse to look around.", "Your score is at the top of the screen.", "That green light is a clog. Look at it and swing."],
+  intro: ["Shoes off. Wrists up.", "Hear that? Something is backing up.", "Aim at the crack. Hold the left mouse button.", "Now press F to yank.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Aim at it. Hold the left mouse button.", "Now press F to yank. Hold on!"],
+  tutorial: ["Hold the left mouse button.", "Swing out. Let go when the ring says GO.", "Swing again before you land.", "Hold Shift to reel in.", "Press F to yank.", "Move the mouse to look around.", "Your score is at the top of the screen.", "That green light is a clog. Look at it and swing."],
   clog: ["That's a clog. Look at it and swing.", "Press F three times to pump.", "Flushed.", "The city thanks you. Quietly."],
   king: LINES.king, splash: LINES.splash,
   wall: ["On the wall. W and S climb, A and D go along it. Space jumps off."],
 };
 // A game pad. The words fit an Xbox pad and a PlayStation pad: trigger, bumper, stick and "the bottom button".
 export const LINES_PAD = {
-  intro: ["Shoes off. Plunger up.", "Hear that? Something is backing up.", "Aim at the crack. Hold the right trigger.", "Now press the right bumper to yank.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Aim at it. Hold the right trigger.", "Now press the right bumper to yank. Hold on!"],
-  tutorial: ["Look at the gold ring. Hold the right trigger.", "Swing out. Let go when the ring says GO.", "Swing again before you land.", "Hold the left bumper to reel in.", "Press the right bumper to yank.", "Push the right stick to look around.", "Your score is at the top of the screen.", "That green light is a clog. Look at it and swing."],
+  intro: ["Shoes off. Wrists up.", "Hear that? Something is backing up.", "Aim at the crack. Hold the right trigger.", "Now press the right bumper to yank.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Aim at it. Hold the right trigger.", "Now press the right bumper to yank. Hold on!"],
+  tutorial: ["Hold the right trigger.", "Swing out. Let go when the ring says GO.", "Swing again before you land.", "Hold the left bumper to reel in.", "Press the right bumper to yank.", "Push the right stick to look around.", "Your score is at the top of the screen.", "That green light is a clog. Look at it and swing."],
   clog: ["That's a clog. Look at it and swing.", "Press the right bumper three times to pump.", "Flushed.", "The city thanks you. Quietly."],
   king: LINES.king, splash: LINES.splash,
   wall: ["On the wall. Push the left stick to climb. Press the bottom button to jump off."],
 };
 // Phone play: one tap swings, the rope lets go by itself, and a rope on a clog plunges by itself.
 export const LINES_PHONE = {
-  intro: ["Shoes off. Plunger up.", "Hear that? Something is backing up.", "Tap the crack.", "It plunges by itself.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Tap it.", "It plunges by itself. Hold on!"],
-  tutorial: ["Hold Swing or tap a building.", "Release on gold. Swipe up to flip.", "Swing again before you land.", "The rope reels you in by itself.", "Tap the next building while you fly.", "Drag on the right side to look around.", "Your score is at the top of the screen.", "That green light is a clog. Tap it to plunge."],
-  clog: ["That's a clog. Tap it to plunge.", "Hold on. It plunges by itself.", "Flushed.", "The city thanks you. Quietly."],
+  intro: ["Shoes off. Wrists up.", "Hear that? Something is backing up.", "Tap the crack.", "The line pulls you through.", "Clear the space around you.", "Give yourself some room.", "The toilet is overflowing! Tap it.", "The line pulls you through. Hold on!"],
+  tutorial: ["Hold Swing or tap a building.", "Release on gold. Swipe up to flip or down to dive.", "Swing again before you land.", "The rope reels you in by itself.", "Tap the next building while you fly.", "Drag on the right side to look around.", "Your score is at the top of the screen.", "That green light is a clog. Tap it to plunge."],
+  clog: ["That's a clog. Tap it to plunge.", "Hold on. The line pulls you through.", "Flushed.", "The city thanks you. Quietly."],
   king: LINES.king, splash: LINES.splash,
   wall: ["On the wall. Left thumb climbs. JUMP jumps off."],
 };

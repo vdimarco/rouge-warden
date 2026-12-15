@@ -261,6 +261,71 @@ body.in-flight:has(#phoneControls:not([hidden])) #launchPraise { top: 32%; }
 body.in-flight #phoneControls .phone-target.arrow[data-kind="swing"] { opacity: .6; }
 body.in-flight:has(.fs-sub.on) #phoneControls:not(.holding) .phone-hint { opacity: 0; }
 @media (max-height: 500px) {
-  body.in-flight:has(#phoneControls:not([hidden])) #launchPraise { top: 68%; }
+  body.in-flight:has(#phoneControls:not([hidden])) #launchPraise { top:27%; }
   body.in-flight:has(#phoneControls:not([hidden])) #launchCue { top: 76%; }
+}
+
+/* Frame the live deck between the wordmark and play controls. */
+#title .stage .tone {
+  background:linear-gradient(180deg,#190f3038,transparent 25% 54%,#100b21cc 86%,#100a1e);
+}
+#title .stage .tone::before { height:22%; opacity:.25; }
+#title .stage .tone::after { height:32%; opacity:.25; }
+#title .bottom { max-width:410px; }
+#title .logo h1 { gap:.19em; font-size:min(15vw,10vh); }
+#title .logo h1 .l1::after { background:var(--paper); background-clip:text; }
+#title .logo h1 .l2::after { background:var(--yellow); background-clip:text; }
+#title .load[aria-valuenow="100"] { display:none; }
+#title .menu .row { display:grid; grid-template-columns:1fr 1fr; width:100%; gap:7px; }
+#title .row .btn {
+  min-height:44px; font-size:18px; padding:5px 3px 1px; transform:skew(-5deg);
+  border:1px solid #fff7dcac; background:#130d23c7; color:#fff9ec; box-shadow:none;
+}
+#title .row .btn:hover { color:var(--yellow); border-color:currentColor; }
+#title .btn.flat { width:100%; font-size:clamp(20px,4vh,30px); }
+#title .note:not(#note) {
+  font:600 15px/1.25 var(--ui); color:#fff6e4; background:none; border:none;
+  box-shadow:none; text-shadow:0 2px 2px var(--ink); padding:0; transform:none;
+}
+@media (orientation:landscape) {
+  body #title {
+    flex-direction:row; align-items:center; justify-content:space-between;
+    padding-inline:max(5vw,env(safe-area-inset-left)) max(5vw,env(safe-area-inset-right));
+  }
+  #title .stage .tone { background:linear-gradient(95deg, transparent 25%, #190c261c 45%, #140c24db 88%); }
+  #title .logo { width:46%; align-self:flex-start; margin-top:3vh; }
+  #title .logo h1 { font-size:min(7.7vw,13vh); }
+  #title .bottom { width:44%; margin-block:auto; }
+}
+@media (orientation:portrait) and (max-height:735px) {
+  body[data-device="touch"] #title { padding-block:calc(var(--sat) + 2vh) calc(var(--sab) + 8px); }
+  #title .menu, body[data-device="touch"] #title .bottom { gap:7px; }
+  #title .btn.flat { min-height:48px; font-size:23px; padding-block:4px; }
+  #title footer, #title .note:not(#note) { font-size:13px; }
+}
+
+/* Present a single tutorial cue at a time and keep the line clear of text. */
+body:is(.on-deck,.in-flight):has(#phoneControls:not([hidden])) #fsHud .fs-train-now,
+body.on-deck #phoneControls .phone-target[data-kind="swing"] { display:none; }
+body.on-deck:has(.fs-toast.on,.phone-coach:not([hidden])) #fsHud .fs-sub,
+body.in-flight:has(#phoneControls:not([hidden])) #fsHud:has(.fs-toast.on) .fs-sub,
+body.in-flight:has(.fs-sub.on,.fs-toast.on) #phoneControls .phone-hint { opacity:0; }
+#phoneControls .phone-coach p {
+  width:auto; max-width:32vw; padding:6px 10px; text-align:center; line-height:1.2;
+}
+#phoneControls .phone-coach b { margin:0 auto 2px; font-size:16px; }
+body.on-deck #phoneControls .phone-coach p:first-child { width:auto; }
+body.in-flight:has(#phoneControls:not([hidden])) #fsHud .fs-top {
+  background:#160f248f; border-color:#ffe7af44;
+}
+/* Keep the current task readable without opening the whole checklist. */
+body:is(.on-deck,.in-flight) #fsHud .fs-train li:not(.now) { display:none; }
+body:is(.on-deck,.in-flight):has(#phoneControls:not([hidden])) #fsHud .fs-toast {
+  top:calc(var(--sat) + 113px);
+}
+@media (max-height:500px) {
+  body:is(.on-deck,.in-flight):has(#phoneControls:not([hidden])) #fsHud .fs-toast {
+    top:calc(var(--sat) + 65px); max-width:calc(100vw - 34px);
+  }
+  body.in-flight:has(#phoneControls:not([hidden])):has(#launchPraise:not([hidden])) #fsHud .fs-toast { opacity:0; }
 }

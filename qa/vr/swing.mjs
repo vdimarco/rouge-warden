@@ -1,6 +1,6 @@
 // Checks the ropes and hands under IWER (an emulated Meta Quest 3): aim assist (the exact ray, the cone search, special
 // targets with the snap cone and the pipe normal rule, hysteresis), the reticle's constant 1.5° size, firing and the
-// rope's instanced draw, the dry fire, reeling, a yank, snap and smooth turns, the launcher tip, and hand tracking
+// rope's instanced draw, the dry fire, reeling, a yank, snap and smooth turns, the line origin, and hand tracking
 // (the glove joints, a pinch that fires, the palm gate).
 // Run from the repo root: NODE_PATH=/opt/node22/lib/node_modules node qa/vr/swing.mjs   (SHOTS=<dir> saves pictures)
 import {
@@ -113,7 +113,7 @@ try {
   check(sp.bld === null && sp.spec && sp.spec.id === "clog:99" && sp.ret.visible && sp.ret.special === 1 && !sp.retBld.visible, "special mode skips the city and shows the reticle only on special targets", { bld: sp.bld, spec: sp.spec && sp.spec.id, ret: sp.ret, retBld: sp.retBld });
   check(!sp.gone || sp.gone.id !== "clog:99", "removeTarget takes a special target away", sp.gone);
 
-  // 4. the pipe normal rule: a pipe takes a cup only from within 60° of its outward normal
+  // 4. the pipe normal rule: a pipe catches the line only from within 60° of its outward normal
   const pipe = await page.evaluate(() => {
     const HIT = {};
     let d = null;
@@ -130,7 +130,7 @@ try {
       const r = __fresh(d);
       out[deg] = r ? r.id : null;
     }
-    // the cup faces along the pipe's normal
+    // the tip faces along the pipe's normal
     G.ropes.addTarget({ id: "pipe:9", tag: "pipe", pos, radius: 1.5, normal: tilt(30) });
     const r = __fresh(d), n = tilt(30);
     out.normal = r && Math.hypot(r.nx - n.x, r.ny - n.y, r.nz - n.z) < 1e-6;
@@ -204,26 +204,26 @@ try {
   const f0 = (await state(page)).frame;
   await controller(page, "right", { trigger: 1 });
   await frames(page, 2);
-  const flying = await page.evaluate(() => ({ st: G.test.state().ropes[1].state, cup: G.ropes.info().cups[1], plunger: G.hands.info().hands[1].plunger }));
+  const flying = await page.evaluate(() => ({ st: G.test.state().ropes[1].state, cup: G.ropes.info().cups[1], hand: G.hands.info().hands[1] }));
   for (let i = 0; i < 40 && (await state(page)).ropes[1].state !== "attached"; i++) await frames(page, 1);
   await frames(page, 2);
   const att = await page.evaluate(() => {
     const st = G.test.state(), ri = G.ropes.info(), t = G.hands.tip(1);
-    return { rope: st.ropes[1], info: ri, tip: t.toArray(), plunger: G.hands.info().hands[1].plunger, count: G.ropes.meshes.ropes.count };
+    return { rope: st.ropes[1], info: ri, tip: t.toArray(), hand: G.hands.info().hands[1], count: G.ropes.meshes.ropes.count };
   });
   const evA = await newEvents(page, f0);
   const cupP = att.info.cups[1].pos, anc = att.rope.anchor, ro = att.info.ropes[1];
-  check(pre.plunger && flying.st === "flying" && flying.cup.visible && !flying.plunger, "a shot hides the loaded plunger and a cup flies out", { pre, flying });
+  check(pre.ready && !pre.plunger && flying.st === "flying" && flying.cup.visible && !flying.hand.ready && !flying.hand.plunger, "the wrist light dims as the line flies out", { pre, flying });
   check(att.rope.state === "attached" && evA.some((e) => e.type === "fire" && e.side === 1) && evA.some((e) => e.type === "attach" && e.side === 1), "the trigger fires the rope and it attaches", { rope: att.rope.state, events: evA.map((e) => e.type) });
-  check(Math.hypot(cupP[0] - anc.x, cupP[1] - anc.y, cupP[2] - anc.z) < 0.01 && near(att.info.cups[1].out[0], -1, 1e-6), "the stuck cup sits at rope.anchor and faces along rope.normal", { cup: att.info.cups[1], anchor: anc });
-  check(att.count >= 1 && ro.segs >= 1 && Math.hypot(ro.to[0] - att.tip[0], ro.to[1] - att.tip[1], ro.to[2] - att.tip[2]) < 0.3 && Math.hypot(ro.from[0] - anc.x, ro.from[1] - anc.y, ro.from[2] - anc.z) < 3, "the rope instances run from the cup to the launcher tip", { segs: ro.segs, count: att.count, from: ro.from, to: ro.to, tip: att.tip });
+  check(Math.hypot(cupP[0] - anc.x, cupP[1] - anc.y, cupP[2] - anc.z) < 0.01 && near(att.info.cups[1].out[0], -1, 1e-6), "the line tip sits at rope.anchor and faces along rope.normal", { cup: att.info.cups[1], anchor: anc });
+  check(!att.hand.ready && !att.hand.plunger && att.count >= 1 && ro.segs >= 1 && Math.hypot(ro.to[0] - att.tip[0], ro.to[1] - att.tip[1], ro.to[2] - att.tip[2]) < 0.3 && Math.hypot(ro.from[0] - anc.x, ro.from[1] - anc.y, ro.from[2] - anc.z) < 0.01, "the rope runs from the anchor to the wrist without a gap", { segs: ro.segs, count: att.count, from: ro.from, to: ro.to, tip: att.tip });
   // the comic look: every one of these is drawn twice, the second time as an ink outline (back faces pushed out), and the twins keep step
   const twins = await page.evaluate(() => {
     const names = (m) => m.children.map((c) => c.name);
     const rt = G.ropes.meshes.ropes.children[0];
     return { ropes: names(G.ropes.meshes.ropes), cups: names(G.ropes.meshes.cups), launchers: names(G.hands.meshes.launchers), gloves: names(G.hands.meshes.joints), ropeTwin: rt ? rt.count : -1, ropeCount: G.ropes.meshes.ropes.count };
   });
-  check(twins.ropes.includes("ropes:outline") && twins.cups.includes("cups:outline") && twins.launchers.includes("launchers:outline") && twins.gloves.includes("gloves:outline") && twins.ropeTwin === twins.ropeCount, "the ropes, cups, launchers and gloves each have an ink outline twin, and the rope's twin draws as many segments as the rope", twins);
+  check(twins.ropes.includes("ropes:outline") && twins.cups.includes("cups:outline") && twins.launchers.includes("launchers:outline") && twins.gloves.includes("gloves:outline") && twins.ropeTwin === twins.ropeCount, "the ropes, tips, wrist plates and gloves each have an ink outline twin, and the rope's twin draws as many segments as the rope", twins);
   // pixels: a point on the rope a metre from the tip, drawn and then hidden. While held, G.frame stands still and the
   // loop only renders, so the clock steps it.
   await page.evaluate(() => G.test.hold(true));
@@ -278,8 +278,8 @@ try {
   await frames(page, 2);
   const back = await page.evaluate(() => ({ st: G.test.state().ropes[1].state, cup: G.ropes.info().cups[1] }));
   await frames(page, 15);
-  const home = await page.evaluate(() => ({ cup: G.ropes.info().cups[1], plunger: G.hands.info().hands[1].plunger, count: G.ropes.meshes.ropes.count }));
-  check(back.st === "idle" && back.cup.back && !home.cup.visible && home.plunger && home.count === 0, "let go: the cup zips back to the launcher and it is loaded again", { back, home });
+  const home = await page.evaluate(() => ({ cup: G.ropes.info().cups[1], hand: G.hands.info().hands[1], count: G.ropes.meshes.ropes.count }));
+  check(back.st === "idle" && back.cup.back && !home.cup.visible && home.hand.ready && !home.hand.plunger && home.count === 0, "the line retracts to the wrist and the light turns on again", { back, home });
 
   /* ---------------- the dry fire ---------------- */
   await page.evaluate((S) => G.test.teleport(S.x, S.y, S.z), S);
@@ -299,8 +299,8 @@ try {
   const top = out.reduce((m, q) => (q.dry && q.y > m.y ? q : m), { y: -1e9 });
   const drop = out.filter((q) => q.dry && q.t > top.t);
   check(evD.some((e) => e.type === "dry" && e.side === 1) && !evD.some((e) => e.type === "fire"), "a shot at nothing is a dry fire", evD.map((e) => e.type));
-  check(peak.d > 5 && peak.d < 7.6, "the dry cup flies about SWING.dryFly (6 m) out", { peak });
-  check(drop.length > 3 && drop[drop.length - 1].y < top.y - 0.5 && out[out.length - 1].vis === false, "then it drops, and reels back into the launcher", { top: top.y, drop: drop.map((q) => q.y.toFixed(2)), last: out[out.length - 1] });
+  check(peak.d > 5 && peak.d < 7.6, "the loose line flies about SWING.dryFly (6 m) out", { peak });
+  check(drop.length > 3 && drop[drop.length - 1].y < top.y - 0.5 && out[out.length - 1].vis === false, "then it drops, and reels back to the wrist", { top: top.y, drop: drop.map((q) => q.y.toFixed(2)), last: out[out.length - 1] });
 
   /* ---------------- turning ---------------- */
   await page.evaluate((S) => G.test.teleport(S.x, S.y, S.z), S);
@@ -332,7 +332,7 @@ try {
   check(vg.strength > 0.5 && vg.innerFov < 100, "smooth turning narrows the vignette", vg);
   await page.evaluate(() => { G.settings.turn = "snap"; });
 
-  /* ---------------- the launcher tip follows the controller ---------------- */
+  /* ---------------- the line origin follows the controller ---------------- */
   const tipAt = async (pos) => {
     await controller(page, "right", { pos, quat: [0, 0, 0, 1] });
     await frames(page, 2);
@@ -342,13 +342,17 @@ try {
   const dT = [tb.tip[0] - ta.tip[0], tb.tip[1] - ta.tip[1], tb.tip[2] - ta.tip[2]], dW = [tb.w.x - ta.w.x, tb.w.y - ta.w.y, tb.w.z - ta.w.z];
   const ahead = [ta.tip[0] - ta.aim.aimPos.x, ta.tip[1] - ta.aim.aimPos.y, ta.tip[2] - ta.aim.aimPos.z];
   const along = ahead[0] * ta.aim.aimDir.x + ahead[1] * ta.aim.aimDir.y + ahead[2] * ta.aim.aimDir.z;
-  check(Math.hypot(dT[0] - dW[0], dT[1] - dW[1], dT[2] - dW[2]) < 1e-4 && along > 0.05 && along < 0.15 && Math.hypot(...ahead) < 0.15, "the launcher tip follows the controller, 5–15 cm ahead along the aim", { dT, dW, along });
+  check(Math.hypot(dT[0] - dW[0], dT[1] - dW[1], dT[2] - dW[2]) < 1e-4 && along > 0.05 && along < 0.15 && Math.hypot(...ahead) < 0.15, "the line origin follows the controller, 5–15 cm ahead along the aim", { dT, dW, along });
   await head(page, { pos: [0, 1.6, 0], quat: axisQuat([1, 0, 0], -0.35) });
   await controller(page, "left", { pos: [-0.14, 1.36, -0.33], quat: mulQuat(axisQuat([0, 1, 0], 0.25), axisQuat([1, 0, 0], 0.2)) });
   await controller(page, "right", { pos: [0.14, 1.36, -0.33], quat: mulQuat(axisQuat([0, 1, 0], -0.25), axisQuat([1, 0, 0], 0.2)) });
   await frames(page, 2);
-  const lau = await page.evaluate(() => ({ info: G.hands.info(), calls: G.test.renderInfo() }));
-  check(lau.info.launchers === 2 && lau.info.hands.every((h) => h.mode === "launcher" && h.plunger), "two launchers draw, each with a loaded plunger", lau.info);
+  const lau = await page.evaluate(() => {
+    const model = G.hands.meshes.launchers.geometry;
+    model.computeBoundingBox();
+    return { info: G.hands.info(), front: model.boundingBox.min.z };
+  });
+  check(lau.front >= -0.101 && lau.info.launchers === 2 && lau.info.hands.every((h) => h.mode === "launcher" && h.ready && !h.plunger), "both gloves are ready with nothing protruding beyond the line origin", lau);
   await shot(page, "swing-launchers");
   await page.evaluate(() => { G.hands.setHearts(1); G.hands.glow("trigger"); G.hands.setStyle(100); G.ropes.setStyle(60); });
   await frames(page, 2);
@@ -379,7 +383,7 @@ try {
     out.info = G.hands.info();
     return out;
   });
-  check(gl.count === 50 && gl.visible && gl.finite && gl.off < 0.05 && gl.info.hands.every((h) => h.mode === "hand"), "hand tracking draws 50 glove joints (one instanced draw) and a launcher on each hand", gl);
+  check(gl.count === 50 && gl.visible && gl.finite && gl.off < 0.05 && gl.info.hands.every((h) => h.mode === "hand" && !h.plunger), "hand tracking draws 50 glove joints (one instanced draw) and a wrist plate on each hand", gl);
   await head(page, { pos: [0, 1.6, 0], quat: axisQuat([1, 0, 0], -0.35) });
   await frames(page, 2);
   await shot(page, "swing-hands");
@@ -390,9 +394,9 @@ try {
   await hand(page, "right", { pose: "pinch", pinch: 1 });
   for (let i = 0; i < 40 && (await state(page)).ropes[1].state !== "attached"; i++) await frames(page, 1);
   await frames(page, 2);
-  const hp = await page.evaluate(() => ({ rope: G.test.state().ropes[1], ri: G.ropes.info().ropes[1], tip: G.hands.tip(1).toArray(), plunger: G.hands.info().hands[1].plunger }));
+  const hp = await page.evaluate(() => ({ rope: G.test.state().ropes[1], ri: G.ropes.info().ropes[1], tip: G.hands.tip(1).toArray(), hand: G.hands.info().hands[1] }));
   const evH = await newEvents(page, fh);
-  check(hp.rope.state === "attached" && evH.some((e) => e.type === "fire" && e.side === 1) && hp.ri.segs >= 1 && Math.hypot(hp.ri.to[0] - hp.tip[0], hp.ri.to[1] - hp.tip[1], hp.ri.to[2] - hp.tip[2]) < 0.3 && !hp.plunger, "a pinch fires from the hand launcher and the rope attaches", { rope: hp.rope.state, events: evH.map((e) => e.type), segs: hp.ri.segs });
+  check(hp.rope.state === "attached" && evH.some((e) => e.type === "fire" && e.side === 1) && hp.ri.segs >= 1 && Math.hypot(hp.ri.to[0] - hp.tip[0], hp.ri.to[1] - hp.tip[1], hp.ri.to[2] - hp.tip[2]) < 0.3 && !hp.hand.ready && !hp.hand.plunger, "pinching attaches the line from the wrist", { rope: hp.rope.state, events: evH.map((e) => e.type), segs: hp.ri.segs });
   await head(page, { pos: [0, 1.6, 0], quat: [0, 0, 0, 1] });
   await shot(page, "swing-hand-rope");
   await hand(page, "right", { pose: "default", pinch: 0 });
