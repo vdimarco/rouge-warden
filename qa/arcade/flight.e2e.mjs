@@ -152,13 +152,18 @@ async function exercise(page, { touch, mode }) {
   await landed(page, 0);
   await page.evaluate(() => document.fonts.ready);
   if (mode === '3d') await page.waitForSelector('#flight[data-ready="3d"]', { state: 'attached' });
+  const route = () => page.locator('#flight').evaluate((el) => [el.dataset.route, el.dataset.seed]);
   await explore();
   await inFlight(page, mode);
+  const outward = await route();
+  assert.equal(outward[0].split('/').length, 5);
+  assert.match(outward[1], /^\d+$/);
   await landed(page, 1);
 
   if (touch) {
     await swipe(page, -1);
     await inFlight(page, mode);
+    assert.deepEqual(await route(), outward, 'reversing regenerated the crossing');
     await landed(page, 0);
     await pinch(page);
     await swipe(page, 1);
@@ -179,11 +184,16 @@ async function exercise(page, { touch, mode }) {
     await page.mouse.wheel(0, -120);
   }
   await inFlight(page, mode);
+  const returning = await route();
+  if (!touch) assert.deepEqual(returning, outward, 'the return lost its scenery');
   await landed(page, 0);
 
   // Reverse before the next chapter owns the caption. Never wrap to the end.
   await explore();
   await inFlight(page, mode, true);
+  const fresh = await route();
+  assert.notEqual(fresh[0], returning[0], 'reused the previous trip');
+  assert.notEqual(fresh[1], returning[1], 'reused the previous seed');
   await page.keyboard.press('PageUp');
   await landed(page, 0);
 
