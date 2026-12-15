@@ -47,6 +47,7 @@ const stick = { x: 0, y: 0 };
 let stickTimer = 0;
 let wish = { x: 0, y: -1 };
 let pose = "";
+let hideRunner = false;
 const keys = new Set();
 const active = new Map();
 let dragged = false;
@@ -788,84 +789,43 @@ function placeCard(s, fr, name, boost) {
   s.y = foot + s.hz - box.bottom * px * scale;
 }
 function ndcY(vp, x, y, z) {
-  const cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
-  const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
-  return cy / cw;
+  const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+  return (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w;
 }
-function yForNdc(vp, x, z, ndc) {
-  const a = vp[1] * x + vp[9] * z + vp[13];
-  const b = vp[5];
-  const c = vp[3] * x + vp[11] * z + vp[15];
-  const d = vp[7];
-  const den = b - ndc * d;
-  return Math.abs(den) < 1e-8 ? 0 : (ndc * c - a) / den;
+function yForNdc(vp, x, z, n) {
+  const d = vp[5] - n * vp[7];
+  return Math.abs(d) < 1e-8 ? 0 : (n * (vp[3] * x + vp[11] * z + vp[15]) - (vp[1] * x + vp[9] * z + vp[13])) / d;
 }
-// Opaque corners of the 20 idle slices, in each 12×10 cell. The hair is the highest of these on screen;
-// the drawn shoes sit about 3.7 art px above the lowest corner, which is the part of the sole the street covers.
-const STACK_BOX = [
-  3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6,
-  0, 11, 0, 7, 0, 11, 0, 7, 0, 11, 0, 7, 0, 11, 0, 7, 0, 11, 0, 7, 0, 11, 0, 7,
-  2, 9, 0, 8, 2, 9, 2, 8, 2, 9, 2, 8, 3, 8, 2, 9, 3, 8, 2, 7, 4, 7, 3, 6,
-];
-// The hack card follows the idle stack's hair and shoes at this yaw. The side feet are the low
-// corners of a wide card, so the centre of the sole is not the bottom the player sees.
+const STACK_BOX = [3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,0,11,0,7,0,11,0,7,0,11,0,7,0,11,0,7,0,11,0,7,0,11,0,7,2,9,0,8,2,9,2,8,2,9,2,8,3,8,2,9,3,8,2,7,4,7,3,6];
 function placeHack(s, fr, vp) {
-  const px = (TILE / 16) * RUNNER_SCALE;
-  const artH = renderer.view.artH || 1;
-  const artOf = (wx, wy, wz) => (0.5 - ndcY(vp, wx, wy, wz) * 0.5) * artH;
-  const x = player.x * TILE, z = player.y * TILE;
-  const foot = artOf(x, 0, z);
-  const shx = 6 * px, shz = 5 * px;
-  const c = -Math.cos(head), sn = Math.sin(head);
-  const edge = (pix, n, half) => (0.5 - (pix + 0.5) / n) * 2 * half;
+  const px = (TILE / 16) * RUNNER_SCALE, artH = renderer.view.artH || 1;
+  const art = (wx, wy, wz) => (0.5 - ndcY(vp, wx, wy, wz) * 0.5) * artH;
+  const x = player.x * TILE, z = player.y * TILE, foot = art(x, 0, z);
+  const c = -Math.cos(head), sn = Math.sin(head), hx0 = 6 * px, hz0 = 5 * px;
   let top = Infinity, bot = -Infinity;
   for (let i = 0; i < 20; i++) {
     const wy = (i + 0.5) * STACK_STEP * px;
-    for (const col of [STACK_BOX[i * 4], STACK_BOX[i * 4 + 1]]) {
-      for (const row of [STACK_BOX[i * 4 + 2], STACK_BOX[i * 4 + 3]]) {
-        const lx = edge(col, 12, shx), lz = edge(row, 10, shz);
-        const ay = artOf(x + lx * c - lz * sn, wy, z + lx * sn + lz * c);
-        if (ay < top) top = ay;
-        if (ay > bot) bot = ay;
-      }
+    for (const col of [STACK_BOX[i * 4], STACK_BOX[i * 4 + 1]]) for (const row of [STACK_BOX[i * 4 + 2], STACK_BOX[i * 4 + 3]]) {
+      const lx = (0.5 - (col + 0.5) / 12) * 2 * hx0, lz = (0.5 - (row + 0.5) / 10) * 2 * hz0;
+      const ay = art(x + lx * c - lz * sn, wy, z + lx * sn + lz * c);
+      if (ay < top) top = ay;
+      if (ay > bot) bot = ay;
     }
   }
-  // The near sole corner projects below the shoe that actually draws. Never below the foot point.
-  const targetTop = top;
-  // The near sole corner of the stack projects below the shoe that draws. Never below the foot point.
-  let targetBot = bot - 3.7;
-  if (targetBot > foot) targetBot = foot;
-  const wide = 0.5 / (9 / 24);
-  // The shoes are the centre columns of the last opaque row. The arm tips are not the sole.
-  const aHair = 1 - 5 / 32, aShoe = 1 - 28.5 / 32;
-  const hairX = [6.5 / 24, 14.5 / 24];
-  const arm = 1 - 16.5 / 32;
-  const lowX = [8.5 / 24, 12.5 / 24, 6.5 / 24, 18.5 / 24];
-  const lowY = [aShoe, aShoe, arm, arm];
-  const alongZ = Math.abs(Math.sin(yaw * Math.PI / 180)) > Math.abs(Math.cos(yaw * Math.PI / 180));
-  let yHair = yForNdc(vp, x, z, 1 - 2 * targetTop / artH);
-  let yShoe = yForNdc(vp, x, z, 1 - 2 * targetBot / artH);
-  for (let k = 0; k < 8; k++) {
-    const scale = Math.max(0.05, (yHair - yShoe) / ((aHair - aShoe) * 32 * px));
-    const hx = 12 * px * scale * wide;
-    const yAt = (aC) => yShoe + (aC - aShoe) / (aHair - aShoe) * (yHair - yShoe);
-    const at = (aC, aY) => {
-      const off = (aC - 0.5) * 2 * hx;
-      return artOf(x + (alongZ ? 0 : off), yAt(aY), z + (alongZ ? off : 0));
-    };
-    let hair = Infinity, shoe = -Infinity;
-    for (const aC of hairX) { const hy = at(aC, aHair); if (hy < hair) hair = hy; }
-    for (let i = 0; i < lowX.length; i++) { const sy = at(lowX[i], lowY[i]); if (sy > shoe) shoe = sy; }
-    const mid = (yHair + yShoe) / 2;
-    const per = (artOf(x, mid + 4, z) - artOf(x, mid, z)) / 4;
-    if (Math.abs(per) < 1e-6) break;
-    yHair -= (hair - targetTop) / per;
-    yShoe -= (shoe - targetBot) / per;
-  }
+  const portrait = artH > (renderer.view.artW || 1);
+  let targetBot = Math.min(foot, bot - 3.7);
+  if (portrait) targetBot -= Math.max(0, -Math.cos(yaw * Math.PI / 180)) * 1.5;
+  const yHair = yForNdc(vp, x, z, 1 - 2 * (top - 1) / artH);
+  const yShoe = yForNdc(vp, x, z, 1 - 2 * targetBot / artH);
+  const aHair = 1 - 5 / 32, aShoe = 1 - 29 / 32;
   const scale = Math.max(0.05, (yHair - yShoe) / ((aHair - aShoe) * 32 * px));
+  const wide = portrait ? 0.9 : 1.15;
   s.hx = 12 * px * scale * wide;
   s.hz = 16 * px * scale;
   s.y = yShoe - (aShoe - 0.5) * 32 * px * scale;
+  const yr = yaw * Math.PI / 180;
+  const shift = (0.5 - 10.5 / 24) * 2 * s.hx * -Math.sin(yr);
+  if (Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr))) s.z += shift; else s.x += shift;
 }
 function stackKey() {
   if (pose === "run" || (pose !== "idle" && moving)) return "runner_stack_run_" + (Math.floor(time * 8) % 2);
@@ -974,7 +934,7 @@ function scene() {
         s.orient = Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr)) ? 1 : 2;
         aim(s, cam, s.uv);
       }
-      runner.push(s);
+      if (!hideRunner) runner.push(s);
     } else if (s.kind === 3 && s.sign >= 1) {
       const meta = world.signs[s.sign - 1];
       const on = override[s.sign - 1] !== false;
@@ -1140,7 +1100,7 @@ function scene() {
       rest.push(ringSlot);
     }
   }
-  if (!flatPose()) pushStack(runner);
+  if (!flatPose() && !hideRunner) pushStack(runner);
   // Searchlight pools for the clean look: x, y in tiles, the catch radius, and how red the meter has it.
   const spots = new Float32Array(16);
   let spotN = 0;
@@ -1535,6 +1495,7 @@ window.__test = {
     return r ? { x: r.x, y: r.y, z: r.z, hx: r.hx, uv: r.uv } : null;
   },
   setPose: (name) => { pose = name || ""; },
+  hideRunner: (on) => { hideRunner = !!on; },
   setHeading: (deg) => { head = deg * Math.PI / 180; },
   outline: () => shownOutline,
   hack: () => ({ held: hack.held, flash: hack.flash, cool: hack.cool, holding }),
