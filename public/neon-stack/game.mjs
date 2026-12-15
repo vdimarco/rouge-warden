@@ -774,11 +774,7 @@ const shadowSlot = {
   x: 0, z: 0, y: 0, hx: 0, hz: 0, uv: [0, 0, 0, 0],
   kind: 1, sign: -1, bid: -1, low: true, orient: 0,
 };
-const outlineSlot = {
-  x: 0, z: 0, y: 0, hx: 0, hz: 0, uv: [0, 0, 0, 0],
-  kind: 1, sign: 2, bid: -1, low: true, orient: 2,
-};
-// Flat cards and the outline ring share the stack's ground slice and its crown height.
+// Flat cards share the stack's ground slice and its crown height.
 function placeCard(s, fr, name, boost) {
   const px = (TILE / 16) * RUNNER_SCALE;
   const box = RUNNER_BOX[name];
@@ -1063,25 +1059,7 @@ function scene() {
       rest.push(ringSlot);
     }
   }
-  if (!flatPose()) {
-    pushStack(runner);
-    const name = runnerFrame();
-    const fr = world.frames[name];
-    const s = outlineSlot;
-    s.x = player.x * TILE;
-    s.z = player.y * TILE;
-    placeCard(s, fr, name, 1);
-    const yr = yaw * Math.PI / 180;
-    const facingCam = Math.cos(yr - head);
-    const faceOn = Math.abs(facingCam);
-    s.hx *= 0.7 + 0.3 * faceOn;
-    if (facingCam < -0.4) s.hx *= 0.72;
-    s.orient = Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr)) ? 1 : 2;
-    s.sign = 2;
-    aim(s, cam, frameUV(name, facing < 0));
-    // The clean look outlines by depth; the sign-coloured rim card would only paint a halo over it.
-    if (!heist.on) runner.push(s);
-  }
+  if (!flatPose()) pushStack(runner);
   // Searchlight pools for the clean look: x, y in tiles, the catch radius, and how red the meter has it.
   const spots = new Float32Array(16);
   let spotN = 0;

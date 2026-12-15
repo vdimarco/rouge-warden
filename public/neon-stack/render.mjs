@@ -14,7 +14,6 @@ out vec3 vW;
 flat out float vKind;
 flat out float vSign;
 flat out float vOrient;
-flat out vec4 vRect;
 out vec2 vCorner;
 void main() {
   float upright = step(0.5, i2.w);
@@ -40,7 +39,6 @@ void main() {
   vec2 uvA = vec2(i1.y, i1.z);
   vec2 uvB = vec2(i1.w, i2.x);
   vUV = mix(uvA, uvB, aC);
-  vRect = vec4(min(uvA, uvB), max(uvA, uvB));
   vKind = i2.y;
   vSign = i2.z;
   vOrient = i2.w;
@@ -55,8 +53,6 @@ uniform sampler2D uAtlas;
 uniform vec3 uSun;
 uniform vec3 uHaze;
 uniform float uTile;
-uniform vec3 uOutline;
-uniform float uOutlineOn;
 uniform vec2 uCam;
 uniform vec2 uRunner;
 uniform float uLook;
@@ -71,7 +67,6 @@ in vec3 vW;
 flat in float vKind;
 flat in float vSign;
 flat in float vOrient;
-flat in vec4 vRect;
 in vec2 vCorner;
 layout(location=0) out vec4 o;
 
@@ -306,33 +301,12 @@ vec4 clean(vec4 t) {
 void main() {
   vec4 t = texture(uAtlas, vUV);
   float runner = step(abs(vKind - 1.0), 0.25);
-  // Flat slices stay unoutlined: a halo on every 12x10 cell stacks into a solid fill.
-  // The ring is one upright card (sign 2), body discarded, same 2px reach as the flat poses.
-  if (runner > 0.5 && vSign > 1.5 && t.a >= 0.5) discard;
   // The contact shadow (sign -1): the footprint in wet-street ink, drawn under slice 0.
+  // Body slices keep alpha 0 so the composite pass can ring the real silhouette. A per-slice
+  // halo on the 12x10 cells stacks into a solid sign-coloured fill, so transparent texels discard.
   if (runner > 0.5 && vSign < -0.5) {
     if (t.a < 0.5) discard;
     o = vec4(vec3(18.0, 18.0, 26.0) / 255.0, 1.0);
-    return;
-  }
-  if (runner > 0.5 && t.a < 0.5) {
-    if (uOutlineOn < 0.5 || vOrient < 0.5) discard;
-    vec2 one = vec2(1.0 / 1024.0);
-    vec2 lo = vRect.xy + one * 0.5;
-    vec2 hi = vRect.zw - one * 0.5;
-    int reach = 2;
-    float edge = 0.0;
-    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
-      int ax = x < 0 ? -x : x;
-      int ay = y < 0 ? -y : y;
-      int cheb = ax > ay ? ax : ay;
-      if (cheb < 1 || cheb > reach) continue;
-      vec2 s = vUV + one * vec2(float(x), float(y));
-      if (s.x < lo.x || s.y < lo.y || s.x > hi.x || s.y > hi.y) continue;
-      edge = max(edge, texture(uAtlas, s).a);
-    }
-    if (edge < 0.5) discard;
-    o = vec4(uOutline, 1.0);
     return;
   }
   if (t.a < 0.5) discard;
@@ -346,7 +320,7 @@ void main() {
   float neon = step(0.25, hi - lo) * step(0.45, hi);
   vec3 dark = vec3(0.290, 0.282, 0.322);
   if (runner > 0.5) {
-    if (uLook > 0.5 && vOrient < 0.5) { o = vec4(runnerLook(vSign, vCorner), 1.0); return; }
+    if (uLook > 0.5 && vOrient < 0.5) { o = vec4(runnerLook(vSign, vCorner), 0.0); return; }
     if (uLook > 0.5) {
       // The sprite in the palette: an orange hoodie with amber highlights, skin, slate trousers, ink boots.
       float l = dot(t.rgb, vec3(0.299, 0.587, 0.114));
@@ -356,12 +330,12 @@ void main() {
       if (cyan) c = E_CYAN;
       else if (warm) c = l > 0.66 ? E_ORG : l > 0.5 ? vec3(232.0, 183.0, 150.0) / 255.0 : vec3(190.0, 74.0, 47.0) / 255.0;
       else c = l > 0.4 ? E_FOG : l > 0.22 ? E_SLATE : l > 0.12 ? E_NAVY : E_INK;
-      o = vec4(c, 1.0);
+      o = vec4(c, 0.0);
       return;
     }
     // Stack slices carry their height in vSign (0 feet, 1 hood): low slices sit in shade.
     if (vOrient < 0.5) col *= mix(0.86, 1.0, smoothstep(0.0, 0.5, vSign));
-    o = vec4(col, 1.0);
+    o = vec4(col, 0.0);
     return;
   }
   vec3 ink = vec3(0.102, 0.102, 0.133);
@@ -594,6 +568,8 @@ uniform vec4 uHalo[8];
 uniform vec4 uHaloC[8];
 uniform highp float uTime;
 uniform float uLook;
+uniform vec3 uOutline;
+uniform float uOutlineOn;
 uniform highp sampler2D uDepth;
 uniform vec2 uPlanes;
 in vec2 vUV;
@@ -652,6 +628,26 @@ void main() {
   col = streak(col, pix, uHalo[4], uHaloC[4], gap, ground);
   col = streak(col, pix, uHalo[5], uHaloC[5], gap, ground);
   col = mix(col, night(col), uGrade);
+  // Scene checks: a 1 px ring in the nearest sign's colour, on the outside of the runner only.
+  // Same depth gate as the clean look's ink outline, so a crack between two slices does not light up,
+  // and the side facing the sign is one pixel, not a halo shifted off the figure.
+  if (uOutlineOn > 0.5) {
+    ivec2 p = ivec2(pix);
+    ivec2 sz = textureSize(uAlb, 0);
+    if (texelFetch(uAlb, p, 0).a > 0.5) {
+      float z = lin(pix);
+      float gate = max(6.0, z * 0.035);
+      float jump = 0.0;
+      ivec2 d4[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+      for (int i = 0; i < 4; i++) {
+        ivec2 q = p + d4[i];
+        if (q.x < 0 || q.y < 0 || q.x >= sz.x || q.y >= sz.y) continue;
+        if (texelFetch(uAlb, q, 0).a > 0.5) continue;
+        jump = max(jump, z - lin(vec2(q)));
+      }
+      if (jump > gate) col = uOutline;
+    }
+  }
   o = vec4(col, 1.0);
 }`;
 
@@ -836,8 +832,8 @@ export function createRenderer(canvas) {
       for (const name of names) out[name] = gl.getUniformLocation(prog, name);
       return out;
     };
-    stackU = loc(stackProg, ["uVP", "uHead", "uSun", "uHaze", "uTile", "uOutline", "uOutlineOn", "uCam", "uRunner", "uFade", "uL", "uC", "uI", "uAtlas", "uLook", "uSpot", "uSpotN", "uCamR", "uCamU"]);
-    compU = loc(compProg, ["uAlb", "uDrop", "uSmog", "uHalo", "uHaloC", "uTime", "uGrade", "uLook", "uDepth", "uPlanes"]);
+    stackU = loc(stackProg, ["uVP", "uHead", "uSun", "uHaze", "uTile", "uCam", "uRunner", "uFade", "uL", "uC", "uI", "uAtlas", "uLook", "uSpot", "uSpotN", "uCamR", "uCamU"]);
+    compU = loc(compProg, ["uAlb", "uDrop", "uSmog", "uHalo", "uHaloC", "uTime", "uGrade", "uLook", "uOutline", "uOutlineOn", "uDepth", "uPlanes"]);
     blitU = loc(blitProg, ["uBack", "uArt"]);
   }
   function uploadAtlas() {
@@ -900,8 +896,6 @@ export function createRenderer(canvas) {
     gl.uniform3fv(stackU.uSun, api.sun);
     gl.uniform3fv(stackU.uHaze, api.haze);
     gl.uniform1f(stackU.uTile, api.tile || 32);
-    gl.uniform3fv(stackU.uOutline, api.outline || [0, 0, 0]);
-    gl.uniform1f(stackU.uOutlineOn, api.outlineOn || 0);
     gl.uniform2fv(stackU.uCam, api.camXZ || [0, 0]);
     gl.uniform2fv(stackU.uRunner, api.runnerXZ || [0, 0]);
     gl.uniform1fv(stackU.uFade, api.fade);
@@ -998,6 +992,8 @@ export function createRenderer(canvas) {
     gl.uniform1f(compU.uTime, scene.time);
     gl.uniform1f(compU.uGrade, scene.grade ?? 1);
     gl.uniform1f(compU.uLook, scene.look || 0);
+    gl.uniform3fv(compU.uOutline, scene.outline || [0, 0, 0]);
+    gl.uniform1f(compU.uOutlineOn, scene.outlineOn || 0);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, alb.dep);
     gl.uniform1i(compU.uDepth, 1);
