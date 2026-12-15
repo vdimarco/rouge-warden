@@ -65,11 +65,17 @@ btn("view").onclick(); m.reset();
 assert.equal(m.sample(0.016).view, false, "reset clears a view edge");
 
 /* ---------------- Center shows only while motion aim is on ---------------- */
-assert.equal(btn("center").hidden, false, "motion aim is on after PLAY, so Center shows (sensors granted)");
+const orient = () => send(win, "deviceorientation", { alpha: 0, beta: 55, gamma: 0 });
+assert.equal(btn("center").hidden, true, "grant alone cannot confirm motion aim");
+send(win, "deviceorientation", { alpha: null, beta: 55, gamma: 0 });
+assert.equal(btn("motion").attrs["aria-pressed"], "false", "a partial sensor sample cannot aim");
+orient();
+assert.equal(btn("center").hidden, false, "the first usable sample enables Center");
 btn("motion").onclick();
 assert.equal(btn("center").hidden, true, "Center hides when motion aim goes off");
 assert.equal(btn("motion").attrs["aria-pressed"], "false");
 btn("motion").onclick(); await new Promise((r) => setTimeout(r, 0));
+orient();
 assert.equal(btn("center").hidden, false, "Center shows again when motion aim comes back");
 assert.equal(btn("motion").attrs["aria-pressed"], "true");
 btn("center").onclick();
@@ -78,8 +84,38 @@ assert(/yellow/i.test(said) && !/green/i.test(said), "the hint after Center name
 win.DeviceOrientationEvent.requestPermission = async () => "denied"; win.DeviceMotionEvent.requestPermission = async () => "denied";
 btn("motion").onclick(); btn("motion").onclick(); await new Promise((r) => setTimeout(r, 0));
 assert.equal(btn("center").hidden, true, "Center stays hidden when the sensors are denied");
-win.DeviceOrientationEvent.requestPermission = async () => "granted"; win.DeviceMotionEvent.requestPermission = async () => "granted";
+win.DeviceMotionEvent.requestPermission = async () => "granted";
+await m.start(); orient();
+assert.equal(btn("motion").attrs["aria-pressed"], "false", "motion without orientation cannot aim");
+assert.match(el(".phone-hint").textContent, /Drag the right side/);
+win.DeviceOrientationEvent.requestPermission = async () => "granted";
+win.DeviceMotionEvent.requestPermission = async () => "denied";
+await m.start(); orient();
+assert.equal(btn("motion").attrs["aria-pressed"], "true", "orientation alone can aim");
+m.tap(1); send(win, "devicemotion", { acceleration: { z: 8 } });
+assert.equal(m.sample(.016).yank, 0, "denied acceleration cannot trigger a yank");
+m.reset();
 await m.start();
+btn("motion").onclick(); orient();
+assert.equal(btn("motion").attrs["aria-pressed"], "false", "a late sample cannot revive a cancelled request");
+win.DeviceOrientationEvent.requestPermission = async () => "granted"; win.DeviceMotionEvent.requestPermission = async () => "granted";
+await m.start(); orient();
+
+// Neutral SWING presses alternate. Resume the queued wrist once, then
+// alternate from there. Existing canvas taps still target the free wrist.
+function swingPad() {
+  const pointer = { pointerId: 100, clientX: 300, clientY: 650 };
+  send(btn("swing"), "pointerdown", pointer);
+  const sample = m.sample(.016);
+  send(win, "pointerup", pointer);
+  m.released(); m.sample(.016);
+  assert(sample.fires[sample.padSide]);
+  return sample.padSide;
+}
+assert.deepEqual([swingPad(), swingPad(), swingPad()], [1, 0, 1]);
+m.regrip(1);
+assert.deepEqual([swingPad(), swingPad()], [1, 0]);
+m.reset();
 
 /* ---------------- the safe window and the ring ---------------- */
 // a portrait phone, 400 by 800: the frame, the top buttons, the pills, a spoken line, the SWING panel
@@ -285,6 +321,8 @@ assert.deepEqual(vibrated, [[9000, 15]], "buzz vibrates again after use(true)");
 const said2 = () => el(".phone-hint").textContent;
 win.DeviceOrientationEvent.requestPermission = async () => "denied"; win.DeviceMotionEvent.requestPermission = async () => "denied";
 m.reset(); await m.start();
+assert.match(said2(), /Motion unavailable/);
+m.climbing(true); m.climbing(false);
 const resting = said2();
 assert(/^Left thumb moves\. Right thumb swings/.test(resting), "with motion aim off the resting hint says which thumb does what: " + resting);
 m.climbing(true);
@@ -294,7 +332,7 @@ assert.equal(said2(), resting, "off the wall the hint goes back to the resting l
 m.climbing(true); m.tap(1); m.climbing(false);
 assert(/^Swinging/.test(said2()), "a tap that swung the hero off the wall keeps the swing line: " + said2());
 win.DeviceOrientationEvent.requestPermission = async () => "granted"; win.DeviceMotionEvent.requestPermission = async () => "granted";
-m.reset(); await m.start();
+m.reset(); await m.start(); orient();
 const motion = said2();
 assert(/^Point the phone/.test(motion), "with motion aim on the resting hint says to point the phone: " + motion);
 m.climbing(true); m.climbing(false);

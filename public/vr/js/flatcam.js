@@ -191,7 +191,11 @@ export function createFlatCam(camera, city) {
       const widePhone = flags?.phone && camera.aspect > 1;
       const extension = flags?.skyline ? .16 : widePhone ? .82 : 2.6;
       const length = flags?.deck ? 3.55 : flags?.skyline ? full - .65 * smooth(.26, 1, flight) * smooth(70, 145, py) : full;
-      const reach = boom.step(length + (airborne ? extension * smooth(11, 16, hs) : 0), dt);
+      // In shallow landscape a steep dive foreshortens the rider. Ease
+      // closer on the existing collision-tested arm, then open for landing.
+      const closing = widePhone && flags.skyline && airborne && !fp
+        ? .94 * smooth(12,35,-P.vel.y) * smooth(8,34,py) : 0;
+      const reach = boom.step(length - closing + (airborne ? extension * smooth(11, 16, hs) : 0), dt);
       const extraLift = rise.step(airborne ? (widePhone ? .73 : 1.15) * smooth(8, 14, hs) : 0, dt);
       const arm = reach * (1 - (1 - ARM_UP) * smooth(0, PITCH_MAX, S.pitch));
       // its angle: the view's while you look down; above the default it bends smoothly toward the floor over the head

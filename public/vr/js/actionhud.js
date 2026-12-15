@@ -59,7 +59,7 @@ const CSS = `
 #actGoal{position:fixed;left:0;top:0;z-index:12;pointer-events:none;transform:translate(-50%,-115%);padding:3px 12px 2px;background:#ffd84a;border:3px solid #140a18;box-shadow:4px 4px 0 #140a18;font-family:var(--comic,"Bangers",Impact,"Arial Black",sans-serif);color:#140a18;text-align:center;white-space:nowrap}
 #actGoal[hidden]{display:none}
 #actGoal b{display:block;font-size:22px;line-height:1;letter-spacing:.06em}
-#actGoal small{display:block;margin-top:1px;font-size:16px;line-height:1;letter-spacing:.04em}
+#actGoal small{display:block;white-space:pre-line;margin-top:1px;font-size:16px;line-height:1;letter-spacing:.04em}
 #actGoal small.closing{color:#1f8a3a}
 #actGoal small.behind{color:#e8402a}
 #actGoal.off{transform:translate(-50%,-50%)}
@@ -176,11 +176,11 @@ export function createActionHud() {
       const gg = s.on && s.goal;
       if (!gg) { goal.hidden = true; shown.g = ""; }
       else {
-        const key = gg.off + "|" + gg.name + "|" + gg.dist + "|" + gg.trend;
+        const key = gg.off + "|" + gg.name + "|" + gg.dist + "|" + gg.trend + "|" + gg.cue;
         if (key !== shown.g) {
           shown.g = key; goal.hidden = false;
           goalName.textContent = gg.name;
-          goalSub.textContent = gg.dist + " m" + (gg.trend ? " · " + gg.trend : "");
+          goalSub.textContent = gg.dist + " m" + (gg.cue ? "\n" + gg.cue : "") + (gg.trend && (!gg.cue || !s.phone) ? "\n" + gg.trend : "");
           goalSub.className = gg.trend === "CLOSING" ? "closing" : gg.trend === "FALLING BEHIND" ? "behind" : "";
           goal.classList.toggle("off", !!gg.off);
         }

@@ -28,9 +28,16 @@ export function createCues() {
   const desktop = matchMedia("(pointer:fine)").matches;
   let streak = 0,
     best = Number(read(prefix + "best", 0)) || 0;
-  let enabled = read(prefix + "prompts", true) !== false;
-  let audioOn =
-    read(prefix + "sound", read(SAVE_KEY, {})?.settings?.sound ?? read("arcade.sound", true)) !== false;
+  const city = read(SAVE_KEY, {})?.settings || {};
+  const sharedSound = () => read(SAVE_KEY + ".sound", city.sound ?? read("arcade.sound", true)) !== false;
+  let linked = read(prefix + "linked", true) !== false;
+  let audioOn = linked ? sharedSound() : read(prefix + "sound", sharedSound()) !== false;
+  let enabled = read(SAVE_KEY + ".cue", city.cue ?? read(prefix + "prompts", true)) !== false;
+  const motionMedia = matchMedia("(prefers-reduced-motion:reduce)");
+  const legacy = city.verse === "calm" || city.verse === "off" ? "calm" : "system";
+  let motion = read(prefix + "motion", city.motionPreference ?? legacy);
+  // Skyline has two camera treatments. Both Off and Calm use the steady camera.
+  if (motion === "off") motion = "calm";
   if (desktop) {
     guide.innerHTML = "Hold Space to swing &nbsp; · &nbsp; <b>Release on gold</b>";
     get("moves").textContent =
@@ -38,8 +45,15 @@ export function createCues() {
   }
   function update() {
     prompts.hidden = !enabled;
+    get("timing").textContent = enabled
+      ? "Hold to swing. Release on gold to boost and build a streak."
+      : "Hold to swing. Lift on the upswing to boost and build a streak.";
+    get("syncSound").setAttribute("aria-pressed", String(linked));
+    get("syncSound").textContent = linked ? "Sound linked to city" : "Ride sound only";
+    get("rideMotion").textContent = motion === "calm" ? "Calm motion" : motion === "full" ? "Full motion" : "Motion · System";
+    get("rideMotion").setAttribute("aria-label", "Comic motion. " + get("rideMotion").textContent);
     for (const [id, name, on] of [
-      ["hints", "Prompts", enabled],
+      ["hints", "Release cue", enabled],
       ["sound", "Sound", audioOn],
     ]) {
       const el = get(id);
@@ -50,7 +64,7 @@ export function createCues() {
   update();
   get("hints").onclick = () => {
     enabled = !enabled;
-    save(prefix + "prompts", enabled);
+    save(SAVE_KEY + ".cue", enabled);
     update();
   };
   function notify(message, caption) {
@@ -67,9 +81,25 @@ export function createCues() {
     get sound() {
       return audioOn;
     },
+    get reduced() {
+      return motion === "system" ? motionMedia.matches : motion === "calm";
+    },
+    cycleMotion() {
+      motion = motion === "system" ? "calm" : motion === "calm" ? "full" : "system";
+      save(prefix + "motion", motion);
+      update();
+    },
+    toggleSoundLink() {
+      linked = !linked;
+      save(prefix + "linked", linked);
+      if (linked) audioOn = sharedSound();
+      else save(prefix + "sound", audioOn);
+      update();
+      return audioOn;
+    },
     toggleSound() {
       audioOn = !audioOn;
-      save(prefix + "sound", audioOn);
+      save(linked ? SAVE_KEY + ".sound" : prefix + "sound", audioOn);
       update();
       return audioOn;
     },

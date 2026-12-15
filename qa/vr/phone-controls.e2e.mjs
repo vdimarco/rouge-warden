@@ -18,7 +18,10 @@ function phone({ touch, fine }) {
   Object.defineProperty(navigator, "getGamepads", { value: () => [] });
   Object.defineProperty(navigator, "maxTouchPoints", { get: () => (touch ? 5 : 0) });
   const listen = window.addEventListener.bind(window);
-  window.addEventListener = (type, ...args) => { if (type !== "deviceorientation" && type !== "devicemotion") listen(type, ...args); };
+  window.addEventListener = (type, ...args) => {
+    if (type === "deviceorientation") window.__orient = () => args[0]({ alpha: 0, beta: 60, gamma: 0 });
+    else if (type !== "devicemotion") listen(type, ...args);
+  };
   window.__sensors = "denied";
   window.DeviceOrientationEvent.requestPermission = () => Promise.resolve(window.__sensors);
   window.DeviceMotionEvent.requestPermission = () => Promise.resolve(window.__sensors);
@@ -190,7 +193,7 @@ async function hintStates() {
     const s = sub.getBoundingClientRect(), b = bottom.getBoundingClientRect(), h = hint.getBoundingClientRect();
     out.push({ name, text: hint.textContent, lines: Math.round((h.height - 14) / 18.4), gap: +(b.top - (s.bottom + 27)).toFixed(1) });
   };
-  window.__sensors = "granted"; await M.start(); read("motion aim on");
+  window.__sensors = "granted"; await M.start(); window.__orient(); read("motion aim on");
   window.__sensors = "denied"; await M.start(); read("motion aim off");
   M.miss(1, true); read("the rope is kept"); M.miss(1, false); read("nothing in reach");
   const center = document.querySelector("[data-action=center]"); center.hidden = false; center.click(); read("centered"); center.hidden = true;
@@ -228,15 +231,18 @@ try {
     const kbd = (s) => [...s.querySelectorAll("kbd")].map((k) => k.textContent.trim());
     const by = (k) => secs.find((s) => s.dataset.for === k);
     const first = () => [...d.querySelectorAll("h3")].map((h) => { const b = h.getBoundingClientRect(); return { t: Math.round(b.top), l: Math.round(b.left), name: h.textContent.trim() }; }).sort((a, b) => a.t - b.t || a.l - b.l)[0].name;
+    const initial = d.scrollTop === 0 && document.activeElement.id === "howTitle" &&
+      by("touch").querySelector("li").getBoundingClientRect().bottom < d.getBoundingClientRect().bottom;
     const order = {};
     for (const dev of ["", "touch", "mouse", "pad"]) { if (dev) document.body.dataset.device = dev; else delete document.body.dataset.device; order[dev || "none"] = first(); }
-    delete document.body.dataset.device;
+    document.body.dataset.device = "touch";
     return {
-      open: d.open, heads: secs.map((s) => s.querySelector("h3").textContent.trim()), keys: kbd(by("mouse")), text: d.textContent,
+      initial, open: d.open, heads: secs.map((s) => s.querySelector("h3").textContent.trim()), keys: kbd(by("mouse")), text: d.textContent,
       kbdText: by("mouse").textContent, padText: by("pad").textContent, touchText: by("touch").textContent, order,
       wide: d.scrollWidth > d.clientWidth + 1,
     };
   });
+  check(how.initial, "How to play opens on its heading and first touch instruction");
   check(how.open && JSON.stringify(how.heads) === JSON.stringify(["Headset controllers", "Hands", "Keyboard and mouse", "Game pad", "Phone and touch"]), "How to play has five sections: headset controllers, hands, keyboard and mouse, game pad, phone and touch", how.heads);
   check(["Shift", "F", "Space", "E", "Q", "V", "Tab", "M"].every((k) => how.keys.includes(k)), "the keyboard section names Shift, F, Space, E, Q, V, Tab and M", how.keys);
   check(/pinch/i.test(how.text) && /Shift/.test(how.text), "the dialog still has the words pinch and Shift (boot.mjs needs them)");
@@ -274,7 +280,7 @@ try {
     G.ui.closePause(); G.test.step(1 / 60, 3);
     return { ids, text, panel, state: G.state };
   });
-  join(comfort.panel === "comfort" && comfort.ids.some((i) => i.startsWith("aim:")) && !/Rope trigger|Release cue/.test(comfort.text) && !comfort.ids.some((i) => /^(hold|cue):/.test(i)) && comfort.state === "play", "the Comfort page on a phone keeps Aim assist and shows no Rope trigger and no Release cue", comfort);
+  join(comfort.panel === "comfort" && comfort.ids.some((i) => i.startsWith("aim:")) && comfort.ids.includes("cue:off") && comfort.ids.includes("verse:system") && !comfort.ids.some((i) => /^(hold|preset):/.test(i)) && comfort.state === "play", "phone comfort offers timing and system motion without headset presets or trigger bindings", comfort);
 
   /* ---------------- sizes, both layouts, motion aim on and off ---------------- */
   const SIZES = [[390, 844, "portrait"], [844, 390, "landscape"], [360, 740, "narrow portrait"]];
@@ -283,7 +289,7 @@ try {
     await main.waitForFunction((a) => Math.abs(G.camera.aspect - a) < 0.01, w / h);
     for (const sensors of ["granted", "denied"]) {
       const tag = `${w}x${h} ${name}, motion aim ${sensors === "granted" ? "on" : "off"}`;
-      await main.evaluate(async (s) => { window.__sensors = s; await G.desktop.mobile.start(); G.ui.say("Tap the next building while you fly.", 60); G.test.step(1 / 60, 3); }, sensors);
+      await main.evaluate(async (s) => { window.__sensors = s; await G.desktop.mobile.start(); if (s === "granted") window.__orient(); G.ui.say("Tap the next building while you fly.", 60); G.test.step(1 / 60, 3); }, sensors);
       const L = await main.evaluate(layout);
       const small = L.buttons.filter((b) => b.touch.w < 48 || b.touch.h < 48);
       check(small.length === 0, `${tag}: every visible button has a touch area of 48 by 48 or more`, small.map((b) => b.name + " " + b.touch.w + "x" + b.touch.h));

@@ -24,7 +24,8 @@ try {
  };`;
     await route.fulfill({ response, body });
   });
-  await page.goto(new URL("skyline.html", process.env.SKYLINE_BASE || "http://localhost:8765/vr/").href);
+  // Keep the deterministic route above in control across reloads.
+  await page.goto(new URL("skyline.html?nosw", process.env.SKYLINE_BASE || "http://localhost:8765/vr/").href);
   await page.waitForFunction(() => typeof window.tick === "function");
   const tick = (n) => page.evaluate((frames) => window.tick(frames), n);
   assert.equal((await tick(330)).attached, true);

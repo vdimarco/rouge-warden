@@ -1,0 +1,19 @@
+## Audit
+- [x] 1. Runner distance and direction
+- [x] 2. First two swings
+- [x] 3. Clock and escape rule
+- [x] 4. Objective visibility
+- [x] 5. Concurrent trial and chase
+- [x] 6. App interruptions
+- [x] 7. Dive silhouette
+- [x] 8. Wrist line believability
+- [x] 9. Mission reentry
+- [x] 10. How to Play
+- [x] 11. Touch finisher
+- [x] 12. Comfort and timing
+- [x] 13. Version refresh
+- [x] 14. Motion sensors
+- [x] 15. Graphics startup
+- [x] 16. Character lighting and camera
+- [x] 17. Mode identity and sound
+- [x] 18. Device budgets in Chromium. Hardware checks are listed in verification.md.

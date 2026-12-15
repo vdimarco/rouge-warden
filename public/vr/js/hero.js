@@ -307,15 +307,18 @@ vec3 jacket(vec3 c) {
 // Broad violet skylight and a narrow orange edge on the sunward side.
 // The brightest part wraps the sleeve and jaw, leaving the middle dark.
 const FLIGHT_LIGHT = /* glsl */ `
+uniform float uSunlit;
 vec3 heroRim(vec3 col, vec3 n) {
   float facing = max(0.,dot(n,normalize(cameraPosition-vComicW)));
   float edge = 1.-smoothstep(.03,.64,facing);
-  float key = smoothstep(-.36,.65,dot(n,vec3(-.71,.63,-.31)));
-  vec3 rim = mix(vec3(.13,.38,.88),vec3(1.,.42,.27),key);
-  return col*.95 + vec3(.048,.026,.085)*key + rim*(.58*edge+.32*edge*edge);
+  float key = smoothstep(-.23,.78,dot(n,uHeroSun))*uSunlit;
+  vec3 rim = mix(vec3(.12,.32,.74),vec3(1.,.49,.23),key);
+  // Keep a readable fill on the back even when the sun is in front.
+  vec3 fill = col*mix(vec3(.76,.79,.97),vec3(1.08,.98,.94),key)+vec3(.026,.013,.042)*facing;
+  return fill + rim*(.51*edge+.27*edge*edge) + vec3(.11,.049,.018)*key;
 }
 `;
-function bodyMaterial(map, OPA, LIGHT, skyline) {
+function bodyMaterial(map, OPA, LIGHT, skyline, sunlit, hair = false) {
   const m = new THREE.MeshBasicMaterial(map ? { map } : { vertexColors: true });
   toonify(m, { dots: skyline ? 0 : 0.035 });
   const base = m.onBeforeCompile, key = m.customProgramCacheKey;
@@ -323,8 +326,9 @@ function bodyMaterial(map, OPA, LIGHT, skyline) {
     base(shader, r);
     shader.uniforms.uHeroOpa = OPA;
     shader.uniforms.uHeroSun = LIGHT;
+    if (skyline) shader.uniforms.uSunlit = sunlit;
     // toonify shades with the rest-pose normal; a posed body needs the skinned one
-    shader.vertexShader = shader.vertexShader.replace("vec3 wn = normal;", "vec3 wn = objectNormal;");
+    if (!hair) shader.vertexShader = shader.vertexShader.replace("vec3 wn = normal;", "vec3 wn = objectNormal;");
     if (map) {
       shader.vertexShader = "varying vec3 vCut;\n" + shader.vertexShader.replace("void main() {", "void main() { vCut = position;");
       shader.fragmentShader = (skyline ? FLIGHT_JACKET : SUIT) + shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n diffuseColor.rgb = jacket(diffuseColor.rgb);");
@@ -333,14 +337,19 @@ function bodyMaterial(map, OPA, LIGHT, skyline) {
     // that a chase view picks, flatten them into one block. Half the colour stays the paint, and the
     // sample is a sharper mip. Mitchell, Francke and Eng, "Illustrative Rendering in Team Fortress 2" (2007):
     // the warp stays a warp of the albedo, so the material still reads.
+    // Keep the midtone in skylight. Only direct sun can produce the
+    // top (warm) cel band or the orange edge in heroRim.
+    const band = skyline ? "mix(min(b,1.),b,uSunlit)" : "b";
     shader.fragmentShader = shader.fragmentShader.replace(/comicLight\(wn, vec3\([^)]*\)\)/, "comicLight(wn, uHeroSun)")
       .replace("texture2D( map, vMapUv )", "texture2D( map, vMapUv, -1.6 )")
-      .replace("vec3 col = comicCel(diffuseColor.rgb, b);", "vec3 col = mix(diffuseColor.rgb, comicCel(diffuseColor.rgb, b), 0.5);")
+      .replace("vec3 col = comicCel(diffuseColor.rgb, b);", `vec3 col = mix(diffuseColor.rgb, comicCel(diffuseColor.rgb, ${band}), 0.5);`)
       .replace("void main() {", "uniform vec3 uHeroSun;\n" + DITHER + (skyline ? FLIGHT_LIGHT : HERO_RIM) + "void main() {")
-      .replace("outgoingLight = col + ", "outgoingLight = heroRim(col, wn) + ")
+      .replace("outgoingLight = col + ", hair
+        ? "outgoingLight = mix(col*.66,heroRim(col,wn),.14) + "
+        : "outgoingLight = heroRim(col, wn) + ")
       .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n  if (heroGone()) discard;");
   };
-  m.customProgramCacheKey = () => key() + (skyline ? "-hero-skyline" : map ? "-hero-map" : "-hero-vc");
+  m.customProgramCacheKey = () => key() + (hair ? "-hero-hair" : skyline ? "-hero-skyline" : map ? "-hero-map" : "-hero-vc");
   return m;
 }
 // The ink line: the skinned mesh again with its back faces, pushed out along the welded normals after skinning, by a width
@@ -364,9 +373,9 @@ function hullMaterial(OPA, skyline) {
   m.customProgramCacheKey = () => skyline ? "hero-skyline-hull" : "hero-hull";
   return m;
 }
-// Hair and a collar in metres, in the Head bone's frame (+y up the skull, +z toward the face). One mesh and its ink
-// hull: the hero's draw budget is four (body, hull, this, its outline). The hood and head details share one draw.
-function readForms(skyline) {
+// Hair in the head bone's frame. The dark outer locks carry their own
+// silhouette in flight, leaving one of the four draws for shoe contacts.
+function readForms(skyline, OPA, LIGHT, sunlit) {
   const parts = [];
   const put = (geo, hex, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0) => {
     const g = geo.index ? geo.toNonIndexed() : geo;
@@ -422,13 +431,13 @@ function readForms(skyline) {
   geo.setAttribute("position", new THREE.BufferAttribute(P, 3));
   geo.setAttribute("normal", new THREE.BufferAttribute(Nrm, 3));
   geo.setAttribute("color", new THREE.BufferAttribute(Col, 3));
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-  toonify(mat, { dots: skyline ? 0 : 0.035 });
+  const mat = skyline ? bodyMaterial(null, OPA, LIGHT, true, sunlit, true) : new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+  if (!skyline) toonify(mat, { dots: .035 });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = "hero:read";
   mesh.frustumCulled = false;
   mesh.visible = false;
-  mesh.add(outlineOf(mesh, skyline ? { width: .005, px: 1.25 } : { width: .012, px: 2 }));
+  if (!skyline) mesh.add(outlineOf(mesh, { width: .012, px: 2 }));
   return mesh;
 }
 
@@ -480,8 +489,78 @@ function turnBone(d, parentD, q) {
 }
 
 /* ---------------- the hero ---------------- */
+// Two soles and a broader cast shadow in a single transparent draw. The
+// ground collision shape clips the ink at ledges, including the lookout.
+// https://threejs.org/manual/pages/shadows.html
+function createContact(scene, sun, light) {
+  const left = new THREE.Vector3(), right = new THREE.Vector3();
+  const edge = new THREE.Vector4(), forward = new THREE.Vector2();
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { leftSole: { value: left }, rightSole: { value: right }, edge: { value: edge },
+      forward: { value: forward }, sun, light, fade: { value: 1 } },
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    vertexShader: `
+      varying vec2 p;
+      void main() {
+        p = vec2(position.x, -position.y);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `
+      uniform vec3 leftSole, rightSole, sun;
+      uniform vec4 edge;
+      uniform vec2 forward;
+      uniform float light, fade;
+      varying vec2 p;
+      float sole(vec3 at) {
+        vec2 q = p - at.xy;
+        vec2 r = vec2(dot(q,forward) - .065, dot(q, vec2(forward.y,-forward.x))) / vec2(.31,.172);
+        return (1.-smoothstep(.04,1.,dot(r,r))) * at.z;
+      }
+      void main() {
+        if (edge.w < edge.y) {
+          if (distance(p,edge.xy) > edge.z) discard;
+        } else if (any(lessThan(p,edge.xy)) || any(greaterThan(p,edge.zw))) discard;
+        vec2 dir = sun.xz / max(.001, length(sun.xz));
+        float along = clamp(-dot(p,dir), 0., .83);
+        vec2 q = p + dir * along;
+        float body = (1.-smoothstep(.0,.19,dot(q,q))) * (.24+.39*light) * (1.-.8*along);
+        float shade = max(sole(leftSole),sole(rightSole));
+        gl_FragColor = vec4(.053,.033,.12, fade * mix(body,.82,shade));
+      }`
+  });
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.6,2.6), mat);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.name = "hero:contact";
+  shadow.visible = false;
+  scene.add(shadow);
+  return {
+    mesh: shadow,
+    update(P, feet, yaw, opacity) {
+      const { pos, city } = P;
+      shadow.visible = false;
+      if (!city || P.wall || opacity < .05) return;
+      const top = !P.onGround && city.topBelow(pos.x, pos.y + .05, pos.z, .05);
+      const support = P.onGround ? P.ground : top?.collider;
+      const y = P.onGround ? pos.y : top ? top.y : city.groundY(pos.x, pos.z);
+      if (pos.y - y > 1.1 || (!support && city.isWater(pos.x, pos.z))) return;
+      if (support?.type === "box") edge.set(support.minX-pos.x, support.minZ-pos.z, support.maxX-pos.x, support.maxZ-pos.z);
+      else if (support) edge.set(support.x-pos.x, support.z-pos.z, support.r, -10000);
+      else edge.set(-2,-2,2,2);
+      shadow.position.set(pos.x, y + .006, pos.z);
+      forward.set(-Math.sin(yaw), -Math.cos(yaw));
+      left.set(feet[0].x-pos.x, feet[0].z-pos.z, 1-smooth(.15,.47,feet[0].y-y));
+      right.set(feet[1].x-pos.x, feet[1].z-pos.z, 1-smooth(.15,.47,feet[1].y-y));
+      mat.uniforms.fade.value = opacity * (1-smooth(.05,1.1,pos.y-y));
+      shadow.visible = true;
+    },
+  };
+}
+
 export function createHero(scene, renderer, skyline = false) {
   const OPA = { value: 1 }, LIGHT = { value: new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z) };
+  const sunlit = { value: 1 }, sunHit = {}, lastProbe = new THREE.Vector3();
+  const contact = skyline ? createContact(scene, LIGHT, sunlit) : null;
+  let night = 0, clearSun = true, probeAge = Infinity;
   const root = new THREE.Group();
   root.name = "hero";
   root.visible = false;
@@ -507,6 +586,7 @@ export function createHero(scene, renderer, skyline = false) {
   const S = {
     yaw: 0, inited: false, time: 0, phase: 0,
     run: 0, air: 0, rise: 0, swing: 0, sweep: 0, lift: 0, load: 0, catchAge: 0, grip: 0, lead: 1, drift: 0, land: 0, crouch: 0, dive: 0, diveAgo: 9,
+    takeoff: 1, glide: 0, stream: 0, heels: 0,
     roll: -1, rollDur: 0.62, atk: null, atkT: 0, hitT: 9, hitX: 0, hitZ: 0, carry: 0, carryOn: false, hidden: false,
     reach: [0, 0], yank: [0, 0], prevYank: [0, 0], prevGround: true, prevVy: 0, cling: 0, prevWall: false,
     tiltQ: new THREE.Quaternion(), headYaw: 0, headPitch: 0,
@@ -552,7 +632,6 @@ export function createHero(scene, renderer, skyline = false) {
     H.model = label;
     fitClips();
     applyVisible();
-    import("three/addons/utils/SkeletonUtils.js").then((m) => { SU = m; }).catch(() => {});
   }
   /* ---- multiples: see-through copies of the body left behind on a fast move (two at most: two draws while they show) ---- */
   let SU = null;
@@ -573,12 +652,11 @@ export function createHero(scene, renderer, skyline = false) {
     sk.frustumCulled = false; sk.name = "hero:ghost";
     g.matrixAutoUpdate = false;
     g.visible = false;
-    scene.add(g);
     return { g, sk, bones: sk.skeleton.bones, t: 9 };
   }
   function useFigure() {
     const { group, mesh: sk } = buildFigure();
-    useRig(group, sk, bodyMaterial(null, OPA, LIGHT), "built");
+    useRig(group, sk, bodyMaterial(null, OPA, LIGHT, skyline, sunlit), "built");
   }
   async function loadModel() {
     try {
@@ -599,8 +677,8 @@ export function createHero(scene, renderer, skyline = false) {
       const fit = new THREE.Box3().setFromObject(model, true).getSize(new THREE.Vector3());
       if (!(fit.y > 1.5 && fit.y < 2.2)) throw new Error("crew5.glb has an odd height " + fit.y);
       tailor(skinned.geometry, skyline);
-      useRig(model, skinned, bodyMaterial(map, OPA, LIGHT, skyline), "glb");
-      readMesh = readForms(skyline);
+      useRig(model, skinned, bodyMaterial(map, OPA, LIGHT, skyline, sunlit), "glb");
+      readMesh = readForms(skyline, OPA, LIGHT, sunlit);
       scene.add(readMesh);
       applyVisible();
     } catch (e) {
@@ -608,11 +686,31 @@ export function createHero(scene, renderer, skyline = false) {
       try { useFigure(); } catch (e2) { console.error("the built-in hero failed:", e2); H.model = "none"; }
     }
   }
-  loadModel();
+  const ghostReady = loadModel().then(() => import("three/addons/utils/SkeletonUtils.js"))
+    .then(m => { SU = m; }).catch(() => {});
+  // Flat play only. Compile the transparent skin during idle time, off
+  // scene, so it never participates in the headset's multiview prepass.
+  // https://threejs.org/docs/pages/WebGLRenderer.html#compileAsync
+  H.prepareGhost = camera => {
+    const prepare = async () => {
+      if (!SU || !rig || !visible || ghosts.length || renderer.xr.isPresenting) return;
+      try {
+        const q = makeGhost(0);
+        if (!q) return;
+        ghosts[0] = q;
+        await renderer.compileAsync(q.sk, camera, scene);
+      } catch { /* The first strike still works through the normal draw path. */ }
+    };
+    ghostReady.then(() => {
+      if (window.requestIdleCallback) window.requestIdleCallback(prepare);
+      else setTimeout(prepare, 200);
+    });
+  };
 
   function applyVisible() {
     const on = !!rig && visible && opacity > 0.02 && !S.hidden;
     root.visible = on;
+    if (!on && contact) contact.mesh.visible = false;
     // the close fade dissolves the body into dots; these solid forms leave with it
     if (readMesh) readMesh.visible = on && opacity > 0.9;
   }
@@ -922,8 +1020,11 @@ export function createHero(scene, renderer, skyline = false) {
     // which loops play, by ground speed: idle, then walk, jog and run; eased so starts and stops blend
     const a = smooth(0.15, 0.6, hs), b = smooth(1.4, 2.4, hs), c = smooth(2.9, 3.3, hs);
     MC.want[0] = 1 - a; MC.want[1] = a * (1 - b); MC.want[2] = a * b * (1 - c); MC.want[3] = a * b * c;
+    // Hold the last grounded stride while it blends away. Launch speed
+    // belongs to flight and mustn't advance a sprint under a planted foot.
+    const stride = on ? ease(dt, 8) : 0;
     let sum = 0;
-    for (let k = 0; k < 4; k++) { MC.w[k] += (MC.want[k] - MC.w[k]) * ease(dt, 8); sum += MC.w[k]; }
+    for (let k = 0; k < 4; k++) { MC.w[k] += (MC.want[k] - MC.w[k]) * stride; sum += MC.w[k]; }
     for (let k = 0; k < 4; k++) MC.w[k] /= sum || 1;
     // the moving loops share one phase, advanced by the distance run over the blended stride, so a planted foot keeps still
     let move = 0, cyc = 0;
@@ -931,7 +1032,7 @@ export function createHero(scene, renderer, skyline = false) {
     cyc = move > 0.01 ? cyc / move : L[1].cycle;
     // Rope momentum can briefly carry a runner at several times the sprint
     // clip's speed. Keep those first strides legible through the landing.
-    MC.phase = (MC.phase + dt * Math.min(hs / cyc, 2.15)) % 1;
+    if (on) MC.phase = (MC.phase + dt * Math.min(hs / cyc, 2.15)) % 1;
     MC.idleT = (MC.idleT + dt) % L[0].duration;
     MC.acc.fill(0); MC.hips.set(0, 0, 0);
     for (let k = 0; k < 4; k++) if (MC.w[k] > 0.001) sampleInto(L[k], (k === 0 ? MC.idleT / L[0].duration : MC.phase) * L[k].frames, MC.w[k]);
@@ -1012,6 +1113,7 @@ export function createHero(scene, renderer, skyline = false) {
       S.prevYank[i] = yc;
       S.yank[i] = Math.max(0, S.yank[i] - dt * 3.6);
     }
+    S.takeoff = ground || cling ? 0 : Math.min(1, S.takeoff + dt);
     S.prevGround = ground; S.prevVy = vel.y; S.prevWall = cling;
     S.cling += ((cling ? 1 : 0) - S.cling) * ease(dt, 14);
 
@@ -1048,7 +1150,21 @@ export function createHero(scene, renderer, skyline = false) {
       V.w.copy(FWD).applyQuaternion(input.head.quat);
       camYaw = Math.atan2(-V.w.x, -V.w.z); camPitch = Math.asin(clamp(V.w.y, -1, 1));
     }
-    {
+    if (skyline) {
+      // Reuse the collision grid for one directional visibility sample at
+      // chest height. Smooth shadow boundaries and reset on teleports.
+      const sun = LIGHT.value;
+      probeAge += dt;
+      const moved = lastProbe.distanceToSquared(pos);
+      const snap = moved > 64 || !Number.isFinite(probeAge);
+      if (probeAge > .05 || moved > 16) {
+        clearSun = !P.city?.raycast?.(pos.x, pos.y + chestH, pos.z, sun.x, sun.y, sun.z, 420, sunHit);
+        lastProbe.copy(pos);
+        probeAge = 0;
+      }
+      const exposure = clearSun ? 1 - .76 * night : 0;
+      sunlit.value += (exposure - sunlit.value) * (snap ? 1 : ease(dt, 11));
+    } else {
       // key light: from behind the camera, above and a little left, leaning toward the sun
       const cyw = Math.cos(camYaw), syw = Math.sin(camYaw), cpt = Math.cos(camPitch), spt = Math.sin(camPitch);
       const fx = -syw * cpt, fy = spt, fz = -cyw * cpt, ux = -syw * -spt, uy = cpt, uz = -cyw * -spt; // forward, up
@@ -1074,6 +1190,9 @@ export function createHero(scene, renderer, skyline = false) {
 
     /* -- pose weights -- */
     const fall = smooth(14, -8, vel.y);          // 0 rising .. 1 falling
+    // The palm reaches immediately. Hips leave the push-off leg next,
+    // then the rear heel clears the edge as line tension comes on.
+    const push = skyline ? smooth(0, .125, S.takeoff) : 1;
     S.air += ((ground || cling ? 0 : 1) - S.air) * ease(dt, 14);
     S.run += ((ground ? smooth(0.35, 1.6, hs) : 0) - S.run) * ease(dt, 10);
     S.swing += (((!ground && !cling && nAtt) ? 1 : 0) - S.swing) * ease(dt, nAtt ? 10 : 8);
@@ -1081,7 +1200,9 @@ export function createHero(scene, renderer, skyline = false) {
     // Measure the line in the plane of travel. The low point is where
     // the anchor passes overhead, even if the launch is almost level.
     const grip = (P.ropes[0].state === "attached" ? 1 : 0) | (P.ropes[1].state === "attached" ? 2 : 0);
-    if (grip && !(grip & S.grip)) S.catchAge = 0;
+    // A brief two-hand overlap is a catch too. The outgoing wrist
+    // stays on its line while the new shoulder absorbs the transfer.
+    if (grip & ~S.grip) S.catchAge = 0;
     S.grip = grip;
     if (grip) {
       S.catchAge += dt;
@@ -1094,10 +1215,12 @@ export function createHero(scene, renderer, skyline = false) {
       const weight = smooth(0, .33, S.catchAge);
       S.sweep += (weight - S.sweep) * ease(dt, 16);
       S.lift += (smooth(.51, -.63, angle) * weight * smooth(1, 9, speed) - S.lift) * ease(dt, 12);
-    } else if (ground || cling) {
-      S.sweep *= Math.exp(-dt * 14);
-      S.lift *= Math.exp(-dt * 14);
-      S.load *= Math.exp(-dt * 10);
+    } else {
+      // Release the previous leg drive before a second hand takes over.
+      const relax = ground || cling ? 14 : 5;
+      S.sweep *= Math.exp(-dt * relax);
+      S.lift *= Math.exp(-dt * relax);
+      S.load *= Math.exp(-dt * relax);
     }
     // Relative wind at the shoulders changes with steering and with the
     // vertical component of the launch, independently of the frame clock.
@@ -1116,6 +1239,13 @@ export function createHero(scene, renderer, skyline = false) {
     }
     S.dive += (diveWant - S.dive) * ease(dt, diveWant ? 5 : 16);
     if (S.dive < 0.001) S.dive = 0;
+    // Angle controls the spine. Airspeed draws the elbows in, with the
+    // trailing heels following later. Glide opens even in a steep dive.
+    const descent = Math.atan2(Math.max(0, -vel.y), Math.max(6, hs));
+    S.glide += ((S.glideOn && diveWant ? 1 : 0) - S.glide) * ease(dt, 10);
+    const streamline = diveWant && !S.glideOn ? smooth(11, 49, -vel.y) : 0;
+    S.stream += (streamline - S.stream) * ease(dt, 7);
+    S.heels += (S.stream - S.heels) * ease(dt, 6);
     S.diveAgo = S.dive > 0.3 ? 0 : S.diveAgo + dt;
     H.diving = !ground && !nAtt && S.diveAgo < 0.45; // physics rolls a landing that comes from a dive
     // the landing roll, the punches, a hit, and the carry run on their own clocks
@@ -1135,7 +1265,7 @@ export function createHero(scene, renderer, skyline = false) {
         V.u.addScaledVector(V.a, (skyline ? 1.1 : .5) * S.swing);
       }
       if (hs > .1) {
-        const pitch = skyline ? .39 + .35 * S.rise - (.28 + .87 * S.lift) * S.swing : .28 - .15 * S.swing;
+        const pitch = skyline ? push * (.39 + .35 * S.rise - (.28 + .87 * S.lift) * S.swing) : .28 - .15 * S.swing;
         V.u.x += (vel.x / hs) * lean * pitch;
         V.u.z += (vel.z / hs) * lean * pitch;
       }
@@ -1148,8 +1278,10 @@ export function createHero(scene, renderer, skyline = false) {
       if (skyline) {
         // Bank about the current heading, including flights back across
         // the city. The assisted avenue happens to point down world -Z.
-        const sway = .22 * S.drift - .11 * S.lead;
-        V.n.set(-Math.sin(S.yaw)+sway*Math.cos(S.yaw), .32, -Math.cos(S.yaw)-sway*Math.sin(S.yaw)).normalize();
+        const sway = .26 * S.drift - (.78 + .39 * S.stream - .56 * S.glide) * S.lead;
+        const pitch = .21 * S.glide - (.05 + .55 * descent) * (1 - S.glide);
+        const elevation = Math.tan(pitch) * Math.hypot(1, sway);
+        V.n.set(-Math.sin(S.yaw) + sway * Math.cos(S.yaw), elevation, -Math.cos(S.yaw) - sway * Math.sin(S.yaw)).normalize();
       }
       V.u.lerp(V.n, S.dive).normalize();
     }
@@ -1210,7 +1342,7 @@ export function createHero(scene, renderer, skyline = false) {
     HP.setFromMatrixPosition(holder.matrixWorld);
 
     /* -- the pose, layer by layer -- */
-    const I = rig.I, wR = S.run, wA = S.air, wS = S.swing, cr = S.crouch;
+    const I = rig.I, wR = S.run, wA = S.air * push, wS = S.swing * push, cr = S.crouch * (1 - push * S.air);
     let hipsDx = 0, hipsDy = -0.02 + Math.sin(t * 1.9) * 0.004, hipsDz = 0, lean = 0.02 + Math.sin(t * 1.9 + 0.4) * 0.01, twist = 0, bank = 0, hipTw = 0;
     const stanceX = 0.12, ay = rig.ankleY, az = -0.05;
     for (let sd = 0; sd < 2; sd++) {
@@ -1293,17 +1425,24 @@ export function createHero(scene, renderer, skyline = false) {
         if (skyline) {
           // Open into the wind. The elbows lead their wrists as the
           // shoulder blades roll. Avoid identical straight arms in plan.
-          const wing = sx * (.7 * lead - .64 * drift);
-          V.a.set(sx * .83, -.41 + .15 * wing, -.31 - .19 * wing);
-          V.b.set(sx * .73, -.14 + .32 * wing, .15 + .16 * wing);
+          const wing = sx * (.79 * lead - .49 * drift);
+          const sweep = S.stream, spread = S.glide;
+          const arc = Math.sin(Math.PI * sweep);
+          V.a.set(sx * (.87 + .16 * spread - .61 * sweep), -.31 + .17 * wing + .39 * spread - .52 * sweep,
+            -.34 - .18 * wing - .19 * arc);
+          V.b.set(sx * (.74 + .31 * spread - .49 * sweep), -.08 + .34 * wing + .17 * spread - .75 * sweep,
+            .14 + .21 * wing - .48 * sweep + .23 * wing * arc);
         }
         V.a.lerp(V.c, tuck).normalize(); V.b.lerp(V.n, tuck).normalize();
         arm[sd].up.lerp(V.a, wD).normalize(); arm[sd].fore.lerp(V.b, wD).normalize();
         V.k.set(sx * 0.07, ay - 0.02, az - 0.1);
         if (skyline) {
           const kick = sx * (.83 * lead + .29 * drift);
-          V.k.set(sx * (.235 + .09 * kick), ay + .21 + .19 * kick, az - .34 - .12 * kick);
-          pole[sd].lerp(V.c.set(sx * (.66 + .26*kick), .12, 1), wD);
+          const width = .225 + .105 * kick + .063 * S.glide;
+          const flex = (1 - .78 * S.heels) * (.56 + .44 * kick);
+          V.k.set(sx * (width + (.12 - width) * S.heels), ay + .41 * flex, az - .12 - .34 * flex);
+          pole[sd].lerp(V.c.set(sx * (.66 + .26 * kick), .12, 1), wD);
+          foot[sd].yaw += (sx * (.12 + .24 * flex) - foot[sd].yaw) * wD;
         }
         foot[sd].p.lerp(V.k, wD);
         foot[sd].pitch += (1.0 - foot[sd].pitch) * wD;
@@ -1311,8 +1450,10 @@ export function createHero(scene, renderer, skyline = false) {
       hipsDy = hipsDy * (1 - wD) + 0.01 * wD;
       lean = lean * (1 - wD) - 0.14 * wD;
       if (skyline) {
-        hipTw -= .17 * wD * drift;
-        twist += .29 * wD * drift;
+        const roll = (.46 - .32 * S.glide) * lead + .31 * drift;
+        hipTw += (-.43 * roll - hipTw) * wD;
+        twist += (roll + .26 * drift - twist) * wD;
+        bank += (.24 * drift - .17 * lead * (1 - S.stream) - bank) * wD;
       }
     }
     // Stretch across the release, then fold one knee and open the other
@@ -1559,9 +1700,11 @@ export function createHero(scene, renderer, skyline = false) {
     placeRead(dt);
     for (let sd = 0; sd < 2; sd++) { CL.palm[sd].copy(handPos[sd]); I[sd === 0 ? "LeftFoot" : "RightFoot"].b.getWorldPosition(footPos[sd]); }
 
+    if (contact) contact.update(P, footPos, S.yaw, root.visible ? opacity : 0);
+
     /* -- a name for the tests -- */
     const yk = Math.max(S.yank[0], S.yank[1]);
-    H.pose = S.roll >= 0 ? (S.flip ? "flip" : "roll") : S.atk ? S.atk.kind : S.carry > 0.5 && ground ? "carry" : yk > 0.35 ? "yank" : S.crouch > 0.15 ? "land" : cling ? "cling" : ground ? (wR > 0.5 ? "run" : "idle") : nAtt ? "swing" : S.dive > 0.5 ? (S.glideOn ? "glide" : "dive") : vel.y > 1 ? "jump" : "fall";
+    H.pose = S.roll >= 0 ? (S.flip ? "flip" : "roll") : S.atk ? S.atk.kind : S.carry > 0.5 && ground ? "carry" : yk > 0.35 ? "yank" : cr > 0.15 ? "land" : cling ? "cling" : ground ? (wR > 0.5 ? "run" : "idle") : nAtt ? "swing" : S.dive > 0.5 ? (S.glideOn ? "glide" : "dive") : vel.y > 1 ? "jump" : "fall";
     H.yaw = S.yaw;
   };
   H.setSmear = (on) => { S.smearOn = !!on; };
@@ -1569,6 +1712,11 @@ export function createHero(scene, renderer, skyline = false) {
   H.hand = (side) => handPos[side === 1 || side === "right" ? 1 : 0];
   H.setVisible = (b) => { visible = !!b; applyVisible(); };
   H.setOpacity = (a) => { opacity = clamp(a, 0, 1); OPA.value = opacity; applyVisible(); };
+  H.setSun = (direction, blueHour = 0) => {
+    if (LIGHT.value.distanceToSquared(direction) > .0001) probeAge = Infinity;
+    LIGHT.value.copy(direction).normalize();
+    night = clamp(blueHour, 0, 1);
+  };
   H.setYaw = (y) => { S.yaw = y; S.inited = true; };
   // the landing roll (main calls it on the physics roll event), a punch or kick, a blow taken from (dx, dz), carrying someone
   H.roll = (dur) => { S.roll = 0; S.rollDur = dur || S.rollDur; S.land = 0; S.crouch = 0; S.flip = false; };
@@ -1585,6 +1733,7 @@ export function createHero(scene, renderer, skyline = false) {
     if (!ghosts[k]) ghosts[k] = makeGhost(k);
     const q = ghosts[k];
     if (!q) return false;
+    if (!q.g.parent) scene.add(q.g);
     const src = mesh.body.skeleton.bones;
     for (let i = 0; i < src.length && i < q.bones.length; i++) { q.bones[i].position.copy(src[i].position); q.bones[i].quaternion.copy(src[i].quaternion); q.bones[i].scale.copy(src[i].scale); }
     q.g.matrix.copy(holder.matrixWorld);
@@ -1598,6 +1747,7 @@ export function createHero(scene, renderer, skyline = false) {
   // in a car: no hero to draw (the pose keeps running underneath)
   H.setHidden = (b) => { S.hidden = !!b; applyVisible(); };
   H.info = () => ({
+    sunlit: sunlit.value, contact: !!contact?.mesh.visible,
     model: H.model, visible: root.visible, opacity, pose: H.pose, yaw: S.yaw, tris: H.tris, squash: S.sq, smear: S.smear, ghosts: ghosts.filter((q) => q && q.g.visible).length,
     weights: { run: S.run, air: S.air, swing: S.swing, dive: S.dive, roll: S.roll >= 0 ? S.roll / S.rollDur : -1, carry: S.carry, crouch: S.crouch, cling: S.cling, reach: S.reach.slice(), yank: S.yank.slice() },
     // the motion capture: how much it shows, the loop weights (idle, walk, jog, run) and the moving loops' phase

@@ -239,6 +239,7 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   const indexSrc = await readFile(path.join(PUB, "vr/index.html"), "utf8");
+  const launchSrc = await readFile(path.join(PUB, "vr/launch.js"), "utf8");
   const indexTitle = (indexSrc.match(/<title>([^<]*)<\/title>/) || [])[1] || "";
 
   // The same-origin requests of the page. A request ends on its own: it finishes, or it fails (offline, that means the
@@ -306,10 +307,11 @@ try {
     await page.goto(BASE + "/vr/privacy.html");
     await page.evaluate(async () => { await (await caches.open("fullswing-0.0.0-old")).put("/old", new Response("old")); await (await caches.open("other-game")).put("/x", new Response("x")); });
     await page.goto(BASE + "/vr/");
-    if (/serviceWorker\.register\(/.test(indexSrc)) {
+    {
+      ok(indexSrc.includes('src="launch.js"'), "index.html loads the game launcher");
       ok(/<link[^>]+rel="manifest"[^>]+href="\.?\/?(vr\/)?manifest\.webmanifest"/.test(indexSrc) || /<link[^>]+href="\.?\/?(vr\/)?manifest\.webmanifest"[^>]+rel="manifest"/.test(indexSrc), "index.html registers sw.js but has no <link rel=\"manifest\">");
-      ok(/serviceWorker\.register\(\s*["']\.\/sw\.js["']/.test(indexSrc), "index.html does not register ./sw.js");
-    } else info("index.html does not register sw.js yet, so the test registers it");
+      ok(/serviceWorker\.register\(\s*["']\.\/sw\.js["']/.test(launchSrc), "launch.js does not register ./sw.js");
+    }
     // registering the same script and scope again returns the page's own registration, so this is safe either way
     const state = await page.evaluate(() => new Promise((done) => {
       setTimeout(() => done("no control after 90 s"), 90000);

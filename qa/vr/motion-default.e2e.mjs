@@ -14,7 +14,7 @@ try {
   await page.locator('#fsMenu [data-id=comfort]').click();
   const expected = reducedMotion === 'reduce' ? 'calm' : 'full';
   check(await page.evaluate(() => G.settings.verse) === expected, `${reducedMotion}: default ${expected}`);
-  check(await page.locator(`#fsMenu [data-id="verse:${expected}"]`).getAttribute('aria-pressed') === 'true', `${reducedMotion}: menu reflects default`);
+  check(await page.locator('#fsMenu [data-id="verse:system"]').getAttribute('aria-pressed') === 'true', `${reducedMotion}: menu reflects default`);
   check(await page.evaluate(() => G.flatcam.bankOn === (G.settings.verse === 'full') && G.flatcam.shakeOn === (G.settings.verse === 'full')), `${reducedMotion}: camera follows selected motion mode`);
   await shot(page, `motion-${reducedMotion}`);
   await page.locator('#fsMenu [data-id="verse:full"]').click();
@@ -22,10 +22,16 @@ try {
   await page.waitForFunction(() => window.G?.viewDone);
   check(await page.evaluate(() => G.settings.verse) === 'full', `${reducedMotion}: saved Full choice survives reload`);
   if (reducedMotion === 'reduce') {
-   await page.evaluate(() => { G.settings.verse = 'off'; G.saveNow(); });
+   await page.click('#comfortBtn');
+   await page.selectOption('#comicMotion', 'off');
    await page.reload(); await page.waitForFunction(() => window.G?.viewDone);
    check(await page.evaluate(() => G.settings.verse) === 'off', 'saved Off choice survives reload');
-   await page.evaluate(() => { delete G.settings.verse; G.saveNow(); });
+   await page.addInitScript(() => {
+    const key = 'plungerd.vr.v1', save = JSON.parse(localStorage.getItem(key));
+    delete save.settings.verse;
+    delete save.settings.motionPreference;
+    localStorage.setItem(key, JSON.stringify(save));
+   });
    await page.reload(); await page.waitForFunction(() => window.G?.viewDone);
    check(await page.evaluate(() => G.settings.verse) === 'calm', 'legacy save without motion setting follows reduced preference');
   }

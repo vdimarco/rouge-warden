@@ -21,7 +21,10 @@ function device({ touch, fine }) {
   Object.defineProperty(navigator, "maxTouchPoints", { get: () => (touch ? 5 : 0) });
   Element.prototype.requestPointerLock = function () { return undefined; };
   const listen = window.addEventListener.bind(window);
-  window.addEventListener = (type, ...args) => { if (type !== "deviceorientation" && type !== "devicemotion") listen(type, ...args); };
+  window.addEventListener = (type, ...args) => {
+    if (type === "deviceorientation") window.__orient = () => args[0]({ alpha: 0, beta: 60, gamma: 0 });
+    else if (type !== "devicemotion") listen(type, ...args);
+  };
   window.__sensors = "granted";
   window.DeviceOrientationEvent.requestPermission = () => Promise.resolve(window.__sensors);
   window.DeviceMotionEvent.requestPermission = () => Promise.resolve(window.__sensors);
@@ -216,7 +219,7 @@ async function run(w, h, touch) {
   await page.evaluate(async (touch) => {
     G.test.hold(true);
     const s = G.city.start; G.test.teleport(s.x, s.y, s.z); G.rigYaw = s.yaw; G.flatcam.reset(s.yaw);
-    if (touch) await G.desktop.mobile.start();
+    if (touch) { await G.desktop.mobile.start(); window.__orient(); }
     G.test.step(1 / 60, 90);
   }, touch);
 

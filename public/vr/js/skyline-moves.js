@@ -25,15 +25,15 @@ export function createFlightMoves() {
   let move = "stretch", direction = 1, age = 1, duration = 1, recovering = false;
   let catchYaw = 0, catchBank = 0, catchCoil = 0;
   return {
-    launch(kind, sign) {
+    launch(kind, sign, delay = 0, span = 0) {
       move = kind;
       direction = sign;
-      age = 0;
+      age = -delay;
       recovering = false;
-      duration = kind === "twist" ? .78 : .87;
+      duration = span || (kind === "twist" ? .78 : .87);
     },
     update(dt, player, active) {
-      if (!recovering && age < duration && player.ropes.some(r => r.state !== "idle")) {
+      if (!recovering && age < duration && (!active || player.ropes.some(r => r.state !== "idle"))) {
         // Interrupt once, in the current pose. Fade the whole trick on
         // one curve so a catch doesn't snap both knees to the new line.
         recovering = true;
@@ -44,9 +44,9 @@ export function createFlightMoves() {
         age = 0;
         duration = Math.max(.24, 1.5 * Math.abs(catchYaw) / 14);
       }
-      if (!active || player.wall || player.onGround) age = duration;
+      if (player.wall || player.onGround) age = duration;
       age += dt;
-      const t = Math.min(1, age / duration);
+      const t = Math.max(0, Math.min(1, age / duration));
       if (recovering) {
         const weight = 1 - t * t * (3 - 2 * t);
         player.turn = catchYaw * weight;

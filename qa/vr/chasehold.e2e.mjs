@@ -1,5 +1,4 @@
-// Mission 1 on a first run: the bomb clock and the runner wait while the gold-ring lesson is open,
-// and a rope starts both (swing-jobs).
+// On a first run the courier waits for the opening swing, and the card counts down his route.
 import { mkdir } from "node:fs/promises";
 import { newPage, open, close, enterXR, checker, watchdog, SHOTS } from "./lib.mjs";
 
@@ -44,13 +43,13 @@ try {
       said: ob && ob.detail,
     };
   });
-  check(held.tut === 0 && /gold ring/i.test(held.row), "the gold-ring lesson is still the first row", held);
-  check(held.hold && /swing first/i.test(held.detail) && /SLUDGE RUN/.test(held.title), "the card tells you to swing first and still shows the time", held);
+  check(held.tut === 0 && /swing/i.test(held.row), "the swing lesson is the first row", held);
+  check(held.hold && /swing first/i.test(held.detail) && /SLUDGE RUN.*\d+ m to drain/.test(held.title), "the card tells you to swing first and shows the route", held);
   check(held.timerSame && held.moved < 0.3, "three seconds later the clock and the runner have not moved", held);
   await page.screenshot({ path: out + "/clock-waits.png" });
 
   const ran = await page.evaluate(() => {
-    const R = G.city.goldRing;
+    const R = G.city.cranes[0];
     G.test.press(1, false);
     G.test.step(1 / 60, 1);
     G.test.aimAt(1, R.x, R.y, R.z);
@@ -77,9 +76,9 @@ try {
       dom,
     };
   });
-  check(ran.n >= 0 && ran.tut !== 0 && ran.hold === false, "a rope on the gold ring ends the wait", ran);
+  check(ran.n >= 0 && ran.tut !== 0 && ran.hold === false, "a rope on the opening crane ends the wait", ran);
   check(ran.dropped > 1 && ran.moved > 2, "the clock counts down and the runner runs", ran);
-  check(/catch the runner/i.test(ran.detail) && /catch the runner/i.test(ran.dom), "the card on screen is the chase again", ran);
+  check(/catch the runner|pulling away/i.test(ran.detail) && /m to drain/i.test(ran.dom) && !/swing first/i.test(ran.dom), "the live chase replaces the waiting cue", ran);
   await page.screenshot({ path: out + "/clock-runs.png" });
   check(page.errors.length === 0, "no page errors", page.errors);
 } catch (e) {

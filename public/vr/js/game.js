@@ -1251,6 +1251,7 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
   }
   // the lettering comes with the page's fonts: draw again when they arrive
   if (typeof document !== "undefined" && document.fonts && document.fonts.load) Promise.all([document.fonts.load("40px Bangers"), document.fonts.load("800 40px 'Barlow Condensed'")]).then(() => { if (started) drawLabels(); }).catch(() => {});
+  let trialBlocked = false;
   function showRings() {
     for (let k = 0; k < 3; k++) {
       const r = trial && trial.t.rings[trial.ring + k];
@@ -1260,7 +1261,8 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
     // no trial running: every trial's first ring is a green START ring; flying through it starts that trial
     for (const t of trials) {
       const r = t.rings[0];
-      if (!trial) ringSet(START_SLOT + t.i, r.x, r.y, r.z, r.nx, r.ny, r.nz, (r.r || GAME.ringRadius) * 1.15, 7);
+      ringSet(PAD_SLOT + t.i, t.start.x, t.start.y + 0.12, t.start.z, 0, 1, 0, PAD_R, trialBlocked ? 0 : t.intense ? 5 : 4, -9, 0);
+      if (!trial && !trialBlocked) ringSet(START_SLOT + t.i, r.x, r.y, r.z, r.nx, r.ny, r.nz, (r.r || GAME.ringRadius) * 1.15, 7);
       else ringSet(START_SLOT + t.i, 0, 0, 0, 0, 1, 0, 1, 0);
     }
     if (progress.trial) {
@@ -1297,6 +1299,7 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
   }
   function cancelTrial() { if (trial) endTrial("Trial ended."); }
   function trialsUpdate(dt) {
+    if (!trial && trialBlocked) return;
     if (!trial) {
       // fly through a green START ring: that trial starts, and the ring counts as its first
       if (idleSeen.on && !P.dead) {
@@ -1923,8 +1926,9 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
     if (!train.on) return;
     const touch = progress.training.kind === "touch";
     if (ev.type === "attach") {
-      const r = P.ropes[ev.side];
-      if (r && r.anchor.y - (P.pos.y + P.chest) >= 10) trainTick("rope");
+      // A working swing line counts on a descending route too. Flat play
+      // can start above the hook, unlike the headset's gold-ring lesson.
+      if (ev.target && (ev.target.tag === "building" || ev.target.tag === "sky")) trainTick("rope");
       if (!P.onGround && trainDone("rope") && trainDone("swing")) trainTick("again");
     } else if (ev.type === "detach") {
       if (ev.speed >= 8) trainTick("swing");
@@ -2244,11 +2248,23 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
     targets, travelSpots,
     cancelTrial,
     skipTutorial() { tutFinish(true); },
-    // hush(true): the training checklist folds away and says nothing (the Gauntlet); its rows still tick, and it comes back after
+    // hush(true): the training checklist folds away and says nothing (the Gauntlet and phone missions); its rows still tick, and it comes back after
     hush(on) { on = !!on; if (train.hush === on) return; train.hush = on; progress.trainHush = on; if (!on && train.on && progress.training && progress.training.now >= 0) { train.t = 0; trainSay(train.items[progress.training.now]); } },
     // jobs.js: Loonies for a job done, and the mission card while a job runs ({ title, detail, short, n, of, goal } or null)
     reward(n) { addBonus(n); setBank(); },
-    setJob(card) {
+    setJob(card, busy = !!card) {
+      // Crossing a pad or ring during a mission is ordinary traversal. Drop
+      // partial holds and stale crossing segments before restoring free roam.
+      if (trialBlocked !== busy) {
+        trialBlocked = busy;
+        idleSeen.on = false;
+        labels.mesh.visible = !busy;
+        for (const t of trials) {
+          t.hold = 0;
+          beamWant[PAD_BEAM + t.i] = busy ? 0 : 0.8;
+        }
+        showRings();
+      }
       const next = card || null;
       // a new sentence (the wait ending, the crew arriving) shows on the card at once; the distance can change every frame
       if (!next !== !jobCard || (next && jobCard && next.detail !== jobCard.detail)) objT = 0;

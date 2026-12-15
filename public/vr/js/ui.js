@@ -349,7 +349,11 @@ export function createUI({ scene, camera, rig, renderer, city, view, save, setti
     const k = kind || (inp && inp.kind) || "controller";
     // hands, then the phone (kind "touch", or main's easySwing input), then the mouse, then a game pad, then the controllers
     const table = k === "hand" ? LINES_HANDS : k === "touch" || (inp && inp.easySwing) ? LINES_PHONE : k === "mouse" || k === "desktop" ? LINES_DESKTOP : k === "pad" ? LINES_PAD : LINES;
-    const line = table[group] && table[group][i];
+    let line = table[group] && table[group][i];
+    if (settings.cue === false && group === "tutorial" && i === 1) {
+      if (table === LINES_PHONE) line = "Lift to launch. Swipe up to flip or down to dive.";
+      else if (table === LINES_DESKTOP || table === LINES_PAD) line = "Let go on the upswing to launch.";
+    }
     if (line) say(line, 6);
     return line || null;
   }
@@ -407,22 +411,22 @@ export function createUI({ scene, camera, rig, renderer, city, view, save, setti
       return { name, title: "Paused", w: 900, rows };
     }
     if (name === "comfort") {
-      const rows = [seg("preset", desk ? "Headset preset" : "Preset", [["comfortable", "Comfortable"], ["moderate", "Moderate"], ["intense", "Intense"]], settings.preset)];
+      const rows = desk ? [] : [seg("preset", "Preset", [["comfortable", "Comfortable"], ["moderate", "Moderate"], ["intense", "Intense"]], settings.preset)];
       if (!desk) {
         rows.push(seg("vignette", "Vignette", [["off", "Off"], ["low", "Low"], ["med", "Medium"], ["high", "High"]], settings.vignette));
         if (ar) rows.push(seg("look", "Vignette look", [["room", "Room"], ["black", "Black"]], settings.vignetteLook));
         rows.push(seg("turn", "Turning", [["30", "Snap 30"], ["45", "Snap 45"], ["90", "Snap 90"], ["smooth", "Smooth"]], TURN_VALUE(settings)));
       }
       rows.push(seg("aim", "Aim assist", [["low", "Low"], ["med", "Medium"], ["high", "High"]], settings.aim));
-      // a mouse and a pad hold the swing input to keep a rope, and the cue says when to let go. The phone lets go by itself: no rows
-      if (desk && !(inp && inp.easySwing)) {
-        rows.push(seg("hold", "Rope trigger", [["hold", "Hold"], ["toggle", "Toggle"]], settings.hold));
+      if (desk) {
+        // The touch pad always holds. Its release timing cue is optional.
+        if (!inp?.easySwing) rows.push(seg("hold", "Rope trigger", [["hold", "Hold"], ["toggle", "Toggle"]], settings.hold));
         rows.push(seg("cue", "Release cue", [["on", "On"], ["off", "Off"]], settings.cue === false ? "off" : "on"));
       }
       // the glow round the neon, the lamps and the sun (flat play only; main.js picks Low or Off when nothing is saved)
       if (desk) rows.push(seg("bloom", "Bloom", [["off", "Off"], ["low", "Low"], ["high", "High"]], settings.bloom || (inp && inp.easySwing ? "off" : "low")));
       // the film look: the colour plates, impact frames, the camera's lean and shake (Calm keeps no flash or shake)
-      if (desk) rows.push(seg("verse", "Comic motion", [["full", "Full"], ["calm", "Calm"], ["off", "Off"]], settings.verse || "full"));
+      if (desk) rows.push(seg("verse", "Comic motion", [["system", "Follow system"], ["full", "Full"], ["calm", "Calm"], ["off", "Off"]], settings.motionPreference || "system"));
       if (!desk) {
         rows.push(seg("hand", "Dominant hand", [["left", "Left"], ["right", "Right"]], settings.hand));
         rows.push(seg("hold", "Rope trigger", [["hold", "Hold"], ["toggle", "Toggle"]], settings.hold));
@@ -866,9 +870,12 @@ export function createUI({ scene, camera, rig, renderer, city, view, save, setti
       case "aim": if (v in SWING.aimCone) settings.aim = v; break;
       case "hand": if (v === "left" || v === "right") { settings.hand = v; hud.init = false; } break;
       case "hold": if (v === "hold" || v === "toggle") settings.hold = v; break;
-      case "cue": if (v === "on" || v === "off") settings.cue = v === "on"; break;
+      case "cue":
+        if (v === "on" || v === "off") settings.cue = v === "on";
+        if (!settings.cue && [LINES_PHONE, LINES_PAD, LINES_DESKTOP].some(t => sub.text === t.tutorial[1])) say("");
+        break;
       case "bloom": if (v === "off" || v === "low" || v === "high") settings.bloom = v; break;
-      case "verse": if (v === "full" || v === "calm" || v === "off") settings.verse = v; break;
+      case "verse": if (["system", "full", "calm", "off"].includes(v)) settings.motionPreference = v; break;
       case "hz": settings.hz = +v === 90 ? 90 : 72; if (xr && xr.setFrameRate) Promise.resolve(xr.setFrameRate(settings.hz)).catch(() => {}); break;
       case "seated": {
         settings.seated = v === "on";
@@ -1569,11 +1576,12 @@ body:has(#phoneControls:not([hidden])) .fs-top:has(.fs-pill:not([hidden]):not(.f
     if (!tr) return;
     k.train.classList.toggle("done", !!tr.done);
     k.trainList.textContent = "";
+    const label = r => !settings.cue && r.id === "swing" && !inp?.easySwing ? "Let go on the upswing" : r.text;
     tr.items.forEach((r, i) => {
       const li = el("li", (r.done ? "done" : "") + (i === tr.now ? " now" : ""));
       li.dataset.id = r.id;
       li.appendChild(el("span", "bx", r.done ? "✓" : ""));
-      li.appendChild(el("span", "tx", r.text + (r.of && !r.done && r.n ? " " + r.n + "/" + r.of : "")));
+      li.appendChild(el("span", "tx", label(r) + (r.of && !r.done && r.n ? " " + r.n + "/" + r.of : "")));
       const ks = el("span", "keys");
       for (const key of r.keys) ks.appendChild(el("kbd", "", key));
       li.appendChild(ks);
@@ -1583,7 +1591,7 @@ body:has(#phoneControls:not([hidden])) .fs-top:has(.fs-pill:not([hidden]):not(.f
     k.train.querySelector("h3").dataset.score = n + "/" + tr.items.length;
     k.trainNow.textContent = "";
     if (tr.done || !r) { k.trainNow.appendChild(el("span", "bx", "✓")); k.trainNow.appendChild(el("b", "", "TRAINING COMPLETE")); k.trainNow.appendChild(el("small", "", n + "/" + tr.items.length)); }
-    else { k.trainNow.appendChild(el("span", "bx", "")); k.trainNow.appendChild(el("b", "", r.text + (r.of && r.n ? " " + r.n + "/" + r.of : ""))); k.trainNow.appendChild(el("small", "", n + "/" + tr.items.length)); }
+    else { k.trainNow.appendChild(el("span", "bx", "")); k.trainNow.appendChild(el("b", "", label(r) + (r.of && r.n ? " " + r.n + "/" + r.of : ""))); k.trainNow.appendChild(el("small", "", n + "/" + tr.items.length)); }
   }
   // The pump sticker under the crosshair: press F (a phone holds on) and a dot per pump
   function drawPump(pu, touch) {
@@ -1623,7 +1631,7 @@ body:has(#phoneControls:not([hidden])) .fs-top:has(.fs-pill:not([hidden]):not(.f
     // the mission card, the training checklist and the pump sticker (game.progress objective, training, pump)
     // the objective is written later in the same frame (game.update): paintMission writes this card again then
     const os = syncMission(pg, k);
-    const trn = pg.trainHush ? null : pg.training, ts = trn ? trn.now + "|" + (trn.done ? 1 : 0) + "|" + trn.items.map((r) => (r.done ? "1" : "0") + r.n).join("") : "";
+    const trn = pg.trainHush ? null : pg.training, ts = trn ? settings.cue + "|" + trn.now + "|" + (trn.done ? 1 : 0) + "|" + trn.items.map((r) => (r.done ? "1" : "0") + r.n).join("") : "";
     if (dh.train !== ts) { dh.train = ts; drawTraining(trn); }
     const pu = pg.pump, touch = !!(inp && inp.easySwing), ps = pu ? pu.kind + pu.n + "/" + pu.of + (touch ? "t" : "m") : "";
     if (dh.pump !== ps) { dh.pump = ps; k.pump.hidden = !pu; if (pu) drawPump(pu, touch); }
@@ -1659,9 +1667,10 @@ body:has(#phoneControls:not([hidden])) .fs-top:has(.fs-pill:not([hidden]):not(.f
   // The score-row card. Called at the start of the frame and again after the objective is written, so a clock,
   // a hot state, or a clog's metres are the ones from this frame.
   function syncMission(pg, k) {
-    const ob = pg.objective, os = ob ? ob.title + "|" + ob.detail + "|" + ob.short + "|" + ob.n + "|" + ob.of + "|" + (ob.hot ? 1 : 0) : "";
+    const ob = pg.objective, os = ob ? ob.tag + "|" + ob.title + "|" + ob.detail + "|" + ob.short + "|" + ob.n + "|" + ob.of + "|" + (ob.hot ? 1 : 0) : "";
     if (dh.obj !== os) {
       dh.obj = os; k.mission.hidden = !ob;
+      if (k.mission.dataset.job !== (ob?.tag || "")) k.mission.dataset.job = ob?.tag || "";
       if (ob) { k.mTitle.textContent = ob.title + (ob.of ? " " + ob.n + "/" + ob.of : ""); k.mDetail.textContent = ob.detail; k.mDetail.hidden = !ob.detail; k.mShort.textContent = ob.short || ""; }
       k.mission.classList.toggle("no-short", !(ob && ob.short));
       k.mission.classList.toggle("fs-pull", !!(ob && (ob.hot || /pulling away/i.test(ob.detail || ""))));

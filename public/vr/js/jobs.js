@@ -33,10 +33,10 @@ export const JOB = {
   gauntlet: { base: 2, most: 8, bruteFrom: 3, bruteEvery: 3, brutes: 2, pace: 0.05, paceMost: 1.35, windupK: 0.04, windupMin: 0.32,
     windup: 0.55, rest: 4, first: 2.5, heal: 2, reward: 5 },
   // press: past this gap the runner leaves the jog. ramp: seconds to reach fast. ease: seconds to fall back to the jog.
-  sludge: { speed: 5.4, fast: 7.4, press: 46, ramp: 2, ease: 0.7, crew: 3, runnerHp: 2, reward: 50, spare: 6 },
+  sludge: { speed: 5.4, fast: 7.4, press: 46, ramp: 2, ease: 0.7, crew: 3, runnerHp: 2, reward: 50 },
   // taxi: the fare's drop is this far off; the clock gives this road speed plus spare; get out for longer than walk and they leave
   taxi: { near: 260, far: 560, speed: 13, spare: 20, reach: 9, walk: 4, reward: 35, tip: 20, hail: 6 },
-  thief: { speed: 6.3, fast: 9.2, press: 28, ramp: 1.2, ease: 0.6, hops: [4, 6], spare: 4, reward: 30 },
+  thief: { speed: 6.3, fast: 9.2, press: 28, ramp: 1.2, ease: 0.6, hops: [4, 6], reward: 30 },
   // crimes near the hero: one every every[0]..every[1] s while no job runs, near[0]..near[1] m away, taken from take m, gone
   // after last s. The first comes after first s of free play.
   crime: { every: [45, 80], first: 40, near: [50, 150], take: 28, last: 60 },
@@ -316,6 +316,10 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
   }
   function card(title, detail, goal, extra = {}) {
     const mission = J.active && J.active.mission;
+    if (J.active && J.active.ready) {
+      detail = "Move or swing to start.";
+      extra.short = JOB_NAMES[J.active.type] + " · Move to start";
+    }
     const hot = !!(extra.hot || clockHot(J.active) || /pulling away/i.test(detail || ""));
     return { title: mission ? mission + " · " + title : title, detail, short: extra.short || title, n: extra.n || 0, of: extra.of || 0, tag: J.active ? J.active.type : "", hot, goal: goal ? { x: goal.x, y: goal.y, z: goal.z } : null };
   }
@@ -338,6 +342,37 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
     if (type === "catch" && !(o.bid && o.edge)) return null;
     if (type === "brawl" && !o.bid) return null;
     return o;
+  };
+  // Reload a chapter beside its actual objective. Choose a clear approach on the
+  // thief's street or a nearby roof lip, with the next target in sight.
+  J.chapterEntry = function chapterEntry(A) {
+    const g = A.data.runner || A.data.p || A.data.drop || A.o;
+    const street = !!A.data.runner, desired = street ? 24 : A.type === "pizza" ? 75 : 42;
+    let best = null, score = Infinity;
+    function consider(x, y, z) {
+      const dx = g.x - x, dy = g.y - y, dz = g.z - z, d = Math.hypot(dx, dz);
+      if (d < 15 || d > 150 || city.isWater(x, z) || city.collideSphere(x, y + 1, z, 0.85)) return;
+      const ray = Math.hypot(dx, dy, dz);
+      const blocked = city.raycast(x, y + 1.4, z, dx, dy, dz, ray - 0.6, {});
+      const cost = Math.abs(d - desired) + Math.abs(dy) * 1.4 + (blocked ? 160 : 0);
+      if (cost >= score) return;
+      score = cost;
+      best = { x, y, z, yaw: Math.atan2(-dx, -dz), pitch: clamp(Math.atan2(dy, d) - 0.1, -0.55, 0.24) };
+    }
+    if (street) {
+      for (const [dx, dz] of [[-24, 0], [24, 0], [0, -24], [0, 24]]) {
+        const x = g.x + dx, z = g.z + dz;
+        if (ground(x, z) < 0.1) consider(x, 0, z);
+      }
+    }
+    if (!best) for (const { b, t } of tops) {
+      if (b.id === A.o.bid || t.maxX - t.minX < 6 || t.maxZ - t.minZ < 6) continue;
+      if (g.x >= t.minX && g.x <= t.maxX && g.z >= t.minZ && g.z <= t.maxZ) continue;
+      consider(clamp(g.x, t.minX + 1.8, t.maxX - 1.8), b.roofY, clamp(g.z, t.minZ + 1.8, t.maxZ - 1.8));
+    }
+    if (best && A.type === "catch") A.timer = A.budget = Math.hypot(g.x - best.x, g.z - best.z) / 14 + 6;
+    if (best && A.type === "pizza") A.timer = A.budget = A.data.limit = Math.hypot(g.x - best.x, g.z - best.z) / JOB.pizza.speed + JOB.pizza.spare;
+    return best;
   };
   // start a job of type at the offer o (or at the hero, for the story and the tests). opt.mission prefixes the card. opt.arrive gives a story Catch time to swing there.
   J.start = function start(type, o, h, opt) {
@@ -374,8 +409,7 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
     offerAt = null; // fresh offers round wherever you are
   }
   J.cancel = () => end(false, "cancelled", true);
-  // The first lesson and Mission 1 start together. Until the player swings, the runner waits and the bomb clock does not
-  // count (main.js calls this). A retry, or a start after that lesson, never holds.
+  // The opening waits for a deliberate move or swing, even after a reload.
   J.holdChase = function holdChase(on) {
     const A = J.active;
     if (!A || A.type !== "sludge" || !A.data || A.data.crew) return;
@@ -395,11 +429,9 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
       // avenue to the Market drain under the -306 avenue
       const S = city.start;
       const path = [{ x: S.x, z: 110 }, { x: -234, z: 110 }, { x: -234, z: 14 }, { x: -300, z: 14 }, { x: -306, z: -40 }].map((p) => ({ x: p.x, y: 0, z: p.z }));
-      let len = 0;
-      for (let i = 1; i < path.length; i++) len += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
       const g = combat.spawn(path[0].x, 0, path[0].z, "job", { runner: true, hp: JOB.sludge.runnerHp, path: path.slice(1), speed: JOB.sludge.speed });
       A.data = { runner: g, drain: path[path.length - 1], crew: false };
-      A.timer = len / JOB.sludge.speed + JOB.sludge.spare;
+      A.timer = routeLeft(g) / JOB.sludge.speed;
       A.reward = JOB.sludge.reward;
     },
     catch(A) {
@@ -455,12 +487,10 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
     thief(A) {
       const C = JOB.thief, path = streetRun(A.o.x, A.o.z, C.hops[0] + Math.floor(r() * (C.hops[1] - C.hops[0] + 1)));
       const run = path || [{ x: A.o.x, y: 0, z: A.o.z }, { x: A.o.x + 80, y: 0, z: A.o.z }];
-      let len = 0;
-      for (let i = 1; i < run.length; i++) len += Math.hypot(run[i].x - run[i - 1].x, run[i].z - run[i - 1].z);
       const g = combat.spawn(A.o.x, 0, A.o.z, "job", { runner: true, hp: 1, path: run, speed: C.speed });
       const victim = person(VICTIM, A.o.x - 2, A.o.y, A.o.z, 14);
       A.data = { runner: g, victim, path: run };
-      A.timer = len / C.speed + C.spare;
+      A.timer = routeLeft(g) / C.speed;
       A.reward = C.reward;
     },
     mugging(A) {
@@ -598,6 +628,25 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
   };
   const fmt = (s) => Math.max(0, Math.ceil(s)) + " s";
   const near3 = (a, b, d) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2 < d * d;
+  // The runner can accelerate. Use remaining path length, including the
+  // approach to the first waypoint. Arrival is the only escape condition.
+  function routeLeft(g) {
+    let x = g.x, z = g.z, left = 0;
+    for (let i = g.pathI; i < g.path.length; i++) {
+      const p = g.path[i];
+      left += Math.hypot(p.x - x, p.z - z);
+      x = p.x; z = p.z;
+    }
+    return left;
+  }
+  function chaseCard(A, g, dt, h, cfg) {
+    const sludge = A.type === "sludge", left = routeLeft(g);
+    const pulling = !A.data.hold && pressRun(g, h, cfg, dt).pulling;
+    if (!A.data.hold) A.timer = left / g.speed; // ETA for urgency only
+    const progress = Math.ceil(left) + (sludge ? " m to drain" : " m to escape");
+    const line = A.data.hold ? "Swing first. He waits until you do." : pulling ? "He's pulling away. Swing closer!" : sludge ? "Catch the runner before the drain." : "Run him down before he escapes.";
+    return card((sludge ? "SLUDGE RUN · " : "STOP, THIEF! · ") + progress, line, g, { short: (sludge ? "Runner · " : "Thief · ") + progress });
+  }
   // A chase you lose speeds up. Inside the press distance it eases back to the jog. A held lesson never calls this.
   function pressRun(g, h, C, dt) {
     const gap = Math.hypot(g.x - h.x, g.z - h.z);
@@ -625,30 +674,21 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
         D.hold = false;
         D.crew = true;
         for (let i = 0; i < JOB.sludge.crew; i++) { const a = (i / JOB.sludge.crew) * 6.28; const q = combat.spawn(g.x + Math.cos(a) * 5, g.y, g.z + Math.sin(a) * 5, "job"); q.aggro = true; }
-        A.timer = Math.max(A.timer, 40);
-        A.budget = Math.max(A.budget || 0, A.timer);
+        A.timer = A.budget = 40;
         emit({ type: "say", line: "Get him, boys!" });
       }
-      if (D.hold && !D.crew && g.on && combat.alive(g)) {
-        g.speed = 0;
-        A.card = card("SLUDGE RUN " + fmt(A.timer), "Swing first. He waits until you do.", g, { short: "SWING" });
-        J.card = A.card;
+      if (!D.crew) {
+        if (g.pathI >= g.path.length) { end(false, "drain"); return; }
+        J.card = A.card = chaseCard(A, g, dt, h, JOB.sludge);
         return;
       }
       A.timer -= dt;
       const crew = combat.group("job", crewScratch);
       const left = crew.reduce((n, q) => n + (combat.alive(q) ? 1 : 0), 0);
-      if (D.crew && left === 0) { end(true, "defused"); return; }
-      if (!D.crew && combat.events.some((e) => e.type === "arrived" && e.id === g.id)) { end(false, "drain"); return; }
+      if (!left) { end(true, "defused"); return; }
       if (A.timer <= 0) { end(false, "time"); return; }
-      const goal = D.crew ? (crew.find((q) => combat.alive(q)) || h) : g;
-      let chase = "Catch the runner, " + Math.round(Math.hypot(g.x - h.x, g.z - h.z)) + " m";
-      if (!D.crew && g.on && combat.alive(g)) {
-        const pull = pressRun(g, h, JOB.sludge, dt);
-        if (pull.pulling) chase = "He's pulling away. Swing closer, " + Math.round(pull.gap) + " m";
-      }
-      A.card = card("SLUDGE RUN " + fmt(A.timer), D.crew ? "Beat his crew: " + left + " left" : chase, goal, { short: fmt(A.timer) });
-      J.card = A.card;
+      const goal = crew.find((q) => combat.alive(q));
+      J.card = A.card = card("SLUDGE RUN " + fmt(A.timer), "Beat his crew: " + left + " left", goal, { short: "Crew · " + left + " left · " + fmt(A.timer) });
     },
     catch(A, dt, h) {
       const D = A.data, p = D.p, C = JOB.catch;
@@ -668,7 +708,7 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
         carry(p, h);
         if (h.onGround) { setDown(p, h); end(true, "safe"); return; }
       }
-      A.card = card("CATCH!", D.caught ? "Land anywhere to set them down" : D.falling ? "Catch them before they hit the street!" : "They are on the edge. Get below them: " + Math.ceil(Math.max(0, A.timer)) + " s", D.caught ? null : p, { hot: D.falling && !D.caught });
+      A.card = card("CATCH!", D.caught ? "Land anywhere to set them down" : D.falling ? "Catch them before they hit the street!" : "They are on the edge. Get below them: " + Math.ceil(Math.max(0, A.timer)) + " s", D.caught ? null : p, { hot: D.falling && !D.caught, short: D.caught ? "Land to rescue" : D.falling ? "Catch them now!" : "Catch · Fall in " + fmt(A.timer) });
       J.card = A.card;
     },
     washer(A, dt, h) {
@@ -689,7 +729,7 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
       const D = A.data;
       if (near3(h, D.drop, JOB.pizza.reach)) { A.reward += Math.round(JOB.pizza.bonus * clamp(A.timer / D.limit, 0, 1) * 2); end(true, "delivered"); return; }
       if (A.timer <= 0) { end(false, "cold"); return; }
-      A.card = card("PIZZA RUSH " + fmt(A.timer), "Deliver to the roof, " + Math.round(Math.hypot(D.drop.x - h.x, D.drop.z - h.z)) + " m", D.drop, { short: fmt(A.timer) });
+      A.card = card("PIZZA RUSH " + fmt(A.timer), "Deliver to the marked roof", D.drop, { short: "Deliver pizza · " + fmt(A.timer) });
       J.card = A.card;
     },
     balloon(A, dt, h) {
@@ -725,7 +765,6 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
       J.card = A.card;
     },
     thief(A, dt, h) {
-      A.timer -= dt;
       const D = A.data, g = D.runner;
       if (!g.on || !combat.alive(g)) {
         D.victim.pose = 4; D.victim.poseT = 0;
@@ -733,12 +772,8 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
         end(true, "caught");
         return;
       }
-      if (combat.events.some((e) => e.type === "arrived" && e.id === g.id)) { end(false, "away"); return; }
-      if (A.timer <= 0) { end(false, "away"); return; }
-      const pull = pressRun(g, h, JOB.thief, dt);
-      const line = pull.pulling ? "He's pulling away. Swing closer, " + Math.round(pull.gap) + " m" : "Run him down, " + Math.round(pull.gap) + " m";
-      A.card = card("STOP, THIEF! " + fmt(A.timer), line, g, { short: fmt(A.timer) });
-      J.card = A.card;
+      if (g.pathI >= g.path.length) { end(false, "away"); return; }
+      J.card = A.card = chaseCard(A, g, dt, h, JOB.thief);
     },
     mugging(A, dt, h) {
       A.timer -= dt;
@@ -810,7 +845,7 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
       if (left === 0 && A.data.wave === 1) { A.data.wave = 2; spawnRing(A.o, JOB.brawl.wave2); emit({ type: "say", line: "More of them!" }); }
       else if (left === 0 && A.data.wave === 2) { end(true, "cleared"); return; }
       if (A.timer <= 0) { end(false, "time"); return; }
-      A.card = card("ROOFTOP BRAWL " + fmt(A.timer), "Wave " + A.data.wave + " of 2: " + left + " left", crew.find((q) => combat.alive(q)) || A.o, { short: fmt(A.timer), n: left });
+      A.card = card("ROOFTOP BRAWL " + fmt(A.timer), "Wave " + A.data.wave + " of 2: " + left + " left", crew.find((q) => combat.alive(q)) || A.o, { short: "Wave " + A.data.wave + "/2 · " + left + " left · " + fmt(A.timer), n: left });
       J.card = A.card;
     },
     lid(A, dt, h) {

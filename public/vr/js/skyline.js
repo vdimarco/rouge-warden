@@ -1,4 +1,4 @@
-import { airbornePose, arcProgress } from "./skyline-moves.js";
+import { createFlightMoves, arcProgress } from "./skyline-moves.js";
 import { createRenderScale } from "./render-scale.js";
 import { createStreet } from "./skyline-street.js";
 import * as T from "three";
@@ -17,6 +17,7 @@ const scene = new T.Scene(),
 const city = district(scene);
 const street = createStreet(scene);
 const hero = createHero(scene, renderer, true);
+hero.setSun(sunDirection);
 hero.setVisible(true);
 hero.setOpacity(1);
 hero.setSmear(false);
@@ -29,9 +30,11 @@ const ropes = [0, 1].map(() => ({ state: "idle", anchor: new T.Vector3() }));
 const player = { pos, vel, ropes, chest: 1.25, turn: 0, coil: 0, bank: 0 };
 const input = { head: { quat: camera.quaternion }, move: { x: 0, y: 0 } };
 const strand = createStrand(scene);
+const moves = createFlightMoves();
 const cues = createCues();
 const sound = createSkylineAudio(cues.sound);
-const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
+let reduced = cues.reduced;
+matchMedia("(prefers-reduced-motion:reduce)").addEventListener("change", () => { reduced = cues.reduced; });
 const GOLD_START = 0.46,
   GOLD_END = 0.95;
 let launches = 0,
@@ -75,7 +78,6 @@ function catchLine() {
   strand.fire(rope.anchor);
   sound.cast(side);
   spin = 2;
-  player.turn = player.coil = player.bank = 0;
 }
 function release(manual = false) {
   if (!arc) return;
@@ -101,6 +103,7 @@ function release(manual = false) {
       manual && (swipeUp || keys.has("ArrowUp")) ? 2 : manual && Math.abs(drive) > 0.24 ? 0 : launches % 3;
     maneuver = ["twist", "stretch", "flip"][choice];
     trick = ["CORKSCREW", "SIDE GLIDE", "FRONT FLIP"][choice];
+    moves.launch(maneuver, twistSide, .14, 1.32);
     if (maneuver === "flip") hero.flip(1.04);
     spin = 0;
   }
@@ -139,9 +142,8 @@ function step(dt) {
       vel.y = Math.max(0, vel.y);
     }
     spin += dt;
-    const phase = smoothstep(spin, 0.14, 1.46);
-    airbornePose(player,maneuver,twistSide,phase);
   }
+  moves.update(dt, player, true);
   // The thread glints slightly before the timing window. Dampen the
   // chase rig in simulation time so its movement survives skipped frames.
   const glint =
@@ -338,6 +340,14 @@ function pause() {
   if (!dialog.open) dialog.showModal();
 }
 document.querySelector("#pause").onclick = pause;
+document.querySelector("#rideMotion").onclick = () => {
+  cues.cycleMotion();
+  reduced = cues.reduced;
+};
+document.querySelector("#syncSound").onclick = () => {
+  sound.setMuted(!cues.toggleSoundLink());
+  sound.unlock();
+};
 document.querySelector("#sound").onclick = () => {
   sound.setMuted(!cues.toggleSound());
   sound.unlock();
@@ -415,6 +425,7 @@ function advance(dt) {
     // time never costs a player their first swing.
     for (let i = 0; i < 12; i++) hero.update(1 / 60, player, null, input);
     started = true;
+    window.swingLaunch?.ready();
     loading.style.opacity = "0";
     setTimeout(() => (loading.hidden = true), 300);
   }

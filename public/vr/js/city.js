@@ -881,6 +881,19 @@ export function generate(seed = WORLD.seed) {
     colliders.push({ type: "box", id: colliders.length, minX: cx-size/2, maxX: cx+size/2,
       minZ: cz-size/2, maxZ: cz+size/2, minY: base, maxY: y, tag: "building", bid: tower.id });
   }
+  // Rooftop cranes step down the avenue. Only put a mast on an actual
+  // roof. The same solid hoist block is used for aiming and rendering.
+  const cranes = [];
+  for (const [mx, mz, x, y, z] of [[-47, 139, -30, 198, 124.5], [-119, 131, -77, 154, 112], [-111, 93, -111, 91, 105]]) {
+    const roof = Q.topBelow(mx, y + 8, mz, 0);
+    if (roof?.collider?.tag !== "building" || y - roof.y > 68) continue;
+    const base = roof.y, bid = roof.collider.bid, boom = Math.max(y + 5, base + 13);
+    colliders.push({ type:"box", id:colliders.length, minX:mx-1, maxX:mx+1, minY:base, maxY:boom+5,
+      minZ:mz-1, maxZ:mz+1, tag:"building", bid });
+    const id = colliders.length;
+    colliders.push({ type:"box", id, minX:x-.8, maxX:x+.8, minY:y, maxY:y+1, minZ:z-.8, maxZ:z+.8, tag:"building", bid });
+    cranes.push({ mx, mz, base, boom, x, y, z, bid, id });
+  }
   Q = makeQueries(colliders);
   const arena = pickArena(buildings, start, [goldRing, ...clogs, ...loonies, ...trials.map((t) => t.start), ...safe], Q);
 
@@ -892,7 +905,7 @@ export function generate(seed = WORLD.seed) {
 
   return {
     seed, bounds: { ...B }, shoreZ: SHORE,
-    buildings, colliders, perch,
+    buildings, colliders, perch, cranes,
     streets: { xs: XS.slice(), zs: ZS.slice(), width: WORLD.street, avenues: AVENUES.map((a) => ({ ...a })) }, parks,
     districts: DISTRICTS.map((d) => ({ ...d })),
     needle, dome: { x: DOME.x, z: DOME.z, r: DOME.r, h: DOME.h }, expressway: { ...XWAY },

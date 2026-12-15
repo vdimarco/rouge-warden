@@ -487,6 +487,46 @@ test("Sludge Run left alone: the runner reaches the drain and it fails", () => {
   const r = runJob("sludge", (J, C, h) => hero(h.x, h.y, h.z));
   assert.ok(r.end && r.end.type === "failed" && (r.end.why === "drain" || r.end.why === "time"), JSON.stringify(r.end));
 });
+test("Chase cards show actual path remaining at a jog and at full speed", () => {
+  for (const type of ["sludge", "thief"]) for (const gap of [8, 180]) {
+    const C = createCombat(city), J = createJobs({ city, combat: C });
+    const A = J.start(type, null, city.start), g = A.data.runner;
+    let previous = Infinity;
+    for (let i = 0; i < 120 / DT && J.active; i++) {
+      const h = hero(g.x - gap, g.y, g.z);
+      C.update(DT, h); J.update(DT, i * DT, h);
+      if (!J.active) break;
+      const label = J.card.short.match(/(\d+) m to (drain|escape)$/);
+      assert.ok(label && !/\d+ s/.test(J.card.title), J.card.title);
+      let left = 0, from = g;
+      for (const q of g.path.slice(g.pathI)) {
+        left += Math.hypot(q.x - from.x, q.z - from.z);
+        from = q;
+      }
+      assert.equal(+label[1], Math.ceil(left));
+      assert.ok(left <= previous + .01);
+      previous = left;
+      C.events.length = 0;
+    }
+    assert.ok(previous < 1, "escape followed the path to its end");
+    assert.equal(J.events.at(-1).why, type === "sludge" ? "drain" : "away");
+  }
+});
+test("Each saved chapter faces a nearby objective from a clear starting place", () => {
+  for (const step of STORY_ROUTE) {
+    const C = createCombat(city), J = createJobs({ city, combat: C });
+    const o = J.prepare(step.type, city.start, STORY_NEAR[step.type]) || J.prepare(step.type, city.start, [20, 900]);
+    const A = J.start(step.type, o, city.start, { mission: step.mission, arrive: true });
+    const p = J.chapterEntry(A);
+    assert.ok(p && !city.collideSphere(p.x, p.y + 1, p.z, .85), step.type);
+    J.update(0, 0, hero(p.x, p.y, p.z));
+    const g = J.card.goal, dx = g.x - p.x, dy = g.y - p.y, dz = g.z - p.z;
+    const d = Math.hypot(dx, dy, dz);
+    assert.ok(d > 12 && d < 88, step.type + " " + d);
+    assert.ok((-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / Math.hypot(dx, dz) > .96, step.type);
+    assert.equal(city.raycast(p.x, p.y + 1.4, p.z, dx, dy, dz, d - .6, {}), null, step.type);
+  }
+});
 test("Sludge Run waits out the first swing: the runner and the clock stay until the chase is released", () => {
   const C = createCombat(city), J = createJobs({ city, combat: C });
   const S = city.start, h = hero(S.x, S.y, S.z, { safe: true });
@@ -499,7 +539,7 @@ test("Sludge Run waits out the first swing: the runner and the clock stay until 
   assert.ok(Math.hypot(g.x - x0, g.z - z0) < 0.2, "he waits: moved " + Math.hypot(g.x - x0, g.z - z0).toFixed(2));
   assert.ok(Math.abs(J.active.timer - t0) < 1e-6, "the clock waits: " + J.active.timer);
   assert.match(J.card.detail, /swing first/i);
-  assert.equal(J.card.short, "SWING");
+  assert.match(J.card.short, /^Runner · \d+ m to drain$/);
   J.holdChase(false);
   for (let i = 0; i < 60; i++) { C.update(DT, h); J.update(DT, i * DT, h); J.events.length = 0; C.events.length = 0; }
   assert.ok(J.active && !J.active.data.hold);

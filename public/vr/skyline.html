@@ -3,7 +3,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
   <meta name="theme-color" content="#15132d" />
-  <title>Skyline Swing · In Full Swing</title>
+  <title>Skyline Ride · In Full Swing</title>
   <link rel="preload" href="/wild/models/crew5.glb" as="fetch" crossorigin />
   <style>
     @font-face {
@@ -265,9 +265,9 @@
   <script type="importmap">
     { "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/addons/" } }
   </script>
-  <div id="load" role="status" aria-label="Loading Skyline Swing"><span>SKYLINE SWING</span></div>
-  <canvas aria-label="Skyline Swing. Hold to swing, release on gold. Swipe up for a flip."></canvas>
-  <a id="cityPlay" href="./">↗ Play city</a>
+  <div id="load" role="status" aria-label="Loading Skyline Ride"><span>SKYLINE RIDE</span></div>
+  <canvas aria-label="Skyline Ride. Hold to swing. Auto-catch keeps you moving. Swipe up for a flip."></canvas>
+  <a id="cityPlay" href="./">↗ City missions</a>
   <button id="pause" aria-label="Pause">
     <svg width="16" height="18" fill="currentColor" viewBox="0 0 16 18" aria-hidden="true">
       <path d="M2 1h4v16H2zm8 0h4v16h-4z" />
@@ -297,22 +297,25 @@
   </div>
   <dialog aria-labelledby="title">
     <section>
-      <h1 id="title">Skyline <span>Swing</span></h1>
+      <h1 id="title">Skyline <span>Ride</span></h1>
       <div id="stats"></div>
-      <p>Hold to swing. Let go when the line turns gold to gain speed and build a streak.</p>
+      <p id="timing">Hold to swing. Release on gold to boost and build a streak.</p>
       <p id="moves">Drag sideways to twist or swipe up as you release to flip. Auto-catch keeps you flying.</p>
     </section>
     <section>
       <div class="settings">
         <button id="sound">Sound</button>
-        <button id="hints">Prompts</button>
+        <button id="hints">Release cue</button>
+        <button id="syncSound" aria-pressed="true">Link sound to city</button>
+        <button id="rideMotion">Motion</button>
       </div>
       <div class="actions">
         <button id="resume" autofocus>Resume</button>
         <a href="./skyline.html">Restart</a>
-        <a href="./">Main menu</a>
+        <a href="./">City missions</a>
       </div>
     </section>
   </dialog>
+  <script src="launch.js"></script>
   <script type="module" src="js/skyline.js"></script>
 </html>

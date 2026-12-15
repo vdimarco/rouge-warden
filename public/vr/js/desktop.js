@@ -283,6 +283,7 @@ export function createDesktop(canvas, camera, settings) {
     inp.phoneAim = phone.aims;
     inp.phonePair = phone.pairs;
     // a finger holds that plunger down now (its rope does not let go by itself), and a held finger lifted this frame (let go)
+    inp.phoneFinish = !!phone.finish;
     inp.phoneHeld = phone.presses;
     inp.phoneLetGo = phone.lets;
     inp.phoneFlip = phone.flips;

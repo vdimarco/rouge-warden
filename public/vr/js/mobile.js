@@ -46,13 +46,13 @@ export function createMobile(canvas, active, opts = {}) {
   const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   // fires, aims and holds: one slot per plunger (0 the left, 1 the right)
   // presses: a finger holds that plunger down now (its rope does not let go by itself); lets: that finger lifted after a hold (an edge)
-  const state = { turn: 0, pitch: 0, moveX: 0, moveY: 0, reel: 0, yank: 0, jump: false, menu: false, view: false, fires: [false, false], aims: [null, null], pairs: [false, false], presses: [false, false], lets: [false, false], flips: [false, false], dives: [false, false], twists: [0, 0], sprint: false };
+  const state = { turn: 0, pitch: 0, moveX: 0, moveY: 0, reel: 0, yank: 0, jump: false, finish: false, menu: false, view: false, fires: [false, false], aims: [null, null], pairs: [false, false], presses: [false, false], lets: [false, false], flips: [false, false], dives: [false, false], twists: [0, 0], sprint: false };
   // no touch point: a stub with every method, so main.js calls them with no guard
-  if (!touch) { state.holds = [false, false]; return { dots: () => [], stick: () => null, coach: () => false, get enabled() { return false; }, sample: () => state, reset() {}, start() {}, tap() {}, miss() {}, target() {}, released() {}, idle: () => Infinity, rush() {}, climbing() {}, marker() {}, pop() {}, buzz() {}, use() {}, safe: () => null }; }
+  if (!touch) { state.holds = [false, false]; return { dots: () => [], stick: () => null, coach: () => false, get enabled() { return false; }, sample: () => state, reset() {}, regrip() {}, start() {}, tap() {}, miss() {}, target() {}, released() {}, idle: () => Infinity, rush() {}, climbing() {}, marker() {}, pop() {}, buzz() {}, use() {}, safe: () => null }; }
   let on = true, sensors = false, wasActive = false;
   const latched = [false, false], drags = new Map(); // a plunger out on each side; the fingers down, by pointer id
   const pressing = [null, null]; // the finger that holds each plunger down, or null
-  let mover = null, lastSide = 1; // the left finger that moves (or null); the plunger thrown last
+  let mover = null, lastSide = 1, nextPad = 1, resumeSide = null; // the left finger that moves (or null); the plunger thrown last
   let lastYaw = null, lastPitch = null, targetYaw = 0, targetPitch = 0, smoothYaw = 0, smoothPitch = 0;
   let pull = 0, cooldown = 0, lookAt = -1e9;
   const q = new THREE.Quaternion(), correction = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
@@ -69,6 +69,7 @@ export function createMobile(canvas, active, opts = {}) {
         <circle cx="13" cy="19" r="3" fill="currentColor"/><circle cx="29" cy="4" r="1.5"/>
       </svg>SWING
     </button>
+    <button class="phone-finish" data-action="finish" aria-label="Finish" type="button" hidden>FINISH</button>
     <button class="phone-launch" data-action="jump" aria-label="Jump" type="button" hidden>${jumpIcon}<span>JUMP</span></button>`;
   panel.innerHTML = `<div class="phone-rush" aria-hidden="true"></div><div class="phone-safe" aria-hidden="true"></div><div class="phone-top"><button data-action="motion" aria-label="Motion aim" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M8 3h8v18H8z M4 8q-3 4 0 8 M20 8q3 4 0 8 M11 18h2"/></svg>Motion</button><button data-action="center" hidden aria-label="Center the aim" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 2v5m0 10v5M2 12h5m10 0h5 M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M12 12h.1"/></svg>Center</button><button class="phone-view" data-action="view" aria-label="Switch between the view behind you and your own eyes"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M2 12Q12-3 22 12 12 27 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg>View</button><button data-action="menu" aria-label="Pause game"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 5h2v14H7zM15 5h2v14h-2z"/></svg>Pause</button></div><div class="phone-crosshair" aria-hidden="true"></div><div class="phone-target" data-kind="swing" hidden aria-hidden="true"><svg class="pt-body" viewBox="-28 -28 56 56"><g class="pt-ring"><circle r="19" fill="none" stroke="${INK}" stroke-width="10"/><circle r="19" fill="none" stroke="currentColor" stroke-width="5"/><path d="M0-26V-13M0 26V13M-26 0H-13M26 0H13" fill="none" stroke="${INK}" stroke-width="7"/><path d="M0-24V-15M0 24V15M-24 0H-15M24 0H15" fill="none" stroke="currentColor" stroke-width="3"/></g><g class="pt-star"><polygon points="${STAR}" fill="none" stroke="${INK}" stroke-width="8" stroke-linejoin="miter"/><polygon points="${STAR}" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="miter"/></g></svg><svg class="pt-arrow" viewBox="-28 -28 56 56"><polygon points="0,-24 19,3 7,3 7,23 -7,23 -7,3 -19,3" fill="currentColor" stroke="${INK}" stroke-width="5" stroke-linejoin="round"/></svg></div>${flightButtons}<div class="phone-climb" hidden role="group" aria-label="Climb"><button data-action="hop" aria-label="Jump off the wall">${jumpIcon}JUMP</button></div><div class="phone-stick idle" aria-hidden="true"><i></i></div>${'<div class="phone-touch" hidden aria-hidden="true"></div>'.repeat(DOTS)}<div class="phone-coach" hidden role="note"><p><b>LEFT</b>Drag to move</p><p><b>RIGHT</b>Hold to swing</p></div><div class="phone-bottom"><p class="phone-hint" role="status">${SAY.tap}</p></div>`;
   document.body.append(panel);
@@ -88,17 +89,22 @@ export function createMobile(canvas, active, opts = {}) {
   };
   // On a wall the left thumb climbs, and a JUMP button shows to jump off
   const pad = panel.querySelector('.phone-climb');
-  const swing = button('swing'), launch = button('jump'), launchText = launch.querySelector('span');
+  const finish = button('finish'), swing = button('swing'), launch = button('jump'), launchText = launch.querySelector('span');
   let onWall = false, padFinger = null, pendingPad = -1, action = '';
   function showActions() {
     const G = window.G, p = G?.P;
     const available = canMove() && !G?.cars?.driving;
     swing.hidden = !available;
-    const next = !available || !p || p.wall ? '' : p.onGround ? 'JUMP' :
+    // The secondary action swaps between jump, yank and a ready finisher.
+    // Readiness is only for display. Combat rechecks range on the input frame.
+    const ready = available && p && !p.wall && G.combat?.focus >= 1 &&
+      p.ropes.every(r => r.state === 'idle') && G.combat.inReach(p.pos);
+    const next = !available || !p || p.wall ? '' : ready ? 'FINISH' : p.onGround ? 'JUMP' :
       p.ropes?.some(r => r.state === 'attached') ? 'YANK' : '';
     if (next === action) return;
     action = next;
-    launch.hidden = !action;
+    finish.hidden = action !== 'FINISH';
+    launch.hidden = !action || !finish.hidden;
     launchText.textContent = action;
     launch.setAttribute('aria-label', action === 'YANK' ? 'Yank attached ropes' : 'Jump');
     boxAt = -1e9;
@@ -106,6 +112,11 @@ export function createMobile(canvas, active, opts = {}) {
   function jump() {
     if (active() && canMove()) { coachOff(); state.jump = true; }
   }
+  function useFinish() {
+    if (active() && canMove() && !finish.hidden) { coachOff(); state.finish = true; }
+  }
+  finish.addEventListener('pointerdown', e => { e.preventDefault(); useFinish(); });
+  finish.onclick = e => { if (e.detail === 0) useFinish(); };
   launch.addEventListener('pointerdown', e => { e.preventDefault(); jump(); });
   launch.onclick = e => { if (e.detail === 0) jump(); }; // assistive activation
   if (pad) pad.querySelector('[data-action="hop"]').onclick = jump;
@@ -130,12 +141,14 @@ export function createMobile(canvas, active, opts = {}) {
   function center() { lastYaw = lastPitch = null; targetYaw = targetPitch = smoothYaw = smoothPitch = 0; }
   function reset() {
     latched[0] = latched[1] = false; drags.clear(); pressing[0] = pressing[1] = null; pull = 0; center(); stickClear();
-    Object.assign(state, { turn:0, pitch:0, moveX:0, moveY:0, reel:0, yank:0, jump:false, menu:false, view:false });
+    Object.assign(state, { turn:0, pitch:0, moveX:0, moveY:0, reel:0, yank:0, jump:false, finish:false, menu:false, view:false });
     state.fires[0] = state.fires[1] = false; state.aims[0] = state.aims[1] = null; state.lets[0] = state.lets[1] = false;
-    padFinger = null; pendingPad = -1; state.flips.fill(false); state.dives.fill(false); state.twists.fill(0);
+    resumeSide = null; padFinger = null; pendingPad = -1; state.flips.fill(false); state.dives.fill(false); state.twists.fill(0);
     label(); dotsDraw();
   }
   // the hint line when no rope is out and nothing else has spoken: it depends on motion aim
+  const flyTip = () => window.G?.game?.progress?.objective?.tag ? '' : SAY.fly;
+  const steerTip = () => window.G?.settings?.cue === false ? 'Drag to steer. Lift your thumb to launch.' : SAY.steer;
   const rest = () => (sensors ? SAY.motion : SAY.tap);
   // A line that does not come from the wall (a Motion or Center press, a tap that finds nothing) must not hide the wall line:
   // it stays while the hero holds the wall, and climbing(false) puts the resting line back.
@@ -147,16 +160,57 @@ export function createMobile(canvas, active, opts = {}) {
     button('center').hidden = !sensors;
     say(rest());
   }
+  // Accelerometer permission alone cannot steer the camera. A successful
+  // orientation reading also handles browsers which grant but send no samples.
+  let sensorRequest = 0, waiting = false, sampleTimer, messageTimer, pullEnabled = false;
+  function sensorNote(text) {
+    clearTimeout(messageTimer);
+    panel.classList.toggle('sensor-note', !!text);
+    if (text) {
+      say(text);
+      messageTimer = setTimeout(() => {
+        panel.classList.toggle('sensor-note', false);
+        if (hint.textContent === text) say(rest());
+      }, 3600);
+    }
+  }
+  function stopSensors(message = '') {
+    sensorRequest++;
+    clearTimeout(sampleTimer);
+    waiting = sensors = pullEnabled = false;
+    pull = state.yank = 0;
+    center(); motionUi(); sensorNote(message);
+  }
   async function start() {
     if (!on) return;
-    try {
-      const requests = [window.DeviceOrientationEvent, window.DeviceMotionEvent].map(C => C?.requestPermission ? C.requestPermission().catch(() => 'denied') : Promise.resolve(C ? 'granted' : 'denied'));
-      const result = await Promise.all(requests);
-      sensors = result.some(x => x === 'granted'); center();
-    } catch { sensors = false; }
-    motionUi();
+    stopSensors();
+    const id = sensorRequest;
+    const ask = async C => {
+      if (!C) return false;
+      try { return !C.requestPermission || await C.requestPermission() === 'granted'; }
+      catch { return false; }
+    };
+    // Request both in the original user gesture, even if one permission
+    // fails. Only a valid orientation sample can turn the button on.
+    const orientation = ask(window.DeviceOrientationEvent);
+    const motion = ask(window.DeviceMotionEvent);
+    if (!await orientation) {
+      if (id === sensorRequest) stopSensors('Motion unavailable. Drag the right side to look.');
+      return;
+    }
+    if (id !== sensorRequest || !on) return;
+    waiting = true;
+    sensorNote('Move your phone to start motion aim.');
+    motion.then(ok => { if (id === sensorRequest) pullEnabled = ok; });
+    sampleTimer = setTimeout(() => {
+      if (id === sensorRequest && waiting) stopSensors('No motion signal. Drag the right side to look.');
+    }, 3200);
   }
-  button('motion').onclick = () => { if (sensors) { sensors = false; center(); motionUi(); } else start(); };
+  button('motion').onclick = () => {
+    coachOff();
+    if (sensors || waiting) stopSensors();
+    else start();
+  };
   button('center').onclick = () => { center(); say(SAY.center); };
   button('view').onclick = () => { if (active()) state.view = true; };
   button('menu').onclick = () => { state.menu = true; };
@@ -165,16 +219,25 @@ export function createMobile(canvas, active, opts = {}) {
   function cast(side, aim = null, pair = false) {
     side = side === 0 ? 0 : 1; lastSide = side;
     latched[side] = true; state.fires[side] = true; state.aims[side] = aim; state.pairs[side] = !!pair; label();
-    hint.textContent = padFinger?.side === side ? SAY.steer : latched[0] && latched[1] ? SAY.both : SAY.swing;
+    hint.textContent = padFinger?.side === side ? steerTip() : latched[0] && latched[1] ? SAY.both : SAY.swing;
   }
   // A real phone can drop one finger of a two-thumb press: it may read the two thumbs as a pinch and cancel the first one, or move
   // the pointer capture away. So the city takes no pinch or zoom gesture, the ups and cancels are read on the window, and a finger
   // that the browser cancels while it is still a tap throws its plunger.
   // the plunger a right finger throws: the free one (the other one while the last one thrown still holds), so taps chain
   const pick = () => (latched[lastSide] ? 1 - lastSide : lastSide);
+  function padHand() {
+    const side = resumeSide ?? (latched[0] || latched[1] ? pick() : nextPad);
+    resumeSide = null;
+    nextPad = 1 - side;
+    return side;
+  }
   const lift = d => {
     const rect = canvas.getBoundingClientRect(), x = (d.x-rect.left)/rect.width;
-    d.side = pick(); d.thrown = true;
+    // Prefer alternating hands for a neutral Swing press. Tapped targets
+    // and dual touches keep their existing hand-off and pairing rules.
+    d.side = d.pad ? padHand() : pick();
+    d.thrown = true;
     cast(d.side, d.pad ? null : { x:clamp(x*2-1,-1,1), y:clamp(1-(d.y-rect.top)/rect.height*2,-1,1) }, d.both);
   };
   // a finger that holds its plunger down: the rope stays while it does (a newer finger on the same side takes it over)
@@ -195,8 +258,8 @@ export function createMobile(canvas, active, opts = {}) {
       state.dives[d.side] = dive;
       state.twists[d.side] = twist;
       state.lets[d.side] = true; latched[d.side] = false; label();
-      hint.textContent = latched[0] || latched[1] ? SAY.swing : SAY.fly;
-    } else if (d.pad && hint.textContent === SAY.steer) {
+      hint.textContent = latched[0] || latched[1] ? SAY.swing : flyTip();
+    } else if (d.pad && hint.textContent === steerTip()) {
       hint.textContent = latched[0] && latched[1] ? SAY.both : SAY.swing;
     }
   };
@@ -248,7 +311,7 @@ export function createMobile(canvas, active, opts = {}) {
   canvas.addEventListener('pointerdown', ev => begin(ev));
   swing.addEventListener('pointerdown', ev => begin(ev, true));
   swing.onclick = ev => {
-    if (ev.detail === 0 && active() && on) { coachOff(); pendingPad = pick(); cast(pendingPad); }
+    if (ev.detail === 0 && active() && on) { coachOff(); pendingPad = padHand(); cast(pendingPad); }
   };
   addEventListener('pointermove', ev => {
     if (mover && ev.pointerId === mover.id) { if (active()) stickMove(ev.clientX, ev.clientY); return; }
@@ -288,7 +351,12 @@ export function createMobile(canvas, active, opts = {}) {
   for (const type of ['touchstart', 'touchmove']) canvas.addEventListener(type, noGesture, { passive:false });
   document.addEventListener('gesturestart', noGesture, { passive:false });
   addEventListener('deviceorientation', ev => {
-    if (!sensors || !active() || !Number.isFinite(ev.beta) || !Number.isFinite(ev.gamma) || !Number.isFinite(ev.alpha)) return;
+    if ((!sensors && !waiting) || !active() || !Number.isFinite(ev.beta) || !Number.isFinite(ev.gamma) || !Number.isFinite(ev.alpha)) return;
+    if (waiting) {
+      waiting = false; sensors = true;
+      clearTimeout(sampleTimer);
+      center(); sensorNote(''); motionUi();
+    }
     const rad = Math.PI/180, angle = (screen.orientation?.angle || 0)*rad;
     euler.set(ev.beta*rad,ev.alpha*rad,-ev.gamma*rad,'YXZ');
     q.setFromEuler(euler).multiply(correction).multiply(screenQ.setFromAxisAngle(zAxis,-angle));
@@ -299,7 +367,7 @@ export function createMobile(canvas, active, opts = {}) {
     lastYaw=yaw; lastPitch=pitch;
   });
   addEventListener('devicemotion', ev => {
-    if(!sensors || !active() || !(latched[0] || latched[1])) return;
+    if(!sensors || !pullEnabled || !active() || !(latched[0] || latched[1])) return;
     const z=ev.acceleration?.z, now=performance.now();
     if(!Number.isFinite(z) || z<1.6 || now<cooldown) return;
     pull=Math.max(pull,clamp(z/9,.2,1));
@@ -339,7 +407,7 @@ export function createMobile(canvas, active, opts = {}) {
     scr.l = c.left; scr.t = c.top; scr.w = c.width || 1; scr.h = c.height || 1;
     win.l = f.left; win.t = f.top; win.r = f.right; win.b = f.bottom;
     fsTop = fsTop || find('.fs-top'); fsSub = fsSub || find('.fs-sub'); fsToast = fsToast || find('.fs-toast');
-    take(topEl, 4, false); take(fsTop, 4, false); take(fsSub, 27, true); take(fsToast, 4, true); take(pad, 0, false); take(bottomEl, 0, false); take(swing, 0, false); take(launch, 0, false);
+    take(topEl, 4, false); take(fsTop, 4, false); take(fsSub, 27, true); take(fsToast, 4, true); take(pad, 0, false); take(bottomEl, 0, false); take(swing, 0, false); take(launch, 0, false); take(finish, 0, false);
     if (win.b < win.t) win.t = win.b = (win.t + win.b) / 2;
     if (win.r < win.l) win.l = win.r = (win.l + win.r) / 2;
   }
@@ -350,10 +418,11 @@ export function createMobile(canvas, active, opts = {}) {
   addEventListener('resize', () => { boxAt = -1e9; });
 
   return { get enabled() { return on; }, reset, start,
+    regrip(side) { resumeSide = side === 0 || side === 1 ? side : null; },
     // The player chose the mouse and the keyboard on a touch screen: the touch scheme is off for the session.
     use(v) {
       on = !!v;
-      if (!on) { sensors = false; reset(); motionUi(); hideMarker(); panel.hidden = true; }
+      if (!on) { stopSensors(); reset(); hideMarker(); panel.hidden = true; }
     },
     // Tint the thumb edges at speed. The scene draws the actual streaks.
     rush(k) {
@@ -375,7 +444,7 @@ export function createMobile(canvas, active, opts = {}) {
     // A rope let go by itself (side, or both when no side is given).
     released(side) {
       for (let i = 0; i < 2; i++) if (side === undefined || side === i) { latched[i] = false; state.fires[i] = false; state.aims[i] = null; if (pressing[i]) pressing[i].holding = false; pressing[i] = null; }
-      label(); hint.textContent = latched[0] || latched[1] ? SAY.swing : SAY.fly;
+      label(); hint.textContent = latched[0] || latched[1] ? SAY.swing : flyTip();
     },
     // Seconds since the player last dragged or tilted to look. The camera follow waits for this.
     idle() { return (performance.now()-lookAt)/1000; },
@@ -446,6 +515,7 @@ export function createMobile(canvas, active, opts = {}) {
       if(!live) { if(wasActive) reset(); wasActive=false; if(coachUntil) { coachUntil=0; if(coach) coach.hidden=true; } return {...state,fires:[false,false],aims:[null,null],presses:[false,false],lets:[false,false],holds:[false,false]}; }
       if(!wasActive && !coachSeen() && coach && !coachUntil) { coachUntil=performance.now()+COACH; coach.hidden=false; }
       else if(coachUntil && performance.now()>=coachUntil) coachOff();
+      if (!wasActive && hint.textContent === SAY.steer) say(rest());
       wasActive=true;
       showActions();
       // a finger down and still for PRESS ms throws now (a hold); one held past HOLD ms says how to let go
@@ -454,7 +524,7 @@ export function createMobile(canvas, active, opts = {}) {
       for (const d of drags.values()) {
         if (!d.look && !d.thrown && now-d.t>=PRESS) { press(d); dotsDraw(); }
         if (d.holding && pressing[d.side]===d && (d.pad || now-d.t>=HOLD) && latched[d.side] && !onWall) {
-          holdTip = d.pad ? SAY.steer : holdTip || SAY.hold;
+          holdTip = d.pad ? steerTip() : holdTip || SAY.hold;
         }
       }
       if (holdTip && hint.textContent !== holdTip) hint.textContent = holdTip;
@@ -470,7 +540,7 @@ export function createMobile(canvas, active, opts = {}) {
       const steer = Math.sign(drag) * clamp((Math.abs(drag) - 5) / 65, 0, 1);
       const out={...state,padSide,steer,moveX:mover ? state.moveX : steer,flips:[...state.flips],dives:[...state.dives],twists:[...state.twists],turn:state.turn+smoothYaw-sy,pitch:state.pitch+smoothPitch-sp,fires:[...state.fires],aims:[...state.aims],pairs:[...state.pairs],presses:[...state.presses],lets:[...state.lets],holds:[...latched],reel:pull>.12?pull:0};
       state.flips.fill(false); state.dives.fill(false); state.twists.fill(0);
-      pull*=Math.exp(-6*dt); state.turn=state.pitch=state.yank=0;state.jump=state.menu=state.view=false;
+      pull*=Math.exp(-6*dt); state.turn=state.pitch=state.yank=0;state.finish=state.jump=state.menu=state.view=false;
       state.fires[0]=state.fires[1]=false; state.aims[0]=state.aims[1]=null; state.lets[0]=state.lets[1]=false;
       return out;
     },

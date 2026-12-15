@@ -46,12 +46,6 @@
 </script>
 <link rel="modulepreload" href="lib/three.module.min.js">
 <link rel="modulepreload" href="lib/three.core.min.js">
-<script>
-  // The service worker keeps the game playable offline. Tests and the emulator run without it.
-  if ("serviceWorker" in navigator && !/[?&](emulate|nosw)(=|&|$)/.test(location.search)) {
-    addEventListener("load", function () { navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(function () {}); });
-  }
-</script>
 <style>
 /* the fonts ship with the game (SIL Open Font License, see fonts/), so the page works offline and asks no other site for anything */
 @font-face { font-family: "Bangers"; font-style: normal; font-weight: 400; font-display: swap; src: url(fonts/bangers-400.woff2) format("woff2"); }
@@ -424,9 +418,9 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
     <nav class="menu" aria-label="Game menu">
       <button type="button" class="btn primary" id="enterAR" data-enter hidden>ENTER MIXED REALITY</button>
       <button type="button" class="btn primary" id="enterVR" data-enter hidden>ENTER VR</button>
-      <button type="button" class="btn flat" id="playFlat" data-enter data-label-touch="PLAY WITH TOUCH" disabled>PLAY ON THIS SCREEN</button>
+      <button type="button" class="btn flat" id="playFlat" data-mode="City Missions" aria-description="Chase a runner and complete missions in the city." data-enter data-label-touch="PLAY WITH TOUCH" disabled>PLAY ON THIS SCREEN</button>
       <button type="button" class="btn flat" id="playMouse" data-enter hidden disabled>PLAY WITH MOUSE AND KEYBOARD</button>
-      <a class="skylineLink" href="./skyline.html"><svg width="32" height="24" viewBox="0 0 32 24" fill="currentColor" aria-hidden="true"><path d="M0 1L16 10L32 1L16 17ZM6 12L16 19L26 12L16 24Z"/></svg> Skyline Ride</a>
+      <a class="skylineLink" href="./skyline.html"><svg width="32" height="24" viewBox="0 0 32 24" fill="currentColor" aria-hidden="true"><path d="M0 1L16 10L32 1L16 17ZM6 12L16 19L26 12L16 24Z"/></svg> Skyline Ride <small>Auto-catch</small></a>
       <div class="row">
         <button type="button" class="btn" id="howBtn">HOW TO PLAY</button>
         <button type="button" class="btn" id="comfortBtn">COMFORT</button>
@@ -449,8 +443,8 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
 </main>
 
 <dialog id="how" aria-labelledby="howTitle">
-  <h2 id="howTitle">How to play</h2>
-  <p class="lead">The Porcelain King clogs the city from its rooftops. Plunge the twelve green clogs and collect Loonies. Then rip the pipes off the Needle and flush the King.</p>
+  <h2 id="howTitle" tabindex="-1" autofocus>How to play</h2>
+  <p class="lead">In City Missions, chase the runner before he reaches the drain. In Skyline Ride, your next line catches automatically.</p>
   <div class="cols">
     <section data-for="headset">
       <h3>Headset controllers</h3>
@@ -477,7 +471,7 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
       <h3>Keyboard and mouse</h3>
       <ul>
         <li>The game picks a building for you. Look toward the buildings you want. A ring marks the target.</li>
-        <li>Hold the left mouse button, or <kbd>E</kbd>, to swing. The rope runs you off a roof. Let go when the ring says GO.</li>
+        <li>Hold the left mouse button, or <kbd>E</kbd>, to swing. The rope runs you off a roof. <span data-release>Let go when the ring says GO.</span></li>
         <li>Hold the right mouse button, or <kbd>Q</kbd>, to add a second rope.</li>
         <li>Hold <kbd>Shift</kbd> or turn the wheel to reel in.</li>
         <li>Press <kbd>F</kbd> to yank. Three yanks plunge a clog.</li>
@@ -492,7 +486,7 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
       <h3>Game pad</h3>
       <ul>
         <li>This is for a standard pad, such as Xbox or PlayStation. Press PLAY with the mouse, a tap or Enter. The pad works after that.</li>
-        <li>Hold the right trigger (RT, R2) to swing. The rope runs you off a roof. Hold the left trigger (LT, L2) to add a second rope. Let go when the ring says GO.</li>
+        <li>Hold the right trigger (RT, R2) to swing. The rope runs you off a roof. Hold the left trigger (LT, L2) to add a second rope. <span data-release>Let go when the ring says GO.</span></li>
         <li>Hold the left bumper (LB, L1) to reel in. Press the right bumper (RB, R1) or X (Square) to yank.</li>
         <li>The left stick walks, steers and climbs. The right stick looks around.</li>
         <li>A (Cross) jumps. On a wall it jumps off.</li>
@@ -502,14 +496,15 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
     <section data-for="touch">
       <h3>Phone and touch</h3>
       <ul>
-        <li>Hold SWING and slide sideways to steer with one thumb. Release on gold for a boost. Swipe up as you release for a flip or down to dive.</li>
-        <li>Left thumb: put it anywhere on the left side and drag to walk. Push it to the edge to run. In the air it steers, on a wall it climbs, and in a car it drives.</li>
-        <li>Right thumb: tap the right side to swing. Tap a building, or tap anywhere and the game picks the building the ring marks. Tap again before you land to swing on.</li>
-        <li>Tap, and the rope lets go by itself and flings you on. Hold your thumb down, and the rope holds until you lift it. Then it flings you on.</li>
+        <li>Hold SWING and slide sideways to steer. <span data-release>Release on gold for a boost.</span> Swipe up as you release for a flip or down to dive.</li>
+        <li>Left thumb moves you. Drag to walk, push farther to run, or slide up a wall to climb.</li>
+        <li>Right thumb casts a line. Tap a building or tap empty sky to use the marked target.</li>
+        <li>A quick tap releases the line automatically. Tap again before landing to chain swings.</li>
         <li>A tap on a clog plunges it.</li>
         <li>Drag on the right side to look around. A thumb that holds a rope can drag to look too. VIEW switches the view.</li>
         <li>Hit a wall to hold on. Drag your left thumb to climb. Tap JUMP to jump off.</li>
-        <li>Motion aim is optional. Center sets it straight again.</li>
+        <li>Tap FINISH near an enemy when your focus is full and both wrists are free.</li>
+        <li>Motion aim is optional. Tap Center to reset your aim.</li>
       </ul>
     </section>
   </div>
@@ -517,14 +512,31 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
 </dialog>
 
 <dialog id="comfort" aria-labelledby="comfortTitle">
-  <h2 id="comfortTitle">Comfort</h2>
-  <p class="lead">Swinging moves you fast. Pick how much help you want. You can change it at any time in the pause menu.</p>
-  <fieldset class="presets">
-    <legend>Comfort preset</legend>
-    <label class="preset"><input type="radio" name="preset" value="comfortable"><span><b>Comfortable</b><small>Strong tunnel vision when you move fast. Snap turns. A lower top speed. Strong aim help. No speed lines.</small></span></label>
-    <label class="preset"><input type="radio" name="preset" value="moderate"><span><b>Moderate</b><small>Some tunnel vision when you move fast. Snap turns. The normal top speed. Comic speed lines.</small></span></label>
-    <label class="preset"><input type="radio" name="preset" value="intense"><span><b>Intense</b><small>No tunnel vision. Smooth turns. The full top speed. Comic speed lines.</small></span></label>
+  <h2 id="comfortTitle" tabindex="-1" autofocus>Comfort</h2>
+  <p class="lead">Change these settings here or when you pause.</p>
+  <fieldset id="screenSettings">
+    <legend>On this screen</legend>
+    <label for="comicMotion">Comic motion
+      <select id="comicMotion">
+        <option value="system">Follow system</option>
+        <option value="full">Full</option>
+        <option value="calm">Calm</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+    <p>Calm keeps the camera level and cuts flashes and shake. Follow system uses Calm when your device asks for less motion.</p>
+    <label for="releaseCue">Release cue <input id="releaseCue" type="checkbox"></label>
+    <p>Show when to let go for a boost.</p>
   </fieldset>
+  <details id="headsetOptions" hidden>
+    <summary>Headset settings</summary>
+    <fieldset class="presets">
+      <legend>Comfort preset for VR and mixed reality</legend>
+      <label class="preset"><input type="radio" name="preset" value="comfortable"><span><b>Comfortable</b><small>Strong tunnel vision when you move fast. Snap turns. A lower top speed. Strong aim help. No speed lines.</small></span></label>
+      <label class="preset"><input type="radio" name="preset" value="moderate"><span><b>Moderate</b><small>Some tunnel vision when you move fast. Snap turns. The normal top speed. Comic speed lines.</small></span></label>
+      <label class="preset"><input type="radio" name="preset" value="intense"><span><b>Intense</b><small>No tunnel vision. Smooth turns. The full top speed. Comic speed lines.</small></span></label>
+    </fieldset>
+  </details>
   <div class="dlgbtns"><button type="button" class="btn primary" data-close>DONE</button></div>
 </dialog>
 
@@ -538,6 +550,7 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
     document.body.appendChild(s);
   });
 </script>
+<script src="launch.js"></script>
 <script type="module" src="js/main.js"></script>
 <script src="/arcade/analytics.js" data-game="vr"></script></body>
 </html>

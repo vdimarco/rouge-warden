@@ -116,7 +116,7 @@ export function createFX(scene, renderer, opts = {}) {
     m[o + 8] = nx; m[o + 9] = 0; m[o + 10] = nz; m[o + 11] = 0;
     m[o + 12] = px; m[o + 13] = py; m[o + 14] = pz; m[o + 15] = 1;
     // it fades from FADE_FROM to LIFE, and also as the head flies into it (the last 0.6 m before NEAR)
-    let a = s.life > LIFE ? 1 - smooth(s.life - STAY_FADE, s.life, s.age) : 1 - smooth(FADE_FROM, LIFE, s.age);
+    let a = s.life > LIFE ? 1 - smooth(s.life - STAY_FADE, s.life, s.age) : 1 - smooth(s.life * (FADE_FROM / LIFE), s.life, s.age);
     if (hasHead) {
       const dx = px - head.x, dy = py - head.y, dz = pz - head.z;
       a *= smooth(NEAR - FADE_NEAR, NEAR, Math.sqrt(dx * dx + dy * dy + dz * dz));
@@ -131,7 +131,7 @@ export function createFX(scene, renderer, opts = {}) {
     //   dir: a unit vector. The word starts a little way out along it (so a word on a wall does not sink into it) and drifts.
     //   vel: {x,y,z} in m/s, added to its drift. Pass the player's velocity for a word that must keep pace with you.
     //   tint: a hex number, {r,g,b} (0..1) or [r,g,b], multiplied into the art.
-    //   life: seconds it shows (LIFE by default). A longer one stays where it landed with no drift, and fades over its last
+    //   life: seconds it shows (LIFE by default). Short bursts scale the fade with their duration. A longer one stays where it landed with no drift, and fades over its last
     //   STAY_FADE s; at most STAY_MAX stay at once (the oldest gives way).
     // Returns true when a word was added. Nothing is added before the art loads, when the name is unknown, or when the
     // centre is closer than 1.2 m to the head.
@@ -155,7 +155,7 @@ export function createFX(scene, renderer, opts = {}) {
       const off = dl > 1e-6 ? 0.3 * w : 0;
       const x = pos.x + ux * off, y = pos.y + uy * off, z = pos.z + uz * off;
       if (hasHead && Math.hypot(x - head.x, y - head.y, z - head.z) < NEAR) { skipped++; return false; }
-      const life = o.life > LIFE ? o.life : LIFE;
+      const life = o.life > 0 ? Math.max(POP_END, o.life) : LIFE;
       // a full pool gives up its oldest word; a word that stays first ends the oldest one that stays, past STAY_MAX
       let i = n;
       if (life > LIFE) {

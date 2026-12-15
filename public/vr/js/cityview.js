@@ -2586,6 +2586,71 @@ function addGeo(b, geo, m, part, extra = {}, weld = false) {
 /* ---------------- the view ---------------- */
 // A copper maintenance deck on the corner of the glass tower. The painted
 // seams, rivets, non-slip tread and scuffs share a single mipmapped texture.
+// One set of indexed beams for all three cranes, including the thin
+// suspension cables. Local +X follows the boom from the mast to the hoist.
+function makeCranes(cranes) {
+  const parts = [], pen = new THREE.Object3D();
+  const ink = 0x432443, sun = 0xffba52, paint = 0xe85333, shade = 0x9a3746;
+  for (const { mx, mz, base, boom, x, y, z } of cranes) {
+    const length = Math.hypot(x-mx,z-mz), u = (x-mx)/length, v = (z-mz)/length;
+    const point = (s,h,t) => new THREE.Vector3(mx+u*s-v*t,h,mz+v*s+u*t);
+    const beam = (a,b,w,color) => {
+      const from = point(...a), to = point(...b);
+      pen.position.lerpVectors(from,to,.5);
+      pen.lookAt(to);
+      pen.scale.set(w,w,from.distanceTo(to)+w*.2);
+      pen.updateMatrix();
+      parts.push([pen.matrix.clone(),color]);
+    };
+    const block = (s,h,t,width,height,depth,color) => {
+      pen.position.copy(point(s,h,t));
+      pen.rotation.set(0,-Math.atan2(v,u),0);
+      pen.scale.set(width,height,depth);
+      pen.updateMatrix();
+      parts.push([pen.matrix.clone(),color]);
+    };
+    const tail = Math.min(9,length*.38), bays = Math.ceil((length+tail)/2.5);
+    for (const side of [-1,1]) {
+      for (const edge of [-1,1]) beam([edge,base,side],[edge,boom,side],.28,side>0?paint:shade);
+      for (let h=base,j=1;h<boom;h+=2.4,j=-j) {
+        const next = Math.min(h+2.4,boom);
+        beam([j,h,side],[-j,next,side],.14,paint);
+        beam([side,h,j],[side,next,-j],.14,side>0?sun:shade);
+        beam([-1,h,side],[1,h,side],.14,ink);
+      }
+      beam([-tail,boom,side],[length,boom,side],.23,paint);
+      for (let i=0;i<bays;i++) {
+        const s = -tail+i*(length+tail)/bays, end = s+(length+tail)/bays;
+        beam([s,boom,side],[(s+end)/2,boom+1.4,0],.14,paint);
+        beam([end,boom,side],[(s+end)/2,boom+1.4,0],.13,sun);
+      }
+      beam([-tail,boom,side],[0,boom+5,0],.075,ink);
+      beam([0,boom+5,0],[length*.82,boom,side],.07,ink);
+      beam([length,boom,side*.46],[length,y+.8,side*.46],.068,ink);
+    }
+    beam([-tail,boom+1.4,0],[length,boom+1.4,0],.22,sun);
+    beam([0,boom,0],[0,boom+5,0],.42,paint);
+    block(0,boom+5,0,.54,.52,.54,0xff2d40);
+    block(-tail+1,boom-.74,0,3,1.8,2.4,ink);
+    block(-tail+1,boom-.5,0,3.05,.52,2.45,paint);
+    block(1.8,boom-1,0,2.2,2.4,2.5,shade);
+    block(2,boom-.82,0,2,1.4,2.62,ink);
+    block(2,boom-.27,0,2.1,.21,2.65,0xffd09d);
+    block(length,boom,0,1,.7,2.4,ink);
+    // High-contrast reflective jaw. The line touches its underside.
+    block(length,y+.5,0,1.6,1,1.6,ink);
+    block(length,y+.65,0,1.63,.35,1.63,sun);
+    block(length,y+.09,0,1.64,.16,1.64,0xfff6a1);
+  }
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshBasicMaterial(),parts.length);
+  parts.forEach(([matrix,color],i) => {
+    mesh.setMatrixAt(i,matrix);
+    mesh.setColorAt(i,new THREE.Color(color));
+  });
+  mesh.name = "Avenue cranes";
+  return mesh;
+}
+
 function makeHighDeck(p) {
   const tile = document.createElement("canvas");
   tile.width = tile.height = 512;
@@ -2632,6 +2697,7 @@ export function createCityView(renderer, scene, city, opts = {}) {
   const root = new THREE.Group();
   root.name = "cityview";
   if (city.perch) root.add(makeHighDeck(city.perch));
+  if (city.cranes?.length) root.add(makeCranes(city.cranes));
   scene.add(root);
   scene.fog = null; // the city fogs itself in its shaders, toward the sky colour behind each point
   const B = city.bounds, N0 = city.needle, D0 = city.dome, X0 = city.expressway, S0 = city.start;

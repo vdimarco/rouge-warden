@@ -1,8 +1,8 @@
 // In Full Swing service worker: keeps the app shell in Cache Storage so the game starts with no network.
-// index.html registers it with scope "./". A plain classic worker (no modules, no importScripts), so every browser runs it.
+// launch.js registers it with scope "./". A plain classic worker (no modules, no importScripts), so every browser runs it.
 // VERSION must equal VERSION in js/config.js (qa/vr/pwa.mjs checks it). A new VERSION makes a new cache and drops the old one.
 
-const VERSION = "1.36.0";
+const VERSION = "2.0.0";
 const PREFIX = "fullswing-";
 const CACHE = PREFIX + VERSION;
 
@@ -13,6 +13,7 @@ const JS = ["skyline-moves.js", "skyline-cues.js", "skyline-audio.js", "skyline-
 const LIB = ["three.module.min.js", "three.core.min.js", "addons/loaders/GLTFLoader.js", "addons/utils/BufferGeometryUtils.js", "addons/utils/SkeletonUtils.js"];
 const PRECACHE = [
   "./index.html",
+  "./launch.js",
   "./skyline.html",
   "./mission-controls.css",
   "./manifest.webmanifest",
@@ -56,7 +57,18 @@ const INDEX = new URL("./index.html", self.location.href).href;
 /* ---------------- install and activate ---------------- */
 self.addEventListener("install", (e) => {
   // cache: "reload" skips the HTTP cache, so a new version never precaches stale files
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(PRECACHE.map(u => new Request(u, { cache: "reload" })));
+    // Builds before 2.0 have no update button. Activate for their next
+    // navigation. Newer clients accept from a menu or after all tabs close.
+    const legacy = (await caches.keys()).some(k => k.startsWith(PREFIX + "1."));
+    if (legacy) await self.skipWaiting();
+  })());
+});
+
+self.addEventListener("message", (e) => {
+  if (e.data === "activate") e.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (e) => {
@@ -66,7 +78,7 @@ self.addEventListener("activate", (e) => {
     .then(() => self.clients.claim()));
 });
 
-/* ---------------- fetch: stale-while-revalidate ---------------- */
+/* ---------------- fetch: one immutable release ---------------- */
 // Same-origin GET only. Cross-origin requests (the IWER emulator on ?emulate) and range requests go to the network untouched.
 self.addEventListener("fetch", (e) => {
   const req = e.request;
@@ -76,23 +88,17 @@ self.addEventListener("fetch", (e) => {
   const nav = req.mode === "navigate";
   // /vr/ and /vr/?source=pwa both mean index.html
   const key = nav && url.pathname.endsWith("/") ? new URL(url.pathname + "index.html", url).href : req;
-  e.respondWith(swr(e, req, key, nav));
+  e.respondWith(serve(req, key, nav));
 });
 
-async function swr(e, req, key, nav) {
+async function serve(req, key, nav) {
+  // Updating individual modules in the background can combine two
+  // incompatible builds. Only a complete installation replaces the shell.
   const cache = await caches.open(CACHE);
   const hit = await cache.match(key, { ignoreSearch: nav });
-  const net = fetch(req).then((res) => {
-    // keep only complete same-origin answers; a redirected answer cannot serve a navigation later
-    if (res.ok && res.type === "basic" && !res.redirected) return cache.put(key, res.clone()).then(() => res);
-    return res;
-  });
-  if (hit) {
-    e.waitUntil(net.catch(() => { /* offline: the cached copy stands */ }));
-    return nav ? plain(hit) : hit;
-  }
+  if (hit) return nav ? plain(hit) : hit;
   try {
-    return await net;
+    return await fetch(req);
   } catch (err) {
     // offline and not cached: a page falls back to the game, anything else fails as it would without us
     if (nav) {

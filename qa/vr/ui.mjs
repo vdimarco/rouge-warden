@@ -484,7 +484,7 @@ try {
   await page.click("#fsMenu button[data-id=comfort]");
   dm = await page.evaluate(() => ({ ids: [...document.querySelectorAll("#fsMenu button[data-id]")].map((b) => b.dataset.id), panel: G.test.ui().panel }));
   dm.text = await page.evaluate(() => document.querySelector("#fsMenu").textContent);
-  check(dm.panel === "comfort" && dm.ids.includes("aim:high") && dm.ids.includes("preset:intense") && !dm.ids.includes("vignette:high"), "Comfort shows the options that make sense on a flat screen (aim assist, the headset preset)", dm);
+  check(dm.panel === "comfort" && dm.ids.includes("aim:high") && dm.ids.includes("verse:system") && !dm.ids.some(id => /^(preset|vignette):/.test(id)), "Flat-screen comfort shows aim and motion, with headset presets reserved for XR", dm);
   check(/Rope trigger/.test(dm.text) && /Release cue/.test(dm.text) && ["hold:hold", "hold:toggle", "cue:on", "cue:off"].every((i) => dm.ids.includes(i)), "the flat Comfort page shows the Rope trigger and Release cue rows", dm.ids);
   await page.click("#fsMenu button[data-id='cue:off']");
   await page.click("#fsMenu button[data-id='hold:toggle']");

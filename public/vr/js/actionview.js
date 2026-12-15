@@ -129,15 +129,25 @@ export function createActionView(scene, { cars, jobs, traffic = null, renderer =
   const counts = [0, 0, 0];
 
   /* ---- markers: beams and rings ---- */
-  const beamGeo = new THREE.CylinderGeometry(0.7, 0.7, 70, 10, 1, true);
+  const beamGeo = new THREE.CylinderGeometry(0.38, 0.54, 70, 10, 1, true);
   beamGeo.translate(0, 35, 0);
   const beamMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false,
     uniforms: { uTime: { value: 0 } },
-    vertexShader: `attribute vec3 aCol; varying vec3 vC; varying float vY; uniform float uTime;
-      void main() { vC = aCol; vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `varying vec3 vC; varying float vY; uniform float uTime;
-      void main() { float a = (1.0 - smoothstep(4.0, 70.0, vY)) * (0.55 + 0.15 * sin(uTime * 3.0 - vY * 0.25)); gl_FragColor = vec4(vC * a, a); }`,
+    vertexShader: `attribute vec3 aCol; varying vec3 vC; varying float vY; varying vec2 vGap;
+      void main() {
+        vC = aCol; vY = position.y;
+        // Measure from the marker base so the whole beam fades together.
+        vec3 offset = (modelMatrix * instanceMatrix)[3].xyz - cameraPosition;
+        vGap = vec2(length(offset), length(offset.xz));
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `varying vec3 vC; varying float vY; varying vec2 vGap; uniform float uTime;
+      void main() {
+        float visibility = smoothstep(12., 40., vGap.x) * smoothstep(5., 20., vGap.y);
+        float a = visibility * (1.0 - smoothstep(4.0, 70.0, vY)) * (0.55 + 0.15 * sin(uTime * 3.0 - vY * 0.25));
+        gl_FragColor = vec4(vC * a, a);
+      }`,
   });
   const beams = new THREE.InstancedMesh(beamGeo, beamMat, MAX_MARK);
   beams.name = "job-beams";
@@ -146,11 +156,12 @@ export function createActionView(scene, { cars, jobs, traffic = null, renderer =
   const bCol = new THREE.InstancedBufferAttribute(new Float32Array(MAX_MARK * 3), 3);
   beamGeo.setAttribute("aCol", bCol);
   root.add(beams);
-  const ringGeo = new THREE.RingGeometry(3.6, 4.5, 32);
+  const ringGeo = new THREE.RingGeometry(3.95, 4.5, 48);
   ringGeo.rotateX(-Math.PI / 2);
   const ringMat = beamMat.clone();
   ringMat.vertexShader = beamMat.vertexShader; ringMat.uniforms = beamMat.uniforms;
-  ringMat.fragmentShader = `varying vec3 vC; uniform float uTime; void main() { gl_FragColor = vec4(vC * (0.7 + 0.3 * sin(uTime * 4.0)), 1.0); }`;
+  ringMat.fragmentShader = `varying vec3 vC; varying vec2 vGap; uniform float uTime;
+    void main() { gl_FragColor = vec4(vC * (0.7 + 0.3 * sin(uTime * 4.0)), smoothstep(5.,18.,vGap.x)); }`;
   const rings = new THREE.InstancedMesh(ringGeo, ringMat, MAX_MARK);
   rings.name = "job-rings";
   rings.frustumCulled = false;
@@ -333,7 +344,7 @@ export function createActionView(scene, { cars, jobs, traffic = null, renderer =
         m++;
       };
       if (opts.markers !== false) {
-        if (!jobs.active) for (const o of jobs.offers) put(o.x, o.y, o.z, JOB_COL[o.type] || JOB_COL.goal);
+        if (!jobs.active && jobs.offersOn !== false) for (const o of jobs.offers) put(o.x, o.y, o.z, JOB_COL[o.type] || JOB_COL.goal);
         else if (jobs.card && jobs.card.goal) { const g = jobs.card.goal; put(g.x, g.y, g.z, JOB_COL.goal); }
       }
       markersDirty ||= beams.count !== m;

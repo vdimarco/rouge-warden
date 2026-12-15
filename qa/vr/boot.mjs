@@ -24,39 +24,49 @@ try {
   const t = await page.evaluate(() => {
     const vis = (s) => { const e = document.querySelector(s); if (!e) return false; const r = e.getBoundingClientRect(), cs = getComputedStyle(e); return !e.closest("[hidden]") && cs.display !== "none" && cs.visibility !== "hidden" && r.width > 0 && r.height > 0; };
     return {
-      title: vis("#title"), h1: document.querySelector("#title h1").textContent.replace(/\s+/g, " ").trim(), kicker: document.querySelector(".kicker").textContent.trim(),
+      title: vis("#title"), h1: document.querySelector("#title h1").textContent.replace(/\s+/g, " ").trim(), city: document.querySelector("#playFlat").dataset.mode, skyline: document.querySelector(".skylineLink").innerText,
       flat: vis("#playFlat"), how: vis("#howBtn"), comfort: vis("#comfortBtn"), sw: vis("[data-switch]"), canvas: !!document.querySelector("#view canvas"),
       mode: G.mode, state: G.state, version: G.version, three: !!G.renderer && G.renderer.xr.enabled,
     };
   });
-  check(t.title && t.h1 === "IN FULL SWING" && t.kicker === "A Cottage Arcade machine for phone & Quest", "the title shows the logo and the kicker", t);
+  check(t.title && t.h1 === "IN FULL SWING" && t.city === "City Missions" && /auto-catch/i.test(t.skyline), "the title shows the logo and identifies missions and automatic catches", t);
   check(t.flat && t.how && t.comfort && t.sw && t.canvas, "PLAY ON THIS SCREEN, HOW TO PLAY, COMFORT and SWITCH GAME show over the live canvas", t);
   check(t.mode === "title" && t.state === "title", "G starts in the title state", t);
 
-  // how to play and comfort open as dialogs; the comfort preset is saved
+  // The flat-screen dialog changes comic motion without changing the headset preset.
   await page.click("#howBtn");
   const howOpen = await page.evaluate(() => document.querySelector("#how").open && /pinch/i.test(document.querySelector("#how").textContent) && /Shift/.test(document.querySelector("#how").textContent));
   await page.click("#how [data-close]");
   check(howOpen && !(await page.evaluate(() => document.querySelector("#how").open)), "HOW TO PLAY opens (controllers, hands, keyboard) and closes");
   await page.click("#comfortBtn");
-  await page.click("label.preset:has(input[value=intense])");
+  await page.selectOption("#comicMotion", "calm");
   const saved = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem("plungerd.vr.v1")); } catch (e) { return null; } });
+  await page.click("#headsetOptions summary");
+  await page.click("label.preset:has(input[value=intense])");
+  const xr = await page.evaluate(() => JSON.parse(localStorage.getItem("plungerd.vr.v1")).settings);
+  check(xr.preset === "intense" && xr.turn === "smooth" && xr.verse === "calm", "headset preferences are accessible separately and leave screen motion intact", xr);
   await page.click("label.preset:has(input[value=moderate])");
+  await page.selectOption("#comicMotion", "system");
   await page.click("#comfort [data-close]");
-  check(saved && saved.settings && saved.settings.preset === "intense" && saved.settings.turn === "smooth", "COMFORT saves the chosen preset in settings", saved && saved.settings);
+  check(saved && saved.settings && saved.settings.preset === "moderate" && saved.settings.motionPreference === "calm" && saved.settings.verse === "calm", "COMFORT saves screen motion independently of headset settings", saved && saved.settings);
 
   // the city builds under the loading bar
   await waitFor(page, () => document.querySelector("#load").getAttribute("aria-valuenow") === "100" && G.viewDone, null, 180000);
   check(true, "the city builds and the loading bar reaches 100 %");
 
-  // the attract camera moves while the title shows. The check counts game frames. A wait of a set time can see no frame at all: until the key
-  // art has loaded, the title draws the whole city, and on a busy machine each frame takes longer than the wait.
-  const attract = () => page.evaluate(() => ({ frame: G.frame, time: G.time, cam: G.camera.position.toArray() }));
-  const a0 = await attract();
-  await frames(page, 5);
-  const a1 = await attract();
-  const flown = Math.hypot(a1.cam[0] - a0.cam[0], a1.cam[1] - a0.cam[1], a1.cam[2] - a0.cam[2]);
-  check(a1.frame - a0.frame >= 5 && a1.time > a0.time && flown > 0.01, "the attract camera flies over the city behind the title", { a0, a1, flown });
+  // The opening camera settles after the warm-up. Sample across actual browser
+  // frames so a slow shader compile cannot impersonate a stopped render loop.
+  const idle = await page.evaluate(async () => {
+    const next = () => new Promise(resolve => requestAnimationFrame(resolve));
+    await next();
+    await new Promise(resolve => setTimeout(resolve, 4100));
+    const read = () => [G.frame, G.renderer.info.render.frame, ...G.camera.position.toArray()];
+    const before = read();
+    for (let i = 0; i < 12; i++) await next();
+    return { before, after: read() };
+  });
+  check(idle.before[0] > 0 && idle.before[1] > 0 && idle.before.every((value, i) => value === idle.after[i]),
+    "the title settles its camera, simulation and renderer before the player enters", idle);
   await shot(page, "boot-title");
 
   /* ---------------- flat play ---------------- */

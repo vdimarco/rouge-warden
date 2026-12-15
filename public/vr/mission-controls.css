@@ -50,6 +50,7 @@ body[data-view="first"] #phoneControls .phone-top .phone-view {
 }
 #phoneControls button.phone-swing,
 #phoneControls button.phone-launch,
+#phoneControls button.phone-finish,
 #phoneControls .phone-climb button,
 body:has(#phoneControls:not([hidden])) #actTouch button {
   position: absolute;
@@ -329,3 +330,65 @@ body:is(.on-deck,.in-flight):has(#phoneControls:not([hidden])) #fsHud .fs-toast 
   }
   body.in-flight:has(#phoneControls:not([hidden])):has(#launchPraise:not([hidden])) #fsHud .fs-toast { opacity:0; }
 }
+
+/* A live job supersedes training and collectible counters on a small screen.
+   Leave the health display and objective pointer available during combat. */
+body:has(#phoneControls:not([hidden])) #fsHud .fs-top:has(.fs-mission[data-job]:not([data-job=""]):not([hidden]))
+ :is(.fs-train-now, .fs-compass, .fs-pill[title="Loonies"], .fs-pill[title="Clogs"]) { display:none; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-mission[data-job]:not([data-job=""]):not([hidden]) {
+  display:flex; border:0; color:var(--flight-gold);
+}
+body:has(#phoneControls:not([hidden])) #fsHud .fs-mission[data-job]:not([data-job=""]) :is(b,small) { display:none; }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-mission[data-job]:not([data-job=""]) .fs-m-short {
+  display:block; font:700 clamp(15px,4.5vw,18px)/1.12 var(--ui); letter-spacing:.02em;
+}
+#phoneControls button.phone-finish {
+  color:var(--ink); background:var(--flight-gold); border:2px solid #fff7de;
+  font:400 17px/1 var(--comic); box-shadow:0 0 15px #ffd65877, var(--flight-shade);
+}
+#phoneControls button.phone-finish[hidden] { display:none; }
+/* The contextual action already tells the player how to finish. */
+body:has(#phoneControls:not([hidden]) .phone-finish:not([hidden])) #actPrompt { display:none; }
+/* In the short window above a rooftop enemy, keep Glide clear of Finish. */
+body:has(#phoneControls:not([hidden]) .phone-finish:not([hidden])) #actTouch .glide {
+  bottom:calc(var(--thumb-bottom) + var(--swing-size) + 10px);
+  right:var(--thumb-right);
+}
+body:has(#phoneControls.sensor-note) #phoneControls .phone-hint { opacity:1; }
+body:has(#phoneControls.sensor-note) #fsHud .fs-sub { opacity:0; }
+
+#title #playFlat::before {
+  display:block; content:attr(data-mode); font:700 14px/1.1 var(--ui);
+  letter-spacing:.16em; margin-bottom:2px;
+}
+#title .skylineLink small {
+  color:#fff6dd; font:700 14px/1 var(--ui); letter-spacing:.03em;
+  padding-left:10px; border-left:1px solid #ffffff80;
+}
+#headsetOptions summary {
+  padding:10px; min-height:44px; cursor:pointer;
+  border:3px solid var(--ink); background:var(--yellow);
+  font:400 22px/1 var(--comic); letter-spacing:.04em;
+}
+#headsetOptions[open] summary { margin-bottom:12px; }
+#screenSettings { border:0; padding:0; margin:0 0 16px; }
+#screenSettings legend { font:400 24px/1 var(--comic); letter-spacing:.04em; margin-bottom:10px; }
+#screenSettings label {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  font-weight:700; padding:4px 10px; min-height:54px;
+  border:3px solid var(--ink); background:#fff; cursor:pointer;
+}
+#screenSettings select { min-height:44px; color:var(--ink); font:inherit; }
+#screenSettings input { width:26px; height:26px; accent-color:var(--ink); }
+#screenSettings p { margin:6px 0 12px; font-size:17px; }
+@media (max-height:420px) {
+  #how { padding:10px 16px; }
+  #how .lead { font-size:16px; margin-bottom:9px; }
+  #how .cols { grid-template-columns:1fr; }
+}
+@media (max-width:360px), (max-width:640px) and (orientation:landscape) {
+  #title .skylineLink { gap:6px; font-size:21px; }
+  #title .skylineLink small { padding-left:6px; }
+}
+
+#phoneControls .phone-hint:empty { display:none; }

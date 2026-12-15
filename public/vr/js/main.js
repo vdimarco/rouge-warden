@@ -47,7 +47,8 @@ const FLAGS = {
   gauntlet: QS.has("gauntlet"), // play starts in the Gauntlet (a link from the arcade, and the Gauntlet's own tests)
 };
 const TOUCH_ONLY = navigator.maxTouchPoints > 0 || matchMedia("(any-pointer: coarse)").matches;
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const motionMedia = matchMedia("(prefers-reduced-motion: reduce)");
+let REDUCED = motionMedia.matches;
 
 /* ---------------- save and settings ---------------- */
 // Only main writes localStorage. ui and game change G.save / G.settings and call G.saveNow().
@@ -57,7 +58,7 @@ const store = {
 };
 function defaultSettings() {
   const p = COMFORT.presets[COMFORT.defaultPreset];
-  return { preset: COMFORT.defaultPreset, vignette: p.vignette, turn: p.turn, snap: p.snap, aim: p.aim, vignetteLook: "room", seated: false, height: 0, hand: "right", hold: "hold", cue: true, hz: PERF.hz, foveation: PERF.foveation, music: true, speedLines: true, verse: REDUCED ? "calm" : "full" };
+  return { preset: COMFORT.defaultPreset, vignette: p.vignette, turn: p.turn, snap: p.snap, aim: p.aim, vignetteLook: "room", seated: false, height: 0, hand: "right", hold: "hold", cue: true, hz: PERF.hz, foveation: PERF.foveation, music: true, speedLines: true, motionPreference: "system", verse: motionMedia.matches ? "calm" : "full" };
 }
 // seen: the comic scenes already played (cutscene.js), so each plays once, and the phone's gesture card (mobile.js)
 function blankSave() { return { v: 1, intro: false, tutorial: false, clogs: [], loonies: [], bonus: 0, king: "sleeping", pipes: [], best: {}, seen: { opening: false, king: false, finale: false, mission2: false, mission3: false, mission4: false, mission5: false, phoneCoach: false, districts: [] }, jobs: { sludge: false, route: 0, done: {} }, settings: defaultSettings() }; }
@@ -93,16 +94,43 @@ function loadSave() {
   if (typeof r.cue === "boolean") t.cue = r.cue;
   if (r.hz === 72 || r.hz === 90) t.hz = r.hz;
   if (r.bloom === "off" || r.bloom === "low" || r.bloom === "high") t.bloom = r.bloom;
-  if (r.verse === "full" || r.verse === "calm" || r.verse === "off") t.verse = r.verse;
+  // Older builds saved the default "full" as though the player had chosen it.
+  // Preserve quieter explicit settings and let other old profiles follow the OS.
+  if (["full", "calm", "off", "system"].includes(r.motionPreference)) t.motionPreference = r.motionPreference;
+  else if (r.verse === "calm" || r.verse === "off") t.motionPreference = r.verse;
+  if (["low", "med", "high"].includes(r.flatAim)) t.flatAim = r.flatAim;
   if (Number.isFinite(r.foveation)) t.foveation = clamp(r.foveation, 0, 1);
   for (const k of ["sound", "music", "stance", "speedLines"]) if (k in r && (typeof r[k] === "boolean" || typeof r[k] === "string")) t[k] = r[k];
   return s;
 }
 const save = loadSave();
 const settings = save.settings;
+// Skyline can change mute without rewriting a save that contains city progress.
+const soundKey = SAVE_KEY + ".sound", cueKey = SAVE_KEY + ".cue";
+const sharedSound = store.get(soundKey, null);
+if (typeof sharedSound === "boolean") settings.sound = sharedSound;
+const sharedCue = store.get(cueKey, null);
+if (typeof sharedCue === "boolean") settings.cue = sharedCue;
+let savedSound = settings.sound, savedCue = settings.cue;
+function applyMotion() {
+  settings.verse = settings.motionPreference === "system" ? (motionMedia.matches ? "calm" : "full") : settings.motionPreference;
+  REDUCED = settings.verse !== "full";
+}
+applyMotion();
+motionMedia.addEventListener("change", applyMotion);
 // While flat play borrows the "desktop" comfort preset (applyComfort), the save keeps the headset's own fields.
 let headsetComfort = null;
 function saveNow() {
+  applyMotion();
+  if (typeof settings.sound === "boolean" && settings.sound !== savedSound) {
+    store.set(soundKey, settings.sound);
+    savedSound = settings.sound;
+  }
+  if (settings.cue !== savedCue) {
+    store.set(cueKey, settings.cue);
+    savedCue = settings.cue;
+  }
+  if (headsetComfort) settings.flatAim = settings.aim;
   save.settings = settings;
   if (!headsetComfort) { store.set(SAVE_KEY, save); return; }
   const now = { vignette: settings.vignette, turn: settings.turn, snap: settings.snap, aim: settings.aim };
@@ -287,6 +315,7 @@ function applyComfort(name) {
   if (name === "desktop" || name === "phone") {
     if (!headsetComfort) headsetComfort = { vignette: settings.vignette, turn: settings.turn, snap: settings.snap, aim: settings.aim };
     comfort.applyPreset(name);
+    if (settings.flatAim) settings.aim = settings.flatAim;
   } else if (headsetComfort) { Object.assign(settings, headsetComfort); headsetComfort = null; }
   P.speedCap = p.speedCap; P.fallCap = p.fallCap;
 }
@@ -320,8 +349,9 @@ function handOff() {
   toWorld(inp);
   const hx = inp.head.pos.x, hz = inp.head.pos.z;
   P.frozen = false;
+  const entry = onDeck ? prepareMissionEntry() : null;
   if (onDeck) {
-    const p = city.perch;
+    const p = entry || city.perch;
     teleport(P, p.x, p.y, p.z);
     save.seen.opening = true;
   } else teleport(P, hx, S.y, hz);
@@ -337,10 +367,11 @@ function handOff() {
   // the turn you looked around with in the opening becomes the rig's, so the view keeps facing where you look
   if (introYaw) { G.rigYaw += introYaw; introYaw = 0; }
   if (onDeck) {
-    G.rigYaw = city.perch.yaw;
-    flatcam.reset(G.rigYaw, DECK_PITCH, false, true);
-    D.setPitch(DECK_PITCH);
-    lastPitchIn = inp.pitch = DECK_PITCH;
+    const pitch = entry ? entry.pitch : DECK_PITCH;
+    G.rigYaw = entry ? entry.yaw : city.perch.yaw;
+    flatcam.reset(G.rigYaw, pitch, false, !entry);
+    D.setPitch(pitch);
+    lastPitchIn = inp.pitch = pitch;
     flatDy = 0;
   } else if (flatOn) flatcam.settle();
   if (flatOn) hero.setYaw(G.rigYaw);
@@ -354,23 +385,27 @@ function handOff() {
   const first = !save.intro;
   save.intro = true;
   gameStarted = true;
+  // The phone coach teaches the swing. Don't queue a second instruction
+  // from training before its mission card has had a chance to appear.
+  if (onDeck && D.mobile.enabled && (!save.jobs.sludge || jobs.active)) game.hush(true);
   game.start(first);
   if (!worldVisible && game.root) game.root.visible = false;
   resumable = true;
   saveNow();
   // Mission 1, the Sludge Run, starts at once; a returning save that has not
-  // done it gets it too. A save that already won it continues Missions 2–4. The tests (?nocut, ?skipintro) start a job only when they ask.
+  // done it gets it too. A save that already won it continues Missions 2–5. The tests (?nocut, ?skipintro) start a job only when they ask.
   if (FLAGS.gauntlet) startGauntlet();
   else if (!FLAGS.nocut && !FLAGS.skipintro) {
     if (lakeDrop) lakeDrop.sludge = true;
     else if (!save.jobs.sludge) startSludge();
-    else if ((save.jobs.route || 0) < STORY_ROUTE.length) routeRetry = 0.8;
+    else if (!jobs.active && (save.jobs.route || 0) < STORY_ROUTE.length) routeRetry = 0.8;
   }
 }
 // The Gauntlet: to its roof, and the first round (?gauntlet, G.test.gauntlet)
 function startGauntlet() {
   const a = jobs.arena();
   if (!a || !actionOn()) return false;
+  game.cancelTrial();
   if (lakeDrop) endLakeDrop();
   if (driving) exitCar();
   G.rigYaw = Math.atan2(-(a.x - city.start.x), -(a.z - city.start.z));
@@ -535,16 +570,30 @@ function heroFight() {
   H.vx = P.vel.x; H.vy = P.vel.y; H.vz = P.vel.z; H.busy = driving || G.state !== "play"; H.driving = driving && G.state === "play";
   return H;
 }
+// A strike, a knockout and the next zip can arrive on the same frame.
+// Give the impact priority and keep the opponent visible on small screens.
+let nextFightWord = 0;
+function fightWord(name, p, scale) {
+  if (!G.input.easySwing) return fx.word(name, p, { scale });
+  if (G.time < nextFightWord) return;
+  const size = screenWide(p, Math.min(.24, .18 / camera.aspect));
+  if (fx.word(name, p, { size, life:.38 })) nextFightWord = G.time + .31;
+}
 // a swing press with a goon in reach: the hero punches (or kicks) him
 function tryAttack() {
   if (driving) return false;
   const a = combat.attack(heroFight());
-  if (!a) return tryZip();
+  if (!a) {
+    // A second tap during strike recovery is still a punch input. Don't
+    // pull the player out of the fight by turning it into a roof cast.
+    if (G.input.easySwing && G.input.phonePad >= 0 && (zip || (combat.cool > 0 && combat.inReach(heroFight())))) return true;
+    return tryZip();
+  }
   hero.ghost(); // a multiple of the wind-up, then the strike at full reach (the pose the hit-stop holds)
   hero.attack(a.kind, a.side, true);
   audio.sfx(a.kind === "kick" ? "kick" : "punch", { pos: a.goon });
   // the word grows with the combo
-  fx.word("BONK", FXP.set(a.goon.x, a.goon.y + 2.1, a.goon.z), { scale: (a.kind === "kick" ? 1.5 : 1.1) * (1 + Math.min(combat.hits, 10) * 0.05) });
+  fightWord("BONK", FXP.set(a.goon.x, a.goon.y + 2.1, a.goon.z), (a.kind === "kick" ? 1.5 : 1.1) * (1 + Math.min(combat.hits, 10) * .05));
   haptic(1, 0.5, 30);
   catchFeedback(1, "yank");
   if (a.kind === "kick") impact(VERSE_HIT.kick); else impact(VERSE_HIT.punch);
@@ -555,14 +604,27 @@ let zip = null; // { id, t }
 function tryZip() {
   if (zip || P.wall || G.state !== "play") return false;
   const hf = heroFight();
-  const g = combat.zipTarget(hf, flatOn ? flatcam.yaw : hf.yaw);
+  let g = combat.zipTarget(hf, flatOn ? flatcam.yaw : hf.yaw);
+  // On the pad the same thumb aims and strikes. Finish a close combo
+  // across the street even when the camera is coming out of a dive.
+  if (!g && G.input.easySwing && G.input.phonePad >= 0 && !flatcam.firstPerson &&
+      combat.hits && combat.hitsT < FIGHT.zip.chain && !combat.inReach(hf)) {
+    let best = 7;
+    for (const q of combat.goons) {
+      if (!combat.alive(q) || !q.aggro || Math.abs(q.y-hf.y) > FIGHT.zip.up) continue;
+      const dx = q.x-hf.x, dy = q.y-hf.y, dz = q.z-hf.z, d = Math.hypot(dx,dy,dz);
+      if (d >= best || city.raycast(hf.x,hf.y+1,hf.z,dx,dy,dz,d-.25,LINE)) continue;
+      best = d;
+      g = q;
+    }
+  }
   if (!g) return false;
   zip = { id: g.id, t: 0 };
   for (let i = 0; i < 2; i++) if (P.ropes[i].state !== "idle") release(P, i);
   hero.setYaw(Math.atan2(-(g.x - P.pos.x), -(g.z - P.pos.z)));
   hero.flip(0.3);
   audio.sfx("release", { vol: 0.9 });
-  fx.word("THWIP", FXP.set(P.pos.x, P.pos.y + 1.8, P.pos.z), { scale: 1.1 });
+  fightWord("THWIP", FXP.set(P.pos.x, P.pos.y + 1.8, P.pos.z), 1.1);
   motion.release();
   pushRing({ type: "zip", id: g.id });
   return true;
@@ -572,7 +634,8 @@ function zipFrame(dt) {
   if (!zip) return;
   const g = combat.goons.find((q) => q.id === zip.id), Z = FIGHT.zip;
   zip.t += dt;
-  if (!g || !combat.alive(g) || zip.t > Z.time || driving || G.state !== "play") { zip = null; return; }
+  const intercept = zip.intercept;
+  if (!g || !combat.alive(g) || zip.t > (intercept ? 3.6 : Z.time) || driving || G.state !== "play") { zip = null; return; }
   const dx = g.x - P.pos.x, dy = g.y + 0.9 - (P.pos.y + 0.9), dz = g.z - P.pos.z, d = Math.hypot(dx, dy, dz) || 1;
   if (d < FIGHT.reach * 0.75) {
     const hf = heroFight();
@@ -580,7 +643,7 @@ function zipFrame(dt) {
       hero.ghost();
       hero.attack("kick", 1, true);
       audio.sfx("kick", { pos: g });
-      fx.word("BONK", FXP.set(g.x, g.y + 2.1, g.z), { scale: 1.7 });
+      fightWord("BONK", FXP.set(g.x, g.y + 2.1, g.z), 1.7);
       haptic(0, 0.8, 60); haptic(1, 0.8, 60);
       impact(VERSE_HIT.zip);
     }
@@ -590,7 +653,12 @@ function zipFrame(dt) {
     zip = null;
     return;
   }
-  P.vel.x = (dx / d) * Z.speed; P.vel.y = (dy / d) * Z.speed; P.vel.z = (dz / d) * Z.speed;
+  // A chase line brings the rider to the runner on the street. Steering,
+  // jumping, gliding or a fresh cast breaks out of this longer zip.
+  if (intercept && (G.input.jumpDown || G.input.jumpHeld || Math.hypot(G.input.move.x,G.input.move.y) > .3 ||
+      P.wall || P.ropes.some(r => r.state !== "idle"))) { zip = null; return; }
+  const speed = intercept ? 42 : Z.speed;
+  P.vel.x = (dx / d) * speed; P.vel.y = (dy / d) * speed; P.vel.z = (dz / d) * speed;
   P.onGround = false; P.ground = null;
   if ((zip.ghostT = (zip.ghostT || 0) - dt) <= 0) { zip.ghostT = 0.07; hero.ghost(); } // multiples along the flight
 }
@@ -600,6 +668,16 @@ function ropeCatch(i, r) {
   if (tag === "goon") {
     const hf = heroFight();
     hf.perch = firePerch[i];
+    const runner = chaseRunner();
+    if (flatOn && runner && +id.slice(5) === runner.id && hf.y > runner.y + 5 && !P.wall) {
+      zip = { id:runner.id, t:0, intercept:true, side:i, target:GOON_ROPE.get(runner.id) };
+      release(P,i);
+      if (G.input.easySwing) D.mobile.released(i);
+      audio.sfx("yank",{ pos:r.anchor });
+      motion.release();
+      pushRing({ type:"intercept", id:runner.id });
+      return;
+    }
     const how = combat.pull(+id.slice(5), hf);
     if (how === "takedown") { audio.sfx("yank", { pos: r.anchor, vol: 0.5 }); fx.word("THWIP", r.anchor, { scale: 1.3 }); haptic(i, 0.5, 40); }
     else if (how) { audio.sfx("yank", { pos: r.anchor }); fx.word("YANK", r.anchor, { scale: 1.3 }); impact(VERSE_HIT.pull); }
@@ -615,7 +693,11 @@ function syncRopeTargets() {
   const want = ropeWant;
   want.clear();
   if (actionOn() && G.state === "play" && !driving) {
-    for (const g of combat.targets(heroFight(), 40, combatTargets)) {
+    combat.targets(heroFight(), 40, combatTargets);
+    // Give only the active runner the full range of an aimed line.
+    const runner = chaseRunner();
+    if (runner && !combatTargets.includes(runner) && Math.hypot(runner.x - P.pos.x, runner.z - P.pos.z) <= TARGET.special.tapRange) combatTargets.push(runner);
+    for (const g of combatTargets) {
       let t = GOON_ROPE.get(g.id);
       if (!t) { t = { id: "goon:" + g.id, tag: "goon", pos: { x: 0, y: 0, z: 0 }, radius: 1.3 }; GOON_ROPE.set(g.id, t); }
       t.pos.x = g.x; t.pos.y = g.y + 1.1; t.pos.z = g.z;
@@ -625,6 +707,24 @@ function syncRopeTargets() {
   }
   for (const id of ropeIds) if (!want.has(id)) { ropes.removeTarget(id); ropeIds.delete(id); if (id.startsWith("goon:")) GOON_ROPE.delete(+id.slice(5)); }
   for (const [id, t] of want) if (!ropeIds.has(id)) { ropes.addTarget(t); ropeIds.add(id); }
+}
+function chaseRunner() {
+  const d = jobs.active && jobs.active.data;
+  return d && !d.crew && d.runner && combat.alive(d.runner) ? d.runner : null;
+}
+// One eligibility check for the shot and the goal badge. In chase view an
+// overhead pass is a valid shot even when the camera is still catching up.
+function runnerCatch() {
+  if (!actionOn() || G.state !== "play" || driving) return null;
+  const g = chaseRunner(), t = g && GOON_ROPE.get(g.id);
+  if (!t) return null;
+  const h = G.input.head.pos, dx = t.pos.x - h.x, dy = t.pos.y - h.y, dz = t.pos.z - h.z;
+  const d = Math.hypot(dx, dy, dz);
+  if (d < 1 || d > TARGET.special.tapRange) return null;
+  camera.getWorldDirection(GOAL_LOOK);
+  const under = !flatcam.firstPerson && -dy > Math.hypot(dx, dz);
+  if (!under && dx * GOAL_LOOK.x + dy * GOAL_LOOK.y + dz * GOAL_LOOK.z <= 0) return null;
+  return city.raycast(h.x, h.y, h.z, dx, dy, dz, d - 0.6, LINE) ? null : t;
 }
 function enterCar(c) {
   release(P, 0); release(P, 1);
@@ -731,19 +831,20 @@ function actionFrame(dt, inp) {
   // the gang guards the clogs once Mission 1 is done
   if (save.jobs.sludge) guardClogs();
   const hf = heroFight();
-  // Mission 1 waits out the first lesson. A rope, or that lesson ending (the row ticks, or Skip), starts the runner and the clock.
-  const chase = jobs.active;
-  if (chase && chase.data && chase.data.hold) {
-    const swung = P.ropes[0].state === "attached" || P.ropes[1].state === "attached";
-    if (swung || !game.progress || game.progress.tutorial !== 0) jobs.holdChase(false);
+  // Looking around, reading the card or dismissing a lesson costs no time.
+  const A = jobs.active;
+  if (A && (A.ready || A.data.hold) && (driving || inp.jumpDown || Math.hypot(inp.move.x, inp.move.y) > 0.12 ||
+      inp.hands.some((hand) => hand.triggerDown || hand.swingDown) || P.ropes.some((r) => r.state !== "idle"))) {
+    A.ready = false;
+    if (A.data.hold) jobs.holdChase(false);
   }
-  combat.update(dt, hf);
+  const waiting = A && (A.ready || A.data.hold);
+  if (!waiting) combat.update(dt, hf);
   syncStory();
-  const routing = routeOpen();
-  jobs.offersOn = !!save.jobs.sludge && !routing; // odd jobs wait until the story route is done; while driving only a taxi marker starts
-  jobs.crimesOn = !!save.jobs.sludge && !routing;
-  if (!routing && winHold <= 0 && missHold <= 0) startClogBeat();
-  jobs.update(dt, G.time, hf);
+  const routing = routeOpen(), trial = !!game.progress.trial;
+  jobs.offersOn = jobs.crimesOn = !!save.jobs.sludge && !routing && !trial;
+  if (!trial && !routing && winHold <= 0 && missHold <= 0) startClogBeat();
+  jobs.update(waiting ? 0 : dt, G.time, hf);
   throwFrame(dt);
   audio.fight(combat.fighting > 0 && G.state === "play");
   hero.setCarry(jobs.carrying());
@@ -751,11 +852,12 @@ function actionFrame(dt, inp) {
   combat.events.length = 0;
   for (const e of jobs.events) jobEvent(e);
   jobs.events.length = 0;
-  game.setJob(jobs.card || routeCard());
-  game.hush(!!jobs.active && jobs.active.type === "gauntlet");
+  const card = jobs.card || routeCard();
+  game.setJob(card, !!(card || jobs.active || routing || sludgeRetry > 0 || lakeDrop?.sludge));
+  game.hush(jobs.active?.type === "gauntlet" || (inp.easySwing && (card || routing || sludgeRetry > 0)));
   syncRopeTargets();
   if (lakeDrop && ((lakeDrop.t += dt) > LAKE_DROP.max || (lakeDrop.t > 0.5 && P.onGround && !respawning))) endLakeDrop();
-  if (sludgeRetry > 0 && (sludgeRetry -= dt) <= 0) { sludgeRetry = -1; startSludge(); }
+  if (!trial && sludgeRetry > 0 && (sludgeRetry -= dt) <= 0) { sludgeRetry = -1; startSludge(); }
   // the win hangs in play. The next mission, and its card, wait until that moment is over.
   // a miss holds its lesson the same way, and the retry waits until that card has been up.
   if (winHold > 0) {
@@ -775,7 +877,7 @@ function actionFrame(dt, inp) {
     }
   } else {
     if (routing && !jobs.active && routeRetry < 0) routeRetry = 0.8;
-    if (routeRetry > 0 && (routeRetry -= dt) <= 0) startStoryStep();
+    if (!trial && routeRetry > 0 && (routeRetry -= dt) <= 0) startStoryStep();
   }
   hudFrame(dt, inp);
 }
@@ -808,7 +910,7 @@ function combatEvent(e) {
       combat.heal();
       for (const g of combat.goons) g.aggro = false;
       break;
-    case "ko": if (!e.quiet) { audio.sfx("goonDown", { pos: e }); fx.word("SPLORT", FXP.set(e.x, e.y + 1.6, e.z), { scale: 1.2 }); } break;
+    case "ko": if (!e.quiet) { audio.sfx("goonDown", { pos: e }); fightWord("SPLORT", FXP.set(e.x, e.y + 1.6, e.z), 1.2); } break;
     case "dodge": fx.word("WHOOSH", FXP.set(e.x, e.y + 2, e.z), { scale: e.perfect ? 1.4 : 1 }); audio.sfx("release", { vol: 0.7 }); break;
     case "finisher": fx.word("KASPLASH", FXP.set(e.x, e.y + 2.4, e.z), { scale: 2, size: flatOn && !isXR() ? screenWide(FXP, 1 / 3) : 0 }); audio.sfx("kick", { vol: 1.5 }); haptic(0, 1, 120); haptic(1, 1, 120); impact(VERSE_HIT.finisher); break;
     case "slam": impact(VERSE_HIT.slam); break;
@@ -996,14 +1098,24 @@ function gauntletOver(e) {
 function startSludge() {
   if (!actionOn() || save.jobs.sludge) return;
   jobs.start("sludge", null, heroFight());
-  // the gold-ring row (or the spoken tutorial's first line) is still the lesson: the bomb waits
-  if (game.progress && game.progress.tutorial === 0) jobs.holdChase(true);
+  jobs.holdChase(true);
+}
+// A saved chapter starts at its own approach, facing its objective. A new
+// chapter reached in continuous play still uses the player's current position.
+function prepareMissionEntry() {
+  if (!save.jobs.sludge || !routeOpen()) return null;
+  const step = jobs.storyNext(), h = city.start;
+  const offer = jobs.prepare(step.type, h, STORY_NEAR[step.type]) || jobs.prepare(step.type, h, [20, 900]);
+  if (!offer) return null;
+  const A = jobs.start(step.type, offer, h, { mission: step.mission, arrive: true });
+  A.ready = true;
+  return jobs.chapterEntry(A);
 }
 function syncStory() {
   jobs.story.sludge = !!save.jobs.sludge;
   jobs.story.route = save.jobs.route || 0;
 }
-// Missions 2–4 run in real flat play after the bomb, and in a test that asks. They do not run under ?nocut or ?skipintro.
+// Missions 2–5 run in real flat play after the bomb, and in a test that asks. They do not run under ?nocut or ?skipintro.
 function routeOpen() {
   if (!routeForce && (FLAGS.nocut || FLAGS.skipintro)) return false;
   syncStory();
@@ -1036,7 +1148,8 @@ function hudFrame(dt, inp) {
   // in a fight, the dodge and the finisher come before a car in reach
   if (driving) prompt = phone ? "" : key("B", "R", "") + "GET OUT";
   else if (threat) prompt = phone ? "" : key("A", "SPACE", "") + "DODGE"; // (a phone shows its DODGE button)
-  else if (combat.focus >= 1 && !phone && combat.inReach(heroFight())) prompt = key("RB", "F", "") + "FINISH";
+  else if (!phone && combat.focus >= 1 && !P.wall && !P.ropes.some(r => r.state === "attached" || r.state === "flying") && combat.inReach(heroFight()))
+    prompt = key("RB", "F", "") + "FINISH";
   else if (near) prompt = phone ? "" : key("B", "R", "") + (near.traffic ? "STEAL" : "GET IN");
   else if (takedownAim()) prompt = key("RT", "CLICK", "TAP") + "TAKEDOWN";
   else if (throwable && !phone) prompt = key("D-PAD UP", "G", "") + "THROW";
@@ -1053,7 +1166,7 @@ function hudFrame(dt, inp) {
 // A chase says CLOSING or FALLING BEHIND from how the distance changed over the last half second.
 const GOAL_V = new THREE.Vector3(), GOAL_CAM = new THREE.Vector3(), GOAL_LOOK = new THREE.Vector3();
 const GOAL_SIZE = { w: 0, h: 0 }, GOAL_PAD = { l: 80, t: 108, r: 80, b: 96 }, GOAL_PHONE_PAD = { l: 55, t: 108, r: 55, b: 168 };
-const GOAL_OUT = { x: 0, y: 0, off: false, angle: 0, name: "", dist: 0, trend: "" };
+const GOAL_OUT = { x: 0, y: 0, off: false, angle: 0, name: "", dist: 0, trend: "", cue: "" };
 const GOAL_NAMES = { sludge: "RUNNER", thief: "THIEF", getaway: "CAR", balloon: "BALLOON", catch: "FALLING", washer: "WASHER", pizza: "DROP", taxi: "DROP", brawl: "FIGHT", mugging: "MUGGING", tanker: "LEAK" };
 const GOAL_CHASE = { sludge: true, thief: true, getaway: true, balloon: true };
 let goalTrack = { tag: "", d: 0, t: -1, trend: "" };
@@ -1084,23 +1197,32 @@ function goalFrame(phone) {
     place.x = x;
     place.y = Math.max(GOAL_PHONE_PAD.t, innerHeight*.42);
   }
-  const dh = Math.hypot(g.x - P.pos.x, g.z - P.pos.z);
-  if (ob.tag !== goalTrack.tag) goalTrack = { tag: ob.tag, d: dh, t: G.time, trend: "" };
+  const dy = (g.y || 0) - P.pos.y, distance = Math.hypot(g.x - P.pos.x, dy, g.z - P.pos.z);
+  if (ob.tag !== goalTrack.tag) goalTrack = { tag: ob.tag, d: distance, t: G.time, trend: "" };
   else {
-    const elapsed = G.time - goalTrack.t, jumped = Math.abs(dh - goalTrack.d) > 6;
+    const elapsed = G.time - goalTrack.t, jumped = Math.abs(distance - goalTrack.d) > 6;
     if (jumped || elapsed >= 0.45) {
-      const rate = (dh - goalTrack.d) / Math.max(0.05, elapsed);
+      const rate = (distance - goalTrack.d) / Math.max(0.05, elapsed);
       let set = true;
       if (rate < -1.5) goalTrack.trend = "CLOSING";
       else if (rate > 1.5) goalTrack.trend = "FALLING BEHIND";
       else if (elapsed >= 1.1) goalTrack.trend = "";
       else set = false;
-      if (set) { goalTrack.d = dh; goalTrack.t = G.time; }
+      if (set) { goalTrack.d = distance; goalTrack.t = G.time; }
     }
   }
-  const crew = ob.tag === "sludge" && /crew/i.test(ob.detail || "");
-  place.name = crew ? "CREW" : (GOAL_NAMES[ob.tag] || "GOAL"); place.dist = Math.round(dh);
+  const crew = ob.tag === "sludge" && jobs.active?.data.crew;
+  place.name = crew ? "CREW" : (GOAL_NAMES[ob.tag] || "GOAL"); place.dist = Math.round(distance);
   place.trend = GOAL_CHASE[ob.tag] && !crew ? goalTrack.trend : "";
+  const runner = chaseRunner();
+  place.cue = "";
+  if (runner && zip?.intercept && zip.id === runner.id) { place.cue = "LOCKED"; place.trend = ""; }
+  else if (runner && !driving && combat.inReach(heroFight()) === runner) place.cue = phone ? "TAP" : "HIT";
+  else if (runner && runnerCatch()) place.cue = "SWING";
+  else if (dy < -8) place.cue = "DIVE ↓";
+  else if (dy > 8) place.cue = "CLIMB ↑";
+  else if (runner && GOAL_CAM.z >= 0) place.cue = "TURN";
+  else if (runner && distance < TARGET.special.tapRange) place.cue = "REPOSITION";
   return place;
 }
 // The chase bed: quiet while you are gaining, a clock while the distance holds, faster once you fall behind
@@ -1233,6 +1355,7 @@ function syncPauseState() {
 }
 function onPause() {
   D.mobile.reset();
+  queuedCatch = null;
   ropes.setMode("special");
   if (G.mode === "ar") setWorldVisible(false); // passthrough around the pause panel and the diorama
   audio.duck(true);
@@ -1243,7 +1366,9 @@ function onResume() {
   // fade the city back in, and keep hold of the ropes for a moment while the hands find the triggers again
   const look = G.mode === "ar" ? "room" : "black";
   Promise.resolve(ui.fade(1, 0, look)).then(() => ui.fade(0, 0.4, look)).catch(() => {});
-  resumeGrace = 0.3;
+  const side = G.input.easySwing ? P.ropes.findIndex(r => r.state === "attached") : -1;
+  resumeGrace = side >= 0 ? 1.1 : .3;
+  D.mobile.regrip?.(side >= 0 ? side : null);
   audio.duck(false);
   if (G.mode === "desktop") takeLook(false);
 }
@@ -1401,6 +1526,7 @@ function flatView(on) {
     flatcam.reset(G.rigYaw, onDeck ? DECK_PITCH : intro ? 0 : undefined, intro && !onDeck, onDeck);
     if (!intro) hero.setYaw(G.rigYaw);
     hero.setVisible(true);
+    hero.prepareGhost(camera);
     lastPitchIn = 0; flatDy = 0; // startDesktop has just levelled the input's pitch
     if (!document.getElementById("flatview-css")) {
       // the crosshair of the first-person view would sit on the hero's neck; the target reticle marks the aim instead
@@ -1689,7 +1815,7 @@ function tick(dt, frame, time) {
   syncPauseState();
   const paused = G.state === "paused";
   lookHint(G.mode === "desktop" && !paused && D.active && !D.mobile.enabled && D.free && !shot);
-  if (resumeGrace > 0 && !paused) resumeGrace -= dt;
+  if (resumeGrace > 0 && !paused && (resumeGrace -= dt) <= 0) D.mobile.regrip?.(null);
   // 8. the opening (it may place the rig: then the world poses follow at once)
   if (G.state === "intro") { portal.update(dt, G.time, G.frame, inp); toWorld(inp); }
   // 9. aim and fire
@@ -1728,6 +1854,14 @@ function tick(dt, frame, time) {
 // little up, where the next buildings to swing from are. Returns the yaw to add this frame.
 function phoneFollow(dt, inp) {
   const F = PHONE.follow, v = P.vel, hs = Math.hypot(v.x, v.z);
+  if (!flatcam.firstPerson && verseMode() === "full" && D.mobile.idle() >= F.idle &&
+      (zip?.intercept || (jobs.active?.data?.crew && P.pos.y < 5 && !P.wall && hs < F.speed))) {
+    // Hold the street in the frame on vertical approaches and lift the
+    // horizon before impact so the next opponent is already visible.
+    const gaze = -.24 - .78 * clamp((P.pos.y - 4) / 28, 0, 1);
+    D.nudgePitch((gaze-inp.pitch) * (1-Math.exp(-5*dt)));
+    return 0;
+  }
   if (P.onGround || P.wall || hs < F.speed || D.mobile.idle() < F.idle) return 0;
   const want = Math.atan2(-v.x, -v.z), now = G.rigYaw + yawOfQuat(inp.head.local.quat);
   const diff = Math.atan2(Math.sin(want - now), Math.cos(want - now));
@@ -1740,8 +1874,20 @@ function phoneFollow(dt, inp) {
   const travel = Math.atan2(v.y, Math.max(16,hs));
   const street = clamp(travel * .74, -.78, .2);
   const aerial = clamp(-.58 + travel * (v.y < 0 ? .51 : .23), -.88, .03);
-  const gaze = chase ? street + (aerial - street) * height : F.pitch;
-  D.nudgePitch((gaze - inp.pitch) * (1 - Math.exp(-(chase ? 3.2 : F.pitchRate) * dt * blend)));
+  let gaze = chase ? street + (aerial - street) * height : F.pitch;
+  const firstHook = chase && P.pos.y > 175 && P.pos.x > -30 && P.ropes.some(r => r.state === "attached" && r.target.id === city.cranes[0]?.id);
+  if (firstHook) {
+    // Reveal the trolley, then look through the bottom of the swing.
+    // Easing out before crossing overhead avoids a sudden pitch reversal.
+    const lead = clamp((P.pos.x + 30) / 11,0,1);
+    gaze += (.38 - gaze) * lead * lead * (3 - 2 * lead);
+  } else if (chase && descent() && v.y < 0) {
+    const hook = hoistAhead();
+    if (hook) gaze = clamp(Math.atan2(hook.y - P.pos.y, Math.hypot(hook.x - P.pos.x, hook.z - P.pos.z)) - .28, -.98, -.3);
+  }
+  const rate = firstHook ? 5.8 : chase ? 3.2 : F.pitchRate;
+  const pitchChange = (gaze - inp.pitch) * (1 - Math.exp(-rate * dt * blend));
+  D.nudgePitch(clamp(pitchChange,-2.2*dt,2.2*dt));
   return clamp(diff * (1 - Math.exp(-F.yawRate * dt * blend)), -2.4 * dt, 2.4 * dt);
 }
 
@@ -1755,7 +1901,7 @@ function buildView() {
   if (G.viewDone) return;
   G.viewDone = !!view.build(PERF.buildBudgetMs);
   loadBar(G.viewDone ? 1 : typeof view.progress === "number" ? view.progress : 0);
-  if (G.viewDone) loadRing.visible = false;
+  if (G.viewDone) { loadRing.visible = false; window.swingLaunch?.ready(); }
 }
 
 // Coupling (spec §6): on the ground the body follows the head; in the air the head leans freely.
@@ -1855,7 +2001,27 @@ function playerEasy(avoid, pick) {
 // On the swing pad, pick a high anchor close enough to complete the arc
 // before reaching the next block. A low face drags the rider across a roof.
 // Aimed taps, special targets and the wall controls still use the city picker.
-function padAnchor(avoid) {
+function pursuit() {
+  const job = jobs?.active;
+  if (job?.type !== "sludge" || job.data.crew || flatcam.firstPerson || driving) return null;
+  return job.data.runner;
+}
+function hoistAhead(avoid) {
+  if (!onDeck && (!pursuit() || P.pos.y < 78 || P.wall)) return null;
+  easyDir();
+  const speed = Math.hypot(easyDx, easyDz);
+  for (const c of city.cranes) {
+    const dx = c.x - P.pos.x, dy = c.y - P.pos.y - P.chest, dz = c.z - P.pos.z;
+    const span = Math.hypot(dx, dz);
+    if (c.bid === avoid || span < 8 || span > 56 || dy < -40 || dy > 36 ||
+        dx * easyDx + dz * easyDz < span * speed * .83) continue;
+    const hit = city.raycast(P.pos.x, P.pos.y + P.chest, P.pos.z, dx, dy, dz, Math.hypot(span, dy), LINE);
+    if (!hit || hit.collider.id === c.id) return c;
+  }
+  return null;
+}
+function padAnchor(avoid, hook = hoistAhead(avoid)) {
+  if (hook) return { ...hook, valid:true, pad:true, tag:"building", nx:0, ny:-1, nz:0 };
   easyDir();
   const H = bodyH(), ahead = onDeck ? 12 : P.onGround ? 7 : 10, up = onDeck ? 12 : 13;
   const a = aimCopy(easyAnchor(P, easyDx, easyDz, { ahead, up, reach: 5, avoid }));
@@ -1872,7 +2038,16 @@ function padAnchor(avoid) {
   a.pad = true;
   return a;
 }
+function interceptShot() {
+  const t = !zip?.intercept && runnerCatch();
+  if (!t) return null;
+  return { ...t.pos, tag:t.tag, id:t.id, valid:true, special:true, nx:0, ny:1, nz:0 };
+}
 function touchAnchor(i, h, inp, assist) {
+  if (!ov.aim[i] && inp.phonePad === i && !flatcam.firstPerson) {
+    const shot = interceptShot();
+    if (shot) return shot;
+  }
   if (onDeck && !ov.aim[i] && !flatcam.firstPerson) return padAnchor(otherWeb(i));
   if (!assist) return phoneAim(i, h, inp);
   const avoid = otherWeb(i);
@@ -1884,6 +2059,27 @@ function otherWeb(i) {
   if (held != null && held >= 0) return held;
   return i === 1 && easyAvoid >= 0 ? easyAvoid : undefined;
 }
+// A thumb can start the catch a fraction early during a 40 m/s dive.
+// Remember intent only. Still test live range and sight on the firing frame.
+let queuedCatch = null;
+function bufferCatch(i, tap, dt, inp) {
+  if (tap) queuedCatch = null;
+  if (zip?.intercept || ov.aim[i] || !inp.easySwing) return false;
+  const g = pursuit();
+  if (tap && inp.phonePad === i && g && !P.wall && !inp.phoneSteer && P.vel.y < -16 &&
+      P.ropes.every(r => r.state === "idle") && Math.hypot(g.x-P.pos.x,g.z-P.pos.z) < 33 &&
+      P.pos.y > 80 && P.pos.y < TARGET.special.tapRange - P.vel.y * .72) {
+    queuedCatch = { side:i, runner:g, left:.8 };
+  }
+  if (queuedCatch?.side !== i) return false;
+  if (!g || queuedCatch.runner !== g || P.onGround || P.wall || P.dead) { queuedCatch = null; return false; }
+  const shot = interceptShot();
+  if (!shot && !inp.phoneSteer && (queuedCatch.left -= dt) > 0) return true;
+  queuedCatch = null;
+  if (!shot && !phoneHeld(i)) return false;
+  shoot(i,inp.hands[i],shot || padAnchor(otherWeb(i)));
+  return true;
+}
 function aimAndFire(dt, inp) {
   if (driving) return;
   easyAvoid = -1;
@@ -1892,6 +2088,14 @@ function aimAndFire(dt, inp) {
     const h = inp.hands[i], r = P.ropes[i];
     // a goon in reach: the swing input punches (punch, punch, kick) instead of firing a rope
     const tap = tapped(inp, i);
+    // Repeated pad taps during a committed intercept keep the same line.
+    // A drag, manual cast, jump or glide can still break the approach.
+    if (tap && (zip?.intercept || P.ropes.some(q => q.state === "flying" && q.target?.tag === "goon")) &&
+        inp.phonePad === i && !ov.aim[i]) continue;
+    if (tap && resumeGrace > 0 && r.state === "attached" && inp.phonePad === i) {
+      resumeGrace = 0;
+      continue;
+    }
     if (actionOn() && G.state === "play" && (inp.easySwing ? tap : h.triggerDown) && tryAttack()) { h.triggerDown = false; fireWait[i] = 0; continue; }
     // Chase view, no test aim, not on a wall: a held swing takes the auto anchor. A phone tap still
     // aims (the building under the finger). A finger that holds the right half does not. First person
@@ -1906,7 +2110,8 @@ function aimAndFire(dt, inp) {
     // A 6h building still takes the easy web. Over open water an empty 6h ball stays sky, even when the aim can still
     // see a building across the shore. Over the city, that same empty ball uses the aimed building, and on the ground
     // with nothing aimed the cup dry-fires.
-    if (useEasy && !inp.easySwing && !onDeck) {
+    const hook = useEasy && !inp.easySwing && (h.triggerDown || fireWait[i] > 0) && hoistAhead(otherWeb(i));
+    if (useEasy && !inp.easySwing && !onDeck && !hook) {
       if (markedCup()) useEasy = false;
       else {
         const found = playerEasy(undefined, false);
@@ -1920,6 +2125,7 @@ function aimAndFire(dt, inp) {
     // phone: a tap on a side with that side's rope out moves it to the tapped building, or the next one ahead: one tap, one swing,
     // with no let-go between. With nothing new in reach the rope stays. A tap while the cup still flies (0.3 s at most) does
     // nothing: a new shot would cancel the cup before it lands.
+    if ((tap || queuedCatch?.side === i) && !ui.blocking(i) && bufferCatch(i,tap,dt,inp)) continue;
     if (tap && r.state !== "idle") {
       if (r.state === "flying") continue;
       const next = touchAnchor(i, h, inp, useEasy);
@@ -1948,7 +2154,9 @@ function aimAndFire(dt, inp) {
     if (useEasy && !h.triggerDown && fireWait[i] <= 0) { ropes.aim(i, h.aimPos, h.aimDir, P.vel); lastAim[i] = null; continue; }
     const pk = pickerOn && !ov.aim[i] && !useEasy;
     let a;
-    if (useEasy) a = onDeck ? padAnchor(otherWeb(i)) : playerEasy(otherWeb(i));
+    const intercept = !inp.easySwing && pickerOn && !ov.aim[i] && !flatcam.firstPerson && (h.triggerDown || fireWait[i] > 0) && interceptShot();
+    if (intercept) a = intercept;
+    else if (useEasy) a = onDeck || hook ? padAnchor(otherWeb(i),hook) : playerEasy(otherWeb(i));
     else if (pk) { ropes.aim(i, h.aimPos, h.aimDir, P.vel); a = picker.result(); } // the reticle follows the aim; the picker decides
     else a = ropes.aim(i, h.aimPos, h.aimDir, P.vel);
     lastAim[i] = a;
@@ -2065,7 +2273,7 @@ function clearAnchor(i, h, proposed) {
 }
 function shoot(i, h, a) {
   // Phone taps keep the picker's own aim. The fire-time line check is the mouse and pad swing.
-  if (flatOn && !isXR() && !ov.aim[i] && !G.input.easySwing && !a.pad) {
+  if (flatOn && !isXR() && !ov.aim[i] && !G.input.easySwing && !a.pad && !a.special) {
     const pick = clearAnchor(i, h, a);
     if (!pick) { dryFire(i, h, h.aimDir); return; }
     a = pick;
@@ -2144,9 +2352,9 @@ function physics(dt, inp) {
     // a phone rope on a clog or a pipe pumps by itself (physics lets one yank through per cooldown)
     if (inp.easySwing && src.holding && r.state === "attached" && SPECIAL_TAGS[r.target.tag]) o.yank = Math.max(o.yank, PHONE.pumpYank);
     // the cup of a real press always lands: while it flies the rope stays held, and after it lands the rope follows the button
-    o.holding = (!inp.easySwing && settings.hold === "toggle" ? toggled[i] && P.ropes[i].state !== "idle" : src.holding) || resumeGrace > 0 || (latch[i] && r.state === "flying");
+    o.holding = (!inp.easySwing && settings.hold === "toggle" ? toggled[i] && P.ropes[i].state !== "idle" : src.holding) || resumeGrace > 0 || (r.state === "flying" && (latch[i] || CATCH_TAGS[r.target.tag]));
     // Snap cares about the button or the finger, not a phone tap's latch. A tap keeps the rope out (holding) until it lets go by itself, and that rope can still snap.
-    o.pressed = inp.easySwing ? !!(inp.phoneHeld && inp.phoneHeld[i]) : !!src.holding;
+    o.pressed = resumeGrace > 0 || (inp.easySwing ? !!(inp.phoneHeld && inp.phoneHeld[i]) : !!src.holding);
     o.reeling = false;
   }
   // flat play: Shift sprints on the ground with no rope out, while the energy lasts; a landing from a dive rolls
@@ -2227,7 +2435,7 @@ const phoneHeld = (i) => !!(G.input.phoneHeld && G.input.phoneHeld[i]);
 function phoneLift(i) {
   if (!(G.input.phoneLetGo && G.input.phoneLetGo[i])) return;
   const r = P.ropes[i];
-  if (r.state === "flying") { release(P, i); phoneClear(i); return; }
+  if (r.state === "flying") { if (!CATCH_TAGS[r.target.tag]) release(P, i); phoneClear(i); return; }
   if (r.state !== "attached" || r.sticky || SPECIAL_TAGS[r.target.tag]) return;
   pushRing({ type: "letgo", side: i });
   if (P.onGround) { release(P, i); phoneClear(i); return; }
@@ -2239,7 +2447,7 @@ function phoneReleaseRope(i, dt) {
   if (r.state !== "attached" || r.sticky || SPECIAL_TAGS[r.target.tag]) { phoneClear(i); return; }
   // a finger still down has no timer: not the roof, not a stall, not the bottom of the arc
   const held = phoneHeld(i);
-  if (held) { handoffT[i] = -1; return; }
+  if (held || resumeGrace > 0) { handoffT[i] = -1; return; }
   if (handoffT[i] >= 0 && (handoffT[i] -= dt) <= 0) { release(P, i); phoneClear(i); D.mobile.released(i); pushRing({ type: "handoff", side: i }); return; }
   phoneRopeT[i] += dt;
   if (P.onGround) phoneGroundT[i] += dt; // all the time on roofs since the rope caught: a rope that drags you over them lets go
@@ -2259,7 +2467,25 @@ function phoneReleaseRope(i, dt) {
   if (!vault && !(away && past >= R.angle) && !(cy > -R.overTop && v.y > 0)) return;
   phoneLetGo(i, vault);
 }
-// rope i lets go and flings you on (vault: reeled up to the anchor, so up and over), unless the other plunger still holds
+// Restrict the dive assist to the high approach along the opening avenue.
+function descent() {
+  const g = pursuit(), p = P.pos;
+  if (!g || p.y < 90 || p.x < -135 || Math.abs(p.z - 110) > 28 || P.wall) return null;
+  const v = P.vel;
+  return -v.x > .82 * Math.hypot(v.x, v.z) ? g : null;
+}
+// Keep the launch reward but trade lift for a steepening line into
+// the avenue. Air steering and directional tricks always take priority.
+function diveToward(g) {
+  const v = P.vel, p = P.pos;
+  const speed = Math.hypot(v.x, v.y, v.z);
+  const dx = Math.min(-20, g.x - p.x - 15), dz = g.z - p.z;
+  const run = Math.hypot(dx, dz);
+  const horizontal = clamp(speed * run / Math.hypot(run, p.y - 60), 10, 19);
+  v.x = dx / run * horizontal;
+  v.z = dz / run * horizontal;
+  v.y = -Math.sqrt(Math.max(22 ** 2, speed ** 2 - horizontal ** 2));
+}
 function phoneLetGo(i, vault, manual = false) {
   const perfect = manual && cueAir[i] && G.time-boostAt>=MOVES.release.cool;
   const v = P.vel, R = PHONE.release;
@@ -2269,7 +2495,19 @@ function phoneLetGo(i, vault, manual = false) {
   // the other plunger still holds (a double swing): it carries you on, and flings when it lets go
   if (P.ropes[1 - i].state === "attached") return;
   const f = PHONE.fling;
-  const dive = manual && G.input.phoneDive?.[i] && !P.wall;
+  const neutral = !vault && !G.input.phoneFlip?.[i] && !G.input.phoneTwist?.[i] && !G.input.phoneSteer;
+  // A fast regrip can swing into range on the next crane. The release
+  // then transfers the line to the runner instead of boosting past him.
+  const transfer = neutral && perfect && P.pos.y > 8 && pursuit() && interceptShot();
+  if (transfer) {
+    shoot(i,G.input.hands[i],transfer);
+    physIn.hands[i].holding = true;
+    launchResult(true,"dive");
+    boostAt = G.time;
+    return;
+  }
+  const chase = neutral && descent();
+  const dive = (manual && G.input.phoneDive?.[i] && !P.wall) || !!chase;
   if (vault) {
     // reeled right up to the anchor (a wall ahead): up and over, on the way you look
     const yaw = G.rigYaw + yawOfQuat(G.input.head.local.quat);
@@ -2280,6 +2518,7 @@ function phoneLetGo(i, vault, manual = false) {
     // Drive into the fall and let the existing clearance check blend into the dive and landing roll.
     v.y = dive ? Math.min(v.y, -16) : Math.max(v.y, 0) + f.up;
   }
+  if (chase) diveToward(chase);
   P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
   fovKick = f.kick;
   motion.release();
@@ -2314,12 +2553,14 @@ function releaseBoost(i) {
   const v = P.vel, hs = Math.hypot(v.x, v.z);
   if (!perfect && hs < B.carry) return;
   boostAt = G.time;
+  const chase = descent();
   const forward = perfect ? B.forward : B.carryForward, up = perfect ? B.up : B.carryUp;
   if (hs > 0.5) { v.x += (v.x / hs) * forward; v.z += (v.z / hs) * forward; }
   if (perfect) v.y = Math.max(v.y, 0) + up; else v.y += up;
+  if (chase) diveToward(chase);
   fovKick = perfect ? B.kick : B.carryKick;
-  launchResult(perfect, "flip");
-  if (perfect) { motion.release(); hero.flip(B.flip); } // the plates slip, and the hero flips, only on the cue
+  launchResult(perfect, chase ? "dive" : "flip");
+  if (perfect) { motion.release(); if (!chase) hero.flip(B.flip); }
   if (G.time - whooshAt >= 2) { whooshAt = G.time; wordAhead("WHOOSH", P.pos, 6, 1.6, perfect ? 1.2 : 1); }
   pushRing({ type: "boost", side: i, speed: Math.hypot(v.x, v.y, v.z), perfect, added: forward });
 }
@@ -2388,11 +2629,20 @@ function feedback(ev) {
   switch (ev.type) {
     case "attach":
       if (r.target && CATCH_TAGS[r.target.tag]) { ropeCatch(i, r); break; }
-      audio.sfx("stick", { pos: r.anchor }); haptic(i, 0.5, 30); fx.word("THUCK", r.anchor, { dir: r.normal });
+      audio.sfx("stick", { pos: r.anchor }); haptic(i, 0.5, 30);
+      if (!flatOn || !city.cranes.some(c => c.id === r.target?.id)) fx.word("THUCK", r.anchor, { dir: r.normal });
       // the rope can already be gone in the same step (the chest grabbed a wall and let go of the ropes): no kick then
       if (G.state === "play" && r.state === "attached" && !SPECIAL_TAGS[r.target.tag] && !r.sticky) {
-        if (G.input.easySwing) { phoneRopeT[i] = 0; phoneCatch(r); boost(i, G.input.phonePad === i ? 23 : PHONE.attachSpeed); phoneHandoff(i); }
-        else if (latch[i] && flatOn && !otherHeld[i]) boost(i, DESKTOP.attachSpeed); // a real press only, and not a second web: a test hook gets no kick
+        if (G.input.easySwing) {
+          phoneRopeT[i] = 0;
+          phoneCatch(r);
+          // A descending catch already carries its own momentum. A second
+          // kick on a low line can swing the rider back towards the roof.
+          if (!(P.vel.y < -10 && descent())) boost(i, G.input.phonePad === i ? 23 : PHONE.attachSpeed);
+          if (onDeck && r.target?.id === city.cranes[0]?.id) P.vel.y = Math.max(P.vel.y, 2.5);
+          phoneHandoff(i);
+        }
+        else if (latch[i] && flatOn && !otherHeld[i] && !(P.pos.y > 140 && P.vel.y < -10 && descent())) boost(i, DESKTOP.attachSpeed); // a real press only, and not a second web: a test hook gets no kick
       }
       catchFeedback(i, "attach");
       break;
@@ -2509,7 +2759,9 @@ function after(dt, inp, yawDelta) {
   ui.paintMission(); // the score-row card was drawn at the start of the frame, before this objective existed
   if (inPlay) {
     gradeClock += dt;
-    view.setDay(0.5 - 0.5 * Math.cos(gradeClock * (Math.PI * 2 / 240)));
+    const blueHour = 0.5 - 0.5 * Math.cos(gradeClock * (Math.PI * 2 / 240));
+    view.setDay(blueHour);
+    hero.setSun(SUN_DIR, blueHour);
   }
   view.update(dt, G.time, vh.pos, inPlay && !driving ? P.pos : null);
   streetFrame(dt, inPlay);
@@ -2867,7 +3119,7 @@ function drawWeb(dt) {
     if (webMesh) { webMesh.visible = false; webMesh.count = 0; }
     return;
   }
-  let pending = false;
+  let pending = !!zip?.intercept;
   for (let i = 0; i < 2; i++) {
     if ((P.ropes[i].easy || P.ropes[i].inkLine) && P.ropes[i].state === "attached") pending = true;
     else if (webWas[i] || webFade[i] > 0) pending = true;
@@ -2886,7 +3138,17 @@ function drawWeb(dt) {
   const w = webW, h = webH;
   let any = false;
   for (let i = 0; i < 2; i++) {
+    const lock = zip?.side === i && zip.target?.pos;
     const r = P.ropes[i], on = !!((r.easy || r.inkLine) && r.state === "attached");
+    if (lock) {
+      if (!webWas[i]) webCatch[i] = G.time;
+      webWas[i] = true; webFade[i] = webSag[i] = 0;
+      Object.assign(webA[i],lock);
+      if (threeD) putWeb(handOf(i),lock,0,1,G.time-webCatch[i]);
+      else strokeWeb(ctx2,handOf(i),lock,0,1,w,h);
+      any = true;
+      continue;
+    }
     if (on) {
       if (!webWas[i] || webA[i].x!==r.anchor.x || webA[i].y!==r.anchor.y || webA[i].z!==r.anchor.z) webCatch[i] = G.time;
       webWas[i] = true; webFade[i] = 0;
@@ -3019,7 +3281,7 @@ function fightKeys(inp, mx, mz) {
     }
   }
   const yank = inp.hands[0].yank > 0 || inp.hands[1].yank > 0;
-  if (yank && combat.focus >= 1 && P.ropes[0].state === "idle" && P.ropes[1].state === "idle") {
+  if ((yank || inp.phoneFinish) && combat.focus >= 1 && P.ropes[0].state === "idle" && P.ropes[1].state === "idle") {
     const hit = combat.finish(heroFight());
     if (hit) {
       inp.hands[0].yank = inp.hands[1].yank = 0;
@@ -3032,7 +3294,8 @@ function fightKeys(inp, mx, mz) {
 }
 
 /* ---------------- the loop ---------------- */
-let lastTime = -1, fps = 60, titleDraw = -1;
+let lastTime = -1, fps = 60, titleDraw = -1, settleTitleAt = 0;
+function wakeTitle() { settleTitleAt = performance.now() + 3600; }
 const frameMetrics = FLAGS.debug ? createFrameMetrics() : null;
 if (frameMetrics) for (const type of ["keydown", "pointerdown"]) addEventListener(type, (e) => {
   if (!e.repeat && G.state === "play" && G.input?.visible && !document.hidden && !G.held) frameMetrics.input(e.timeStamp);
@@ -3054,6 +3317,11 @@ function loop(time, frame) {
   try {
     const raw = lastTime < 0 ? 1 / 60 : (time - lastTime) / 1000;
     lastTime = time;
+    if (G.mode === "title" && G.viewDone && !shot && !samples.length && !FLAGS.debug &&
+        !renderer.xr.isPresenting && !G.held) {
+      if (!settleTitleAt || hero.model === "loading") wakeTitle();
+      if (time > settleTitleAt) return;
+    }
     if (raw > 0 && raw < 1) fps += (1 / raw - fps) * 0.1;
     const dt = raw > 0 ? Math.min(raw, 1 / 30) : 1 / 1000;
     // a finisher runs the world slowly for a moment (real time)
@@ -3178,6 +3446,7 @@ function setShot(name) {
 let hintOn = false;
 function lookHint(on) { if (on !== hintOn) $("#lookHint").hidden = !(hintOn = on); }
 function showTitle(reenter) {
+  settleTitleAt = 0;
   G.titleShows++;
   lookHint(false);
   document.documentElement.removeAttribute("data-pwa");
@@ -3249,8 +3518,27 @@ function wireTitle() {
   const retry = () => { if (audioStarted && audio.stalled) { audio.resume(); soundLabel(); } };
   addEventListener("pointerdown", retry, true);
   addEventListener("keydown", retry, true);
+  const motionChoice = $("#comicMotion"), cue = $("#releaseCue");
+  motionChoice.onchange = () => { settings.motionPreference = motionChoice.value; saveNow(); };
+  cue.onchange = () => { settings.cue = cue.checked; saveNow(); };
   for (const [btn, dlg] of [["#howBtn", "#how"], ["#comfortBtn", "#comfort"]]) {
-    $(btn).addEventListener("click", () => { const d = $(dlg); if (d.showModal) d.showModal(); else d.setAttribute("open", ""); });
+    $(btn).addEventListener("click", () => {
+      const d = $(dlg);
+      if (dlg === "#comfort") {
+        motionChoice.value = settings.motionPreference;
+        cue.checked = settings.cue !== false;
+        $("#screenSettings").hidden = quest;
+        const headset = $("#headsetOptions");
+        headset.hidden = !(quest || !TOUCH_ONLY || FINE || G.supported?.vr || G.supported?.ar);
+        headset.open = quest;
+        for (const radio of headset.querySelectorAll("input")) radio.checked = radio.value === settings.preset;
+      } else {
+        for (const tip of d.querySelectorAll("[data-release]")) tip.hidden = settings.cue === false;
+      }
+      if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+      d.querySelector("h2").focus({ preventScroll: true });
+      d.scrollTop = 0;
+    });
   }
   for (const b of document.querySelectorAll("dialog [data-close]")) b.addEventListener("click", () => b.closest("dialog").close());
   for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
@@ -3273,6 +3561,7 @@ function wireTitle() {
   // the pad is the device in use once it connects (How to play puts its section first)
   addEventListener("gamepadconnected", () => { if (!TOUCH_ONLY && G.mode === "title") document.body.dataset.device = "pad"; });
   const quest = /OculusBrowser|Quest/i.test(navigator.userAgent);
+  if (quest) document.body.dataset.device = "headset";
   if (quest && !matchMedia("(display-mode: standalone)").matches) $("#installHint").hidden = false;
   X.supported.then(({ vr, ar }) => {
     $("#enterAR").hidden = !ar;
@@ -3526,6 +3815,7 @@ function debugTick() {
 
 /* ---------------- boot ---------------- */
 function onResize() {
+  settleTitleAt = 0;
   if (!renderer || renderer.xr.isPresenting) return;
   renderScale.reset();
   renderer.setPixelRatio(flatPixelRatio());
@@ -3559,9 +3849,18 @@ async function boot() {
   });
   renderer.setAnimationLoop(loop);
   addEventListener("resize", onResize);
-  addEventListener("pagehide", saveNow);
+  renderer.domElement.addEventListener("webglcontextrestored", wakeTitle);
+  addEventListener("pageshow", e => { if (e.persisted) wakeTitle(); });
+  const interrupt = () => {
+    if (flatOn && !isXR() && (G.state === "play" || G.state === "intro")) {
+      ui.openPause();
+      syncPauseState();
+    }
+  };
+  addEventListener("blur", interrupt);
+  addEventListener("pagehide", () => { interrupt(); saveNow(); });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) saveNow();
+    if (document.hidden) { interrupt(); saveNow(); }
     // on the phone (flat) the page itself hides; in a headset session the XR visibility callback above does this
     if (!isXR()) { if (document.hidden) audio.suspend(); else if (audioStarted) audio.resume(); }
   });
@@ -3580,4 +3879,4 @@ async function boot() {
   G.ready = true;
   if (pendingStart && X.session) { pendingStart = false; enterPlay(G.mode); }
 }
-boot().catch((e) => { console.error(e); note("The game did not start. Reload the page."); });
+boot().catch((e) => { console.error(e); window.swingLaunch?.failed(e.message); note("The game did not start. Reload the page."); });
