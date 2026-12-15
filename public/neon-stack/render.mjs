@@ -335,14 +335,11 @@ void main() {
     }
     // Stack slices carry their height in vSign (0 feet, 1 hood): low slices sit in shade.
     if (vOrient < 0.5) col *= mix(0.86, 1.0, smoothstep(0.0, 0.5, vSign));
-    // Hack card. The hood stays ochre. The torso and the reaching arm take the body and the
-    // jacket dark the idle stack uses, and the arm stops at twice the hood so it cannot span the street.
-    if (vOrient > 0.5 && vUV.x > 0.186 && vUV.x < 0.212 && vUV.y > 0.702 && vUV.y < 0.735) {
-      if (vUV.x < 0.1934 || vUV.x > 0.2061) discard;
-      bool grey = abs(col.r - 0.290) < 0.04 && abs(col.g - 0.282) < 0.04 && abs(col.b - 0.322) < 0.04;
-      bool ochre = col.r > 0.75 && col.g > 0.45 && col.b < 0.4 && col.r > col.b + 0.35;
-      if (grey) col = vec3(43.0, 42.0, 51.0) / 255.0;
-      else if (ochre && vUV.y < 0.7217) col = vec3(138.0, 131.0, 120.0) / 255.0;
+    // Hack card, below the hip only: the light grey legs (#4A4852) become the body (#2B2A33).
+    // The reaching arm sits above this band, so its length stays.
+    if (vOrient > 0.5 && vUV.x > 0.186 && vUV.x < 0.212 && vUV.y > 0.703 && vUV.y < 0.718
+        && abs(col.r - 0.290) < 0.04 && abs(col.g - 0.282) < 0.04 && abs(col.b - 0.322) < 0.04) {
+      col = vec3(43.0, 42.0, 51.0) / 255.0;
     }
     o = vec4(col, 0.0);
     return;

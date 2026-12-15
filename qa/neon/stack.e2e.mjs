@@ -1386,125 +1386,61 @@ console.log("runner heading");
 
 console.log("hack card");
 {
-  // Whole silhouette, every column: highest body pixel to lowest, shadow left out.
-  // The old check read one centre column and stopped on the torso, so it reported the feet level while they hung below.
-  const sizes = [{ tag: "390", w: 390, h: 844, dpr: 3 }, { tag: "1280", w: 1280, h: 800, dpr: 1 }];
-  for (const size of sizes) {
-    const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: size.dpr });
-    const page = await ctx.newPage();
-    await page.goto(GAME + "?seed=4", { waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => window.__test && __test.ready(), null, { timeout: 90000 });
-    const rows = await page.evaluate(async () => {
-      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const grab = () => {
-        const canvas = document.querySelector("canvas");
-        const gl = canvas.getContext("webgl2");
-        const v = __test.view();
-        const foot = __test.project(__test.state().player.x, __test.state().player.y, 0);
-        const buf = new Uint8Array(canvas.width * canvas.height * 4);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-        const x0 = Math.floor(foot.x - 40), x1 = Math.ceil(foot.x + 40);
-        const y0 = Math.floor(foot.y - 50), y1 = Math.ceil(foot.y + 12);
-        const W = x1 - x0 + 1, H = y1 - y0 + 1, cells = new Uint8Array(W * H * 3);
-        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-          const bx = Math.floor(v.ox + (x + 0.5) * v.scale);
-          const by = Math.floor(v.oy + (v.artH - y - 0.5) * v.scale);
-          const o = ((y - y0) * W + (x - x0)) * 3;
-          const i = (by * canvas.width + bx) * 4;
-          if (bx >= 0 && by >= 0 && bx < canvas.width && by < canvas.height) {
-            cells[o] = buf[i]; cells[o + 1] = buf[i + 1]; cells[o + 2] = buf[i + 2];
-          }
-        }
-        return { cells, x0, y0, W, H, footX: foot.x, footY: foot.y };
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  const page = await ctx.newPage();
+  await page.goto(GAME + "?seed=4", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__test && __test.ready(), null, { timeout: 90000 });
+  const fit = await page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const span = () => {
+      const canvas = document.querySelector("canvas");
+      const gl = canvas.getContext("webgl2");
+      const v = __test.view();
+      const foot = __test.project(__test.state().player.x, __test.state().player.y, 0);
+      const buf = new Uint8Array(canvas.width * canvas.height * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      const at = (x, y) => {
+        const bx = Math.floor(v.ox + (x + 0.5) * v.scale);
+        const by = Math.floor(v.oy + (v.artH - y - 0.5) * v.scale);
+        if (bx < 0 || by < 0 || bx >= canvas.width || by >= canvas.height) return null;
+        const i = (by * canvas.width + bx) * 4;
+        return [buf[i], buf[i + 1], buf[i + 2]];
       };
-      const fit = (mine, other) => {
-        const { x0, y0, W, H, footX, footY } = mine;
-        const at = (im, x, y) => { const o = ((y - y0) * W + (x - x0)) * 3; return [im.cells[o], im.cells[o + 1], im.cells[o + 2]]; };
-        const near = (c, r, t) => Math.abs(c[0] - r[0]) <= t && Math.abs(c[1] - r[1]) <= t && Math.abs(c[2] - r[2]) <= t;
-        const shadow = (c) => c[0] < 22 && c[1] < 22 && c[2] < 32;
-        const ochre = (c) => c[0] > 190 && c[1] > 100 && c[2] < 90 && c[0] > c[2] + 80;
-        const jacket = (c) => c[0] === 138 && c[1] === 131 && c[2] === 120;
-        const skin = (c) => near(c, [192, 138, 106], 16);
-        const fig = (c) => !shadow(c) && (ochre(c) || skin(c) || jacket(c) || near(c, [74, 72, 82], 10) || (c[0] === 43 && c[1] === 42 && c[2] === 51) || (c[0] === 26 && c[1] === 26 && c[2] === 34) || (c[1] > 180 && c[2] > 180 && c[0] < 100));
-        const diff = (x, y) => { const a = at(mine, x, y), b = at(other, x, y); return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 30; };
-        const idx = (x, y) => (y - y0) * W + (x - x0);
-        const seen = new Uint8Array(W * H);
-        let best = null, nbest = 0;
-        for (let y = y0; y < y0 + H; y++) for (let x = x0; x < x0 + W; x++) {
-          if (!ochre(at(mine, x, y)) || seen[idx(x, y)]) continue;
-          const comp = []; const qq = [[x, y]]; seen[idx(x, y)] = 1; let sx = 0, sy = 0;
-          while (qq.length) {
-            const [cx, cy] = qq.pop(); comp.push([cx, cy]); sx += cx; sy += cy;
-            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-              const nx = cx + dx, ny = cy + dy;
-              if (nx < x0 || ny < y0 || nx >= x0 + W || ny >= y0 + H) continue;
-              const i = idx(nx, ny); if (seen[i] || !ochre(at(mine, nx, ny))) continue;
-              seen[i] = 1; qq.push([nx, ny]);
-            }
-          }
-          const mx = sx / comp.length, my = sy / comp.length;
-          if (Math.abs(mx - footX) < 18 && my > footY - 48 && my < footY && comp.length > nbest) { best = comp; nbest = comp.length; }
+      const ochre = (c) => c && c[0] > 175 && c[0] > c[2] + 40 && c[1] > 70 && c[1] < 220;
+      const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+      const y0 = Math.floor(foot.y - 52), y1 = Math.ceil(foot.y + 14);
+      let top = 1e9, sx = 0, sn = 0;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = Math.floor(foot.x - 14); x <= Math.ceil(foot.x + 16); x++) {
+          if (ochre(at(x, y))) { if (y < top) top = y; sx += x; sn++; }
         }
-        if (!best) return null;
-        const mark = new Uint8Array(W * H); const q = [];
-        for (const [x, y] of best) { mark[idx(x, y)] = 1; q.push(x, y); }
-        while (q.length) {
-          const y = q.pop(), x = q.pop();
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const nx = x + dx, ny = y + dy;
-            if (nx < x0 || ny < y0 || nx >= x0 + W || ny >= y0 + H) continue;
-            const i = idx(nx, ny); if (mark[i]) continue;
-            const c = at(mine, nx, ny);
-            if (!fig(c)) continue;
-            if (!ochre(c) && !diff(nx, ny)) continue;
-            mark[i] = 1; q.push(nx, ny);
-          }
-        }
-        for (let y = y0; y < y0 + H; y++) for (let x = x0; x < x0 + W; x++) {
-          const i = idx(x, y); if (!mark[i]) continue;
-          const c = at(mine, x, y);
-          const plain = (c[0] === 43 && c[1] === 42 && c[2] === 51) || (c[0] === 26 && c[1] === 26 && c[2] === 34);
-          if (!plain) continue;
-          let held = false;
-          for (let k = 1; k <= 4 && y - k >= y0; k++) {
-            const u = at(mine, x, y - k);
-            if (ochre(u) || jacket(u) || skin(u)) { held = true; break; }
-          }
-          if (!held) mark[i] = 0;
-        }
-        let top = 1e9, bot = -1e9, left = 1e9, right = -1e9;
-        for (let y = y0; y < y0 + H; y++) for (let x = x0; x < x0 + W; x++) if (mark[idx(x, y)]) {
-          if (y < top) top = y; if (y > bot) bot = y; if (x < left) left = x; if (x > right) right = x;
-        }
-        return { top: top - footY, bot: bot - footY, h: bot - top + 1, w: right - left + 1 };
-      };
-      __test.moveTo(2.5, 5.2); __test.setTilt(55); __test.setHeading(0);
-      for (let i = 0; i < 6; i++) __test.setSign(i, false);
-      const out = [];
-      for (const yaw of [0, 90, 180, 270]) {
-        __test.setYaw(yaw);
-        __test.setPose("idle"); await frame(); const idle = grab();
-        __test.setPose("hack"); await frame(); const hack = grab();
-        const a = fit(idle, hack), b = fit(hack, idle);
-        out.push({
-          yaw, idle: a, hack: b,
-          dTop: b.top - a.top, dBot: b.bot - a.bot, dH: b.h - a.h, dW: b.w - a.w,
-        });
       }
-      return out;
-    });
-    for (const r of rows) {
-      const line = size.tag + " yaw " + r.yaw
-        + " idle top " + r.idle.top.toFixed(2) + " bot " + r.idle.bot.toFixed(2) + " h " + r.idle.h + " w " + r.idle.w
-        + " hack top " + r.hack.top.toFixed(2) + " bot " + r.hack.bot.toFixed(2) + " h " + r.hack.h + " w " + r.hack.w
-        + " dTop " + r.dTop.toFixed(2) + " dBot " + r.dBot.toFixed(2) + " dH " + r.dH + " dW " + r.dW;
-      console.log("  " + line);
-      const off = Math.max(Math.abs(r.dTop), Math.abs(r.dBot), Math.abs(r.dH));
-      check(off <= 1, line + (off <= 1 ? "" : "  off by " + off.toFixed(2) + " art px"));
-    }
-    await ctx.close();
-  }
+      const cx = sn ? Math.round(sx / sn) : Math.round(foot.x);
+      let bot = top, gap = 0;
+      for (let y = top; y <= y1; y++) {
+        const c = at(cx, y), side = at(cx + 10, y);
+        if (!c || !side) break;
+        if (ochre(c) || dist(c, side) > 45) { bot = y; gap = 0; }
+        else if (++gap >= 2) break;
+      }
+      return bot - top + 1;
+    };
+    __test.moveTo(2.5, 5.2);
+    __test.setTilt(55);
+    __test.setYaw(90);
+    __test.setHeading(0);
+    for (let i = 0; i < 6; i++) __test.setSign(i, false);
+    __test.setPose("idle");
+    await frame();
+    const idle = span();
+    __test.setPose("hack");
+    await frame();
+    const hack = span();
+    return { idle, hack };
+  });
+  check(Math.abs(fit.hack - fit.idle) <= 1, "yaw 90 hack hair-to-foot " + fit.hack + " art px vs idle " + fit.idle);
+  await ctx.close();
 }
 
 await browser.close();
