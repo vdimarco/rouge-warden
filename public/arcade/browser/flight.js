@@ -387,7 +387,7 @@ export function createFlight(canvas, gl) {
       tilt,
       'YXZ',
     );
-    model.scale.setScalar(scale);
+    model.scale.setScalar(scale * (1 - ease(51, 55, depth)));
     model.visible = depth < 55;
     spin(vehicle === 'plane' ? t * 5 : t);
     trail(model, tilt, vehicle);
@@ -457,7 +457,7 @@ export function createFlight(canvas, gl) {
           y + 0.28 + r * sin(angle),
           -depth + 1.3 * f,
         );
-        spark.scale.set(0.11, 0.31, 0.11).multiplyScalar(1 - f);
+        spark.scale.set(0.11, 0.31, 0.11).multiplyScalar(state.sparkle);
         spark.rotation.set(0, 0, angle - PI / 2);
         spark.updateMatrix();
         burst.setMatrixAt(j, spark.matrix);

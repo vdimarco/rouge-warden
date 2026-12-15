@@ -405,7 +405,7 @@ import { itinerary } from './routes.js';
     }
     flight.hidden = false;
     const visible = clamp((t - 0.025) / 0.15);
-    flight.style.opacity = Math.min(visible * 3.8, clamp((0.875 - t) / 0.04));
+    flight.style.opacity = ease(0.025, 0.115, t) * (1 - ease(0.785, 0.875, t));
     flight.style.maskImage = entrance(plan, visible);
     activeDraw(plan, t, journey.clientWidth, journey.clientHeight);
   }
@@ -433,9 +433,9 @@ import { itinerary } from './routes.js';
       case 'shutter':
         return (
           'repeating-linear-gradient(155deg,#000 0%,#000 ' +
-          Math.max(0, u * 10 - 1) +
+          Math.max(0, u * 11 - 1) +
           '%,transparent ' +
-          u * 10 +
+          Math.min(10, u * 11) +
           '%,transparent 10%)'
         );
       case 'bloom':
@@ -452,6 +452,10 @@ import { itinerary } from './routes.js';
   }
   function clamp(value) {
     return Math.min(1, Math.max(0, value));
+  }
+  function ease(a, b, t) {
+    const u = clamp((t - a) / (b - a));
+    return u * u * (3 - 2 * u);
   }
   function paint(offset) {
     const a = still.matches ? Math.round(offset) : Math.floor(offset);
@@ -472,7 +476,7 @@ import { itinerary } from './routes.js';
     for (const panel of land.children)
       panel.firstElementChild.classList.toggle('current', panel === scenes.get(current));
     fly(routes.travel(still.matches ? a : offset), t);
-    const alpha = t < 0.5 ? clamp(1 - t / 0.125) : clamp((t - 0.84) / 0.14);
+    const alpha = t < 0.5 ? 1 - ease(0, 0.145, t) : ease(0.815, 0.985, t);
     const transit = clamp(Math.min((t - 0.13) / 0.105, (0.82 - t) / 0.11));
     copy.style.opacity = alpha;
     const hidePlay = alpha < 0.6,
@@ -560,6 +564,16 @@ import { itinerary } from './routes.js';
     journey.scrollTop = offset * journey.clientHeight;
     readScroll();
   }
+  // Integrate a smoothstep speed ramp at each end. Between the ramps,
+  // cruise at a steady speed so the scenery has time to change.
+  function rideProgress(x) {
+    const ramp = 0.16;
+    const edge = Math.min(x, 1 - x);
+    if (edge >= ramp) return (x - ramp / 2) / (1 - ramp);
+    const u = edge / ramp;
+    const distance = (ramp * u ** 3 * (1 - u / 2)) / (1 - ramp);
+    return x < 0.5 ? distance : 1 - distance;
+  }
   function snap(g, instant = false) {
     const target = sequence.indexOf(g);
     if (target < 0) return;
@@ -576,16 +590,12 @@ import { itinerary } from './routes.js';
     destination = target;
     heading = Math.sign(span);
     journey.classList.add('moving');
-    const duration = Math.max(290, Math.abs(span) * 1960);
+    const duration = Math.max(290, Math.abs(span) * 2500);
     let firstFrame;
     function step(now) {
       firstFrame ??= now;
       const x = clamp((now - firstFrame) / duration);
-      // Ease over the first/last tenth. Keep speed even across the islands.
-      const k = 0.12;
-      const distance =
-        x < k ? (x * x) / (2 * k) : x > 1 - k ? 1 - k - (1 - x) ** 2 / (2 * k) : x - k / 2;
-      const next = start + (span * distance) / (1 - k);
+      const next = start + span * rideProgress(x);
       // scrollTop can round to a whole cover a frame early. Retire the
       // destination then too, so a new gesture can immediately head back.
       if (x >= 1 || Math.abs(next - target) < 0.003) {
@@ -1115,10 +1125,6 @@ import { itinerary } from './routes.js';
     const { PI, sin, cos, min, max } = Math;
     const wrap = (x) => x - Math.floor(x),
       noise = (i) => wrap(sin(i * 7.43 + 3) * 43921);
-    function ease(a, b, t) {
-      const u = min(1, max(0, (t - a) / (b - a)));
-      return u * u * (3 - 2 * u);
-    }
     function poly(fill, ...xy) {
       c.beginPath();
       c.moveTo(xy[0], xy[1]);

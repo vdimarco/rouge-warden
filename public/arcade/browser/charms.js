@@ -62,12 +62,13 @@ export function handoff(plan, t) {
   const first = t < exchange;
   const id = first ? plan.from : plan.to;
   const vehicle = first ? plan.vehicle : plan.arrive;
-  const change = plan.vehicle === plan.arrive ? 1 : ease(0, 0.043, Math.abs(t - exchange));
-  const ripple = ease(0.375, 0.54, t);
+  const change = plan.vehicle === plan.arrive ? 1 : ease(0, 0.06, Math.abs(t - exchange));
+  const ripple = ease(0.34, 0.555, t);
   const u = first ? (t - 0.088) / (exchange - 0.088) : (t - exchange) / 0.306;
   const rise = ease(0, 0.32, u),
     fall = ease(0.71, 1, u);
   const size = rise * (1 - fall);
+  const flare = (t - exchange + 0.036) / 0.16;
   const a = sin(PI * u) * plan.sign * (first ? 1 : -1);
   const x = a * (0.11 + 0.057 * cos(6 * u + plan.phase));
   const y = 0.55 - size * (0.263 + 0.021 * sin(6 * u)) - (first ? (1 - rise) * 0.09 : fall * 0.08);
@@ -82,7 +83,8 @@ export function handoff(plan, t) {
     size,
     tilt: -0.12 * a + 0.045 * cos(plan.phase + 18 * u),
     yaw: plan.sign * (0.47 * cos(7 * u) + 1.27 * (1 - rise + fall)),
-    flare: (t - exchange + 0.028) / 0.129,
+    flare,
+    sparkle: ease(0, 0.15, flare) * (1 - ease(0.15, 1, flare)),
   };
 }
 
@@ -168,7 +170,7 @@ export function drawCharms() {
       for (let i = 0; i < 20; i++) {
         const a = i * 2.4,
           r = (0.08 + flare * (0.59 + (i % 3) * 0.11)) * min(half, 350);
-        const k = (1 - flare) * 9;
+        const k = state.sparkle * 9;
         ctx.fillStyle = i % 2 ? '#fffaaf' : accent;
         ctx.fillRect(r * cos(a), 55 + r * sin(a), k, k);
       }

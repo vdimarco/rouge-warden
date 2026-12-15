@@ -153,6 +153,7 @@ async function exercise(page, { touch, mode }) {
   await page.evaluate(() => document.fonts.ready);
   if (mode === '3d') await page.waitForSelector('#flight[data-ready="3d"]', { state: 'attached' });
   const route = () => page.locator('#flight').evaluate((el) => [el.dataset.route, el.dataset.seed]);
+  const started = await page.evaluate(() => performance.now());
   await explore();
   await inFlight(page, mode);
   const outward = await route();
@@ -160,6 +161,10 @@ async function exercise(page, { touch, mode }) {
   assert.match(outward[0], /^lake>ruins\//);
   assert.match(outward[1], /^\d+$/);
   await landed(page, 1);
+  // Allow a few frames for scroll rounding. The old two-second trip
+  // rushed past the exchange. Slow browsers can take extra frames.
+  const elapsed = (await page.evaluate(() => performance.now())) - started;
+  assert.ok(elapsed >= 2250, 'full journey ended too early at ' + elapsed + 'ms');
 
   if (touch) {
     await swipe(page, -1);
