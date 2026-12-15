@@ -335,12 +335,6 @@ void main() {
     }
     // Stack slices carry their height in vSign (0 feet, 1 hood): low slices sit in shade.
     if (vOrient < 0.5) col *= mix(0.86, 1.0, smoothstep(0.0, 0.5, vSign));
-    // Hack card, below the hip only: the light grey legs (#4A4852) become the body (#2B2A33).
-    // The reaching arm sits above this band, so its length stays.
-    if (vOrient > 0.5 && vUV.x > 0.186 && vUV.x < 0.212 && vUV.y > 0.703 && vUV.y < 0.718
-        && abs(col.r - 0.290) < 0.04 && abs(col.g - 0.282) < 0.04 && abs(col.b - 0.322) < 0.04) {
-      col = vec3(43.0, 42.0, 51.0) / 255.0;
-    }
     o = vec4(col, 0.0);
     return;
   }
