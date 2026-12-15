@@ -823,6 +823,34 @@ function placeCardToStack(s, fr, name, vp) {
   s.hz = fr.h * px / 2 * scale;
   s.y = bot + s.hz - box.bottom * px * scale;
 }
+// The hack card's hair-to-shoe box, on the hood's real pixels and the ground under the idle foot.
+// The full 12×10 quad is mostly empty, and stretching the card across it drops the grey legs past the shoes.
+function placeHack(s, fr, vp) {
+  const px = (TILE / 16) * RUNNER_SCALE;
+  const hx = 6 * px, hz = 5 * px;
+  const c = -Math.cos(head), sn = Math.sin(head);
+  const x = player.x * TILE, z = player.y * TILE;
+  const ySlice = (STACK_N - 0.5) * STACK_STEP * px;
+  const edge = (pix, n, half) => (0.5 - pix / n) * 2 * half;
+  let hi = -Infinity;
+  // Top slice, the hood: columns 4–7 of 12, rows 3–6 of 10.
+  for (const ex of [4, 8]) for (const ez of [3, 7]) {
+    const lx = edge(ex, 12, hx), lz = edge(ez, 10, hz);
+    const ndc = ndcY(vp, x + lx * c - lz * sn, ySlice, z + lx * sn + lz * c);
+    if (ndc > hi) hi = ndc;
+  }
+  const hair = yForNdc(vp, x, z, hi);
+  // The lower legs sit in the street colour, so the shoe line is the ground point.
+  // Extending the card below that point is what keeps the feet from ending short of the idle sole.
+  const shoe = -(hair * 0.82);
+  const box = RUNNER_BOX.runner_hack;
+  const scale = (hair - shoe) / ((fr.h - box.top - box.bottom) * px);
+  // The hood in the art is 9 px across a 24 px body. The idle stack's hair reads half as wide as it is tall,
+  // so the card is wider across than it is stretched down. The arms stay outside that hair.
+  s.hx = fr.w * px / 2 * scale * (0.5 / (9 / 24));
+  s.hz = fr.h * px / 2 * scale;
+  s.y = shoe + s.hz - box.bottom * px * scale;
+}
 function stackKey() {
   if (pose === "run" || (pose !== "idle" && moving)) return "runner_stack_run_" + (Math.floor(time * 8) % 2);
   return "runner_stack_idle";
@@ -915,6 +943,7 @@ function scene() {
       s.x = player.x * TILE;
       s.z = player.y * TILE;
       if (heist.on) placeCard(s, runFr, runName, 0.85);
+      else if (runName === "runner_hack") placeHack(s, runFr, mul(proj, view));
       else placeCardToStack(s, runFr, runName, mul(proj, view));
       // The frames face right; in play they flip by which way the runner moves across the screen.
       s.uv = frameUV(runName, heist.on ? screenFace < 0 : facing < 0);
