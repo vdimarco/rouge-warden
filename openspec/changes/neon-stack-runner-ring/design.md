@@ -6,6 +6,6 @@ Runner body pixels store alpha 0. Everything else keeps alpha 1. When a sign is 
 
 A per-slice halo is not used. Sampling a 2 px reach on every 12×10 cell, or on a flat card that does not match the stack, fills in or sits off to one side.
 
-Crouch and spotted stay on main's `placeCard`. The hack card is placed on its own so its hair and shoes can follow the idle stack. The ring above is unchanged.
+Crouch and spotted stay on main's `placeCard`. The hack card is placed so its hair and its lowest foot pixel follow the idle stack. Ochre stays on the hood. The torso and the arm use the body (#2B2A33) and the jacket dark (#8A8378). The ring above is unchanged.
 
 The slice rotation is unchanged. Its turn is `cos(π − h), sin(π − h)`, determinant +1, so east, west and the diagonals stay visible.
