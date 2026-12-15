@@ -4587,3 +4587,7 @@ The critic of 434d5989 failed track S on two counts. I compared 43994ddf (base, 
 - Checks on this build: pools 84/84, map.test 8/8, shimmer 8/8, perf 11/11, style 16/16 (fine and high, colours unchanged), touch-play 58/58, mobile 119/119, render 15/15, light 12/12, dusk 9/9 at Low, Medium and Medium high. Tracked shots rewritten by the checks restored.
 - Shots (`log/shots/hires5/`, 1:1 crops): `s-fix-fog-{1920x1080,844x390}-{day,dusk}.png` (fog on: base, old, new), `s-fix-fogvis-*-dusk.png` (fog on with a friendly creep: base, old, new), `s-fix-body-*-{day,dusk,night}.png` (fog off: base, old, new), and `s-pools-*` redone with this build (fog off: base, new).
 - Open: the river ignores fog of war (as on 43994ddf; `composite.glsl.js`); at night the pools are close to the ground in value; river deep-band edges (step 4); real GPU and phone not measured.
+
+## 2026-12-15 Graphics round 5 stopped; bog pools reverted; new style direction
+
+The user played the preview and wrote: "graphics look better but need shaping give it more style like deadcells". Round 5 was stopped before its integration. Track S (bog pools) is reverted: its second critic failed 08dc5363, because in explored fog the pools showed the old square cubes and black holes again. `public/` and `qa/` are back to 43994ddf; the docs keep the record. Track P (pines and mushroom caps) never changed a game file; the fixer's unfinished edits were not kept. The next rounds follow the style direction in design.md "Style direction (user 2026-12-15)".

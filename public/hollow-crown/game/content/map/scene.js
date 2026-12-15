@@ -321,12 +321,11 @@ function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true, WF) {
 }
 const hexRGB = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 
-const RIVER_PLANE_HALF = 4.6;
 // River planes: one quad per river segment, a little wider than the channel, at y -0.25.
 function buildWater(level, out = null) {
   const pts = out || level.river || [[-2, -2], [20, 22], [36, 36], [50, 48], [64, 64], [78, 80], [92, 92], [108, 106], [130, 130]];
   const b = createBuilder().setColor('#2f6a8a').setAttr([M.water, 0, 0, 0]);
-  const half = RIVER_PLANE_HALF, y = -0.25;
+  const half = 4.6, y = -0.25;
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], c = pts[i], L = Math.hypot(c[0] - a[0], c[1] - a[1]), ux = (c[0] - a[0]) / L, uz = (c[1] - a[1]) / L;
     const nx = -uz * half, nz = ux * half, ex = ux * 1.5, ez = uz * 1.5; // overlap the joints
@@ -335,48 +334,6 @@ function buildWater(level, out = null) {
     b.poly(up ? [p0, p1, p2, p3] : [p3, p2, p1, p0]);
   }
   return b.finish();
-}
-
-// Round 5 (bog pools drawn as water): the 200 small bog pools off the river were bare terrain cells,
-// square dips in the place's water ramp (flat squares by day, black square holes at dusk and night).
-// Each pool now gets a flat water plane at its level minus POOL_SINK, over its water cells and their 8
-// neighbours, so the water pass draws it: the pass discards where terrain stands above the plane, and
-// the shore is where the plane cuts the sloped corner heights of waterCorners() (Catlike Coding,
-// "Looking Through Water": a flat plane over sloped ground gives an organic shore); the shader moves the
-// level by a small world noise so the shore is not a straight line along a row of cells. Cells whose four
-// corners all stand above the highest noisy level are left out (no plane over dry ground), and cells of one
-// row with the same level are merged into one quad. Cells whose middle lies under the river planes (within
-// RIVER_PLANE_HALF of the river line) are left to them. The vertex colour's alpha is 0: engine/render/water.js
-// reads it from the packed mesh and draws these with the pool variant of the water shader (no reflection
-// march, refraction wobble, broken foam, glints, ripples or flow lines; a depth rim instead of the foam line).
-const POOL_SINK = 0.14, POOL_WOB = 0.1; // POOL_WOB: the shader's shore noise (water.glsl.js), so planes cover it
-function buildPools(level, C) {
-  const { w, h, layers, navCell: s } = level, river = level.river || RIVER_PTS;
-  const isWater = (x, z) => x >= 0 && z >= 0 && x < w && z < h && layers.material[z * w + x] === M.water;
-  const b = createBuilder().setColor([47, 106, 138, 0]).setAttr([M.water, 0, 0, 0]);
-  let quads = 0;
-  for (let z = 0; z < h; z++) {
-    let run = -1, runY = 0;
-    const flush = (x1) => {
-      if (run < 0) return;
-      const X0 = run * s, X1 = x1 * s, Z0 = z * s, Z1 = (z + 1) * s;
-      b.poly([[X0, runY, Z1], [X1, runY, Z1], [X1, runY, Z0], [X0, runY, Z0]]);
-      quads++; run = -1;
-    };
-    for (let x = 0; x < w; x++) {
-      let y = NaN;
-      let wet = false;
-      for (let dz = -1; dz <= 1 && !wet; dz++) for (let dx = -1; dx <= 1; dx++) if (isWater(x + dx, z + dz)) { wet = true; break; }
-      if (wet && polyDist(river, (x + 0.5) * s, (z + 0.5) * s) >= RIVER_PLANE_HALF) {
-        const k = (z * w + x) * 4, yy = layers.height[z * w + x] * 0.5 - POOL_SINK;
-        if (Math.min(C[k], C[k + 1], C[k + 2], C[k + 3]) < yy + POOL_WOB) y = yy;
-      }
-      if (run >= 0 && y !== runY) flush(x);
-      if (y === y && run < 0) { run = x; runY = y; }
-    }
-    flush(w);
-  }
-  return quads ? b.finish() : null;
 }
 
 // ---------- the apron (R4 P4F, M-VOID) ----------
@@ -568,8 +525,6 @@ export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks 
   const ap = apron ? buildApron(level, C, flecks) : null;
   if (ap) for (const c of ap.chunks) terrain.push(c);
   const waters = [{ id: 'map-river', mesh: buildWater(level, ap ? ap.river : null) }];
-  const pools = buildPools(level, C);
-  if (pools) waters.push({ id: 'map-pools', mesh: pools });
 
   // Props grouped by recipe.
   const groups = new Map();

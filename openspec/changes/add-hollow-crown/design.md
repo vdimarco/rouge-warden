@@ -648,3 +648,16 @@ Not done: the brief's optional step 4 (rounding the river's deep-band edges with
 Fix round (critic of 434d5989).
 - Fog of war. The composite never fogs water pixels (its water branch picks the water ramp and skips `fogPx`), so on 434d5989 every pool in fogged jungle drew as it looks in vision: bright teal blobs over the even dark of the fog, which reads as seen ground. The light pass already marks fog in the glow seed's alpha (0 unknown, 1/255 explored; the composite's `fogPx` test is `alpha < 0.5`). The pool build now reads that seed (`uSeedTex`, bound by `water.js` from the light target's attachment 1) and discards fogged pixels first, so the fogged ground under a pool shows, exactly as on 43994ddf; in vision the pool is drawn as before. This is the usual fog-of-war rule (what the fog hides is drawn as the fog's ground, not the live scene); no other source was needed. The river keeps its old look (it was unfogged on 43994ddf too; the fix there belongs in `composite.glsl.js`, outside this track).
 - Body. The pools are shallow (0.1 to 0.6 under the level), so a band edge at 0.3 with +-0.4 of jitter crossed most of a pool and broke the body into light and mid patches (mottled at dusk). The body now has one edge, at `POOL_CORE` = 0.45: shallow body B1, core B2, with +-0.12 of jitter (`POOL_JIT`), so the core is a ragged curve inside the pool and not islands. Rim unchanged.
+
+## Style direction (user 2026-12-15: "graphics look better but need shaping give it more style like deadcells")
+
+The user asked for stronger shaping and a stronger style, with Dead Cells (Motion Twin, 2018) as the reference for the feel. Hollow Crown keeps its own world, palette families, characters and shapes; it takes techniques, not assets, colours or designs. Dead Cells also draws 3D models as low-resolution pixel art, so its published pipeline maps onto this engine. Source: Thomas Vasseur, "Art Design Deep Dive: Using a 3D pipeline for 2D animation in Dead Cells" (Game Developer, 2018), and Motion Twin's talks on the same pipeline.
+
+What "shaping" means here:
+- Form: each model reads as a few clear lit planes. Two or three hard light bands, no soft gradients; a strong rim or back light on characters so their shapes pop off the ground.
+- Silhouette: bolder, chunkier, more exaggerated shapes for heroes, creeps, buildings and props; big readable masses over small detail.
+- Colour: shadows shift cool and lights shift warm; saturated accent colours for what matters (team, spells, glow); darker, calmer backgrounds so the action reads.
+- Light: emissive accents (lamps, crystals, spells, eyes) glow and light their surroundings; atmosphere (haze, motes, embers) adds depth.
+- Clean pixels: no lone pixels, no soft blur; outlines and bands stay on the pixel grid.
+
+Each style change is measured against the base with look.mjs (unit contrast, isolated px), the readability checks and the frame-time budget, and judged at 1:1 against this direction.
