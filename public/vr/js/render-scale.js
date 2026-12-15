@@ -1,27 +1,53 @@
-// Trial lower fill cost only under sustained load; undo it if frame pacing does not improve.
+// Trial a single step under sustained load. Only carry proven levels into a new run.
+const levels = [1, .85, .85 ** 2, .85 ** 3, .85 ** 4, .5];
 export function createRenderScale() {
-  let scale = 1, last = null, elapsed = 0, frames = 0, slow = 0, trial = null, stopped = false;
-  const clear = () => { last = null; elapsed = frames = slow = 0; };
+  let level = 0, proven = 0, reference = 0, last = null;
+  let elapsed = 0, frames = 0, slow = 0, smooth = 0;
+  let blockDown = false, blockUp = false;
+  function clear() { last = null; elapsed = frames = slow = smooth = 0; }
+  function beginRun() {
+    clear();
+    blockDown = blockUp = false;
+    const changed = level !== proven;
+    level = proven;
+    return changed;
+  }
   return {
-    get scale() { return scale; },
+    get scale() { return levels[level]; },
+    beginRun,
     frame(time, active) {
       if (!active || !Number.isFinite(time)) { clear(); return false; }
-      if (stopped) return false;
       if (last === null) { last = time; return false; }
       const dt = time - last; last = time;
       if (dt <= 0) { clear(); return false; }
       elapsed += dt; frames++; if (dt > 25) slow++;
       if (elapsed < 3000) return false;
-      const mean = elapsed / frames, sustained = slow * 2 > frames; elapsed = frames = slow = 0;
-      if (trial) {
-        if (mean > trial.mean * .9) { scale = trial.scale; trial = null; stopped = true; return true; }
-        trial = null;
+      const mean = elapsed / frames, sustained = slow * 2 > frames;
+      const headroom = mean <= 18.5 && slow <= frames * .05;
+      elapsed = frames = slow = 0;
+
+      if (level !== proven) {
+        const restoring = level < proven;
+        const useful = restoring ? headroom && mean <= reference * 1.1 : mean <= reference * .9;
+        if (!useful) {
+          if (restoring) blockUp = true; else blockDown = true;
+          level = proven;
+          return true;
+        }
+        proven = level;
       }
-      if (mean <= 25 || !sustained || scale <= .5) return false;
-      trial = { mean, scale };
-      scale = Math.max(.5, scale * .85);
+      smooth = headroom ? smooth + 1 : 0;
+      if (!blockDown && mean > 25 && sustained && level < levels.length - 1) {
+        level++;
+      } else if (!blockUp && smooth >= 4 && level > 0) {
+        // Twelve smooth seconds justify trying more detail. A failed probe
+        // waits until the next run so the buffer cannot oscillate.
+        level--;
+      } else return false;
+      reference = mean;
+      smooth = 0;
       return true;
     },
-    reset() { scale = 1; trial = null; stopped = false; clear(); },
+    reset() { proven = 0; beginRun(); },
   };
 }

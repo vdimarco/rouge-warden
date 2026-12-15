@@ -816,7 +816,10 @@ export function createJobs({ city, combat, cars = null, seed = 4711 }) {
     gauntlet(A, dt, h) {
       const D = A.data, G = JOB.gauntlet;
       D.best = Math.max(D.best, combat.hits || 0);
-      const left = combat.group("job").filter((q) => combat.alive(q)).length;
+      // A group pull hides its targets from attacks until they land. A full
+      // health goon survives that landing, so the wave is still contested.
+      const crew = combat.group("job", crewScratch);
+      const left = crew.reduce((n, q) => n + (q.state === "pulled" || combat.alive(q) ? 1 : 0), 0);
       if (D.rest > 0) {
         D.rest -= dt;
         if (D.rest <= 0) {

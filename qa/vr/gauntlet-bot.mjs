@@ -15,7 +15,8 @@ function rng(seed) {
 // seconds of play; react: s from a wind-up to the dodge (with some spread); a knock-out ends the run
 export function playGauntlet({ city = generate(), seconds = 180, react = 0.22, seed = 1 } = {}) {
   const r = rng(seed), DT = 1 / 60;
-  const C = createCombat(city), J = createJobs({ city, combat: C, seed });
+  // Enemy timing and bot reaction have separate, replayable random streams.
+  const C = createCombat(city, rng(seed ^ 0x9e3779b9)), J = createJobs({ city, combat: C, seed });
   const a = J.arena();
   const h = { x: a.x, y: a.y, z: a.z, yaw: 0, onGround: true, safe: false, hidden: false, vx: 0, vy: 0, vz: 0, busy: false, perch: false };
   J.start("gauntlet", null, h);

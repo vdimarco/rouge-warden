@@ -169,6 +169,12 @@ let figures, combat, cars, jobs, actionView, actHud; // the city action (flat pl
 let loadRing = null;
 const renderScale = createRenderScale();
 addEventListener("visibilitychange", () => renderScale.frame(0, false));
+// A previous fight may have been CPU-bound. Let the new workload prove itself.
+function beginPlaythrough() {
+  if (G.mode === "desktop" && !renderer.xr.isPresenting && renderScale.beginRun()) {
+    renderer.setPixelRatio(flatPixelRatio());
+  }
+}
 // Bound high-DPI ultrawide fill cost; the DOM interface keeps its native resolution.
 function flatPixelRatio() {
   return Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3840 * 2160 / (innerWidth * innerHeight))) * renderScale.scale;
@@ -222,6 +228,11 @@ function createWorld() {
   jobs = G.jobs = createJobs({ city, combat, cars });
   actionView = G.actionView = createActionView(scene, { cars, jobs, renderer, traffic: { cars: () => view.traffic && view.traffic(TRAFFIC_DATA), hide: (i, on) => view.veilTraffic && view.veilTraffic(i, on) } });
   actHud = G.actHud = createActionHud();
+  actHud.retry.addEventListener("click", retryGauntlet);
+  addEventListener("keydown", e => {
+    if (e.code === "Enter" && !e.repeat && !e.defaultPrevented && !e.altKey && !e.ctrlKey && !e.metaKey &&
+        !e.target.closest?.("button,input,select,textarea,a,[contenteditable]") && retryGauntlet()) e.preventDefault();
+  });
   ropes = G.ropes = createRopes(scene, city, settings);
   ensureWeb(); // the easy web's world-space line, compiled with the city so the first swing does not hitch
   hands = G.hands = createHands(rig, scene, settings);
@@ -338,9 +349,9 @@ function beginIntro(mode) {
   P.events.length = 0;
   ropes.setMode("special");
   portal.begin(mode, !save.intro);
-  if (onDeck || FLAGS.skipintro || (mode === "desktop" && D.mobile.enabled)) portal.skip();
+  if (onDeck || FLAGS.skipintro || (mode === "desktop" && (D.mobile.enabled || FLAGS.gauntlet))) portal.skip();
   // Keep the original comic opening available for cities without a lookout.
-  if (!onDeck && mode === "desktop" && !save.seen.opening && !FLAGS.nocut && !FLAGS.skipintro) coldOpen();
+  if (!onDeck && !FLAGS.gauntlet && mode === "desktop" && !save.seen.opening && !FLAGS.nocut && !FLAGS.skipintro) coldOpen();
 }
 // Portal done: the body starts where the head is, on the start roof. The rig does not move.
 function handOff() {
@@ -401,6 +412,12 @@ function handOff() {
     else if (!jobs.active && (save.jobs.route || 0) < STORY_ROUTE.length) routeRetry = 0.8;
   }
 }
+function retryGauntlet() {
+  if (actHud.retry.hidden || G.state !== "play" || jobs.active || !actionOn()) return false;
+  if (!startGauntlet()) return false;
+  actHud.dismissBanner();
+  return true;
+}
 // The Gauntlet: to its roof, and the first round (?gauntlet, G.test.gauntlet)
 function startGauntlet() {
   const a = jobs.arena();
@@ -409,7 +426,7 @@ function startGauntlet() {
   if (lakeDrop) endLakeDrop();
   if (driving) exitCar();
   G.rigYaw = Math.atan2(-(a.x - city.start.x), -(a.z - city.start.z));
-  fadeMove(a.x, a.y, a.z);
+  fadeMove(a.x, a.y, a.z, true);
   if (flatOn) { flatcam.reset(G.rigYaw); hero.setYaw(G.rigYaw); }
   jobs.start("gauntlet", jobs.offers.find((o) => o.type === "gauntlet") || null, heroFight());
   return true;
@@ -567,7 +584,7 @@ function heroFight() {
   H.x = P.pos.x; H.y = P.pos.y; H.z = P.pos.z; H.yaw = hero.yaw || 0; H.onGround = !!P.onGround;
   H.safe = driving || P.roll > 0 || G.state !== "play" || respawning; H.hidden = driving || respawning;
   H.perch = !!(P.onGround || P.wall) && P.ropes[0].state !== "attached" && P.ropes[1].state !== "attached";
-  H.vx = P.vel.x; H.vy = P.vel.y; H.vz = P.vel.z; H.busy = driving || G.state !== "play"; H.driving = driving && G.state === "play";
+  H.vx = P.vel.x; H.vy = P.vel.y; H.vz = P.vel.z; H.busy = driving || respawning || G.state !== "play"; H.driving = driving && G.state === "play";
   return H;
 }
 // A strike, a knockout and the next zip can arrive on the same frame.
@@ -854,7 +871,7 @@ function actionFrame(dt, inp) {
   jobs.events.length = 0;
   const card = jobs.card || routeCard();
   game.setJob(card, !!(card || jobs.active || routing || sludgeRetry > 0 || lakeDrop?.sludge));
-  game.hush(jobs.active?.type === "gauntlet" || (inp.easySwing && (card || routing || sludgeRetry > 0)));
+  game.hush(jobs.active?.type === "gauntlet" || !actHud.retry.hidden || (inp.easySwing && (card || routing || sludgeRetry > 0)));
   syncRopeTargets();
   if (lakeDrop && ((lakeDrop.t += dt) > LAKE_DROP.max || (lakeDrop.t > 0.5 && P.onGround && !respawning))) endLakeDrop();
   if (!trial && sludgeRetry > 0 && (sludgeRetry -= dt) <= 0) { sludgeRetry = -1; startSludge(); }
@@ -904,7 +921,7 @@ function combatEvent(e) {
       break;
     }
     case "knockout":
-      ui.toast("Knocked out! You wake up on a safe roof.");
+      if (jobs.active?.type !== "gauntlet") ui.toast("Knocked out! You wake up on a safe roof.");
       jobs.knockedOut();
       respawn();
       combat.heal();
@@ -997,7 +1014,10 @@ const FAIL_LINES = {
 };
 function jobEvent(e) {
   switch (e.type) {
-    case "start": ui.toast(e.line); audio.sfx(e.mission ? "beat" : "trialStart"); break;
+    case "start":
+      beginPlaythrough();
+      if (!actHud.retry.hidden) actHud.dismissBanner();
+      ui.toast(e.line); audio.sfx(e.mission ? "beat" : "trialStart"); break;
     case "say": ui.say(e.line, 2.5); break;
     // a crime near the hero: the hero's shout, and a marker (actionview draws the offer)
     case "crime": ui.say(e.line, 3); ui.toast("Crime: " + JOB_NAMES[e.job] + ". Swing over there!"); audio.sfx("trialStart"); break;
@@ -1088,8 +1108,12 @@ function gauntletOver(e) {
   const n = e.rounds || 0, best = save.best.gauntlet || 0;
   if (e.reward) game.reward(e.reward);
   if (n > best) save.best.gauntlet = n;
-  actHud.banner(n ? n + (n > 1 ? " ROUNDS" : " ROUND") : "DOWN!", n > best ? "NEW BEST! +" + (e.reward || 0) + " LOONIES" : "BEST " + Math.max(best, n) + " · +" + (e.reward || 0) + " LOONIES", true);
-  ui.toast(n ? "The Gauntlet: " + n + " rounds cleared. +" + gauntletPay(n) + " Loonies" : "The Gauntlet got you. Try again: the marker is on the roof near the start.");
+  const retry = e.why === "knockout" ? (D.mobile.enabled ? "RETRY" : "ENTER · RETRY") : "";
+  const score = n > best ? "NEW BEST!" : "BEST " + Math.max(best, n) + " ·";
+  actHud.banner(n ? n + (n > 1 ? " ROUNDS" : " ROUND") : "DOWN!",
+    !n && !best && retry ? "DODGE WHEN THEY FLASH RED" : score + " +" + (e.reward || 0) + " LOONIES",
+    true, retry ? 5 : 1.6, retry);
+  if (!retry) ui.toast(n ? "The Gauntlet: " + n + " rounds cleared. +" + gauntletPay(n) + " Loonies" : "The Gauntlet got you. Try again: the marker is on the roof near the start.");
   audio.sfx("trialEnd");
   if (n) { save.jobs.done.gauntlet = (save.jobs.done.gauntlet || 0) + 1; }
   saveNow();
@@ -1335,11 +1359,16 @@ function bloomLevel() {
   return settings.bloom || (G.input && G.input.easySwing ? "off" : "low");
 }
 // Fade out, move the body and the rig, fade in. Used by respawns, travel and the hand-off check.
-function fadeMove(x, y, z) {
+let moveTarget;
+function fadeMove(x, y, z, redirect = false) {
+  // A rematch during the knockout fade takes over the pending destination.
+  // Never run a second fade or let an incidental respawn override a retry.
+  if (!respawning || redirect) moveTarget = { x, y, z };
   if (respawning) return;
   respawning = true;
   const look = G.mode === "ar" ? "room" : "black";
   Promise.resolve(ui.fade(1, 0.3, look)).then(() => {
+    const { x, y, z } = moveTarget;
     teleport(P, x, y, z);
     placeRig(G.rigYaw, x, y, z);
     respawning = false;
@@ -1462,10 +1491,11 @@ function leaveFullscreen() {
 function startDesktop() {
   if (!G.ready || X.session) return;
   G.mode = "desktop";
+  beginPlaythrough();
   lastMode = "desktop";
   hideTitle();
   D.active = true;
-  if (!FLAGS.nocut) cutscenes.preload(); // the comic scenes' pictures, ready by the time the opening ends
+  if (!FLAGS.nocut && !FLAGS.gauntlet) cutscenes.preload(); // the comic scenes' pictures, ready by the time the opening ends
   settings.easySwing = D.mobile.enabled;
   D.level();
   picker.reset(); // (the PLAY click took the pointer lock before full screen: see takeLook)
@@ -1513,7 +1543,7 @@ function flatView(on) {
   if (!hero || on === flatOn) return;
   flatOn = on;
   view.setSkyline(on);
-  if (!on) { chain = 0; showLaunch(false); }
+  if (!on) { chain = 0; showLaunch(false); actHud.dismissBanner(); }
   if (!on) {
     shoeInk(hero.feet, camera, G.time, 0);
     document.body.classList.remove("in-flight", "on-deck");

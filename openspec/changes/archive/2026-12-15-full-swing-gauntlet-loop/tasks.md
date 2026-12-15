@@ -1,0 +1,4 @@
+- [x] Reopen measurement at play boundaries, protect successful adjustments and recover detail when conditions improve.
+- [x] Check consecutive Gauntlet fights, saves and payouts. Exercise touch gameplay beyond reaching the street crew.
+- [x] Run the developer loop, record per-attempt evidence, compare like cases and verify it catches a fault.
+- [x] Verify browser retries, regression checks and release packaging. Record device limitations.

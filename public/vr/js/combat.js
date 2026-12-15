@@ -51,7 +51,7 @@ const GANG = { shirt: [0.2, 0.46, 0.18], pants: [0.12, 0.12, 0.15], skin: [0.55,
 const BRUTE = { shirt: [0.36, 0.14, 0.42], pants: [0.1, 0.09, 0.12], skin: [0.5, 0.74, 0.2] };
 const RUNNER = { shirt: [0.9, 0.82, 0.12], pants: [0.14, 0.14, 0.16], skin: [0.55, 0.8, 0.22] };
 
-export function createCombat(city) {
+export function createCombat(city, random = Math.random) {
   const goons = [];
   let nextId = 0;
   const C = {
@@ -68,9 +68,9 @@ export function createCombat(city) {
     const gy = tb ? tb.y : Math.max(0, city.groundY(x, z));
     const B = FIGHT.brute, look = o.runner ? RUNNER : o.brute ? BRUTE : GANG;
     const g = {
-      id: nextId++, on: true, group, runner: !!o.runner, x, y: gy, z, yaw: Math.random() * 6.28, hp: o.hp || (o.brute ? B.hp : FIGHT.goon.hp), brute: !!o.brute,
-      state: "idle", t: 0, home: { x, y: gy, z }, aggro: false, cool: 0.6 + Math.random(), phase: Math.random() * 6, stride: 0,
-      pose: 1, poseT: 0, height: o.brute ? B.height : 1.02 + Math.random() * 0.12, flash: 0,
+      id: nextId++, on: true, group, runner: !!o.runner, x, y: gy, z, yaw: random() * 6.28, hp: o.hp || (o.brute ? B.hp : FIGHT.goon.hp), brute: !!o.brute,
+      state: "idle", t: 0, home: { x, y: gy, z }, aggro: false, cool: 0.6 + random(), phase: random() * 6, stride: 0,
+      pose: 1, poseT: 0, height: o.brute ? B.height : 1.02 + random() * 0.12, flash: 0,
       pace: (o.pace || 1) * (o.brute ? B.speed : 1), windup: o.windup || (o.brute ? B.windup : FIGHT.goon.windup), shirt: look.shirt, pants: look.pants, skin: look.skin,
       bp: 0, br: 0, lift: 0, path: o.path || null, pathI: 0, speed: o.speed || 0, from: null, pullT: 0, hitBy: "",
     };
@@ -421,6 +421,7 @@ export function createCombat(city) {
   };
   // the hero takes a blow from (fx, fz); nothing while rolling or in a car
   function hurtHero(h, g) {
+    if (C.hp <= 0) return; // simultaneous blows share one knockout
     if (h.safe || C.dodgeT > 0) { emit({ type: "miss", id: g.id, dodged: C.dodgeT > 0 }); return; }
     C.hp = Math.max(0, C.hp - (g.brute ? FIGHT.brute.dmg : FIGHT.goon.dmg));
     C.quiet = 0; C.stats.hurt++;
@@ -508,7 +509,7 @@ export function createCombat(city) {
             if (g.dodged) emit({ type: "miss", id: g.id, dodged: true });
             else if (d < (g.brute ? FIGHT.brute.reach : G.reach) + 0.5 && Math.abs(dy) < 1.4) hurtHero(h, g); else emit({ type: "miss", id: g.id });
           }
-          if (g.t <= 0) { g.state = "chase"; g.cool = G.cool + Math.random() * 0.5 + (g.charge ? 1 : 0); g.struck = false; g.dodged = false; g.charge = false; setPose(g, 0); }
+          if (g.t <= 0) { g.state = "chase"; g.cool = G.cool + random() * 0.5 + (g.charge ? 1 : 0); g.struck = false; g.dodged = false; g.charge = false; setPose(g, 0); }
           break;
         }
         default: {

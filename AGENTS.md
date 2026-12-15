@@ -24,6 +24,12 @@ When CLI setup is needed, check the current [installation guide](https://openspe
 
 Use the generated skills for the installed version. Agent commands such as `$openspec-propose` run in the assistant, while `openspec` CLI commands run in the terminal. Consult `openspec --help` and the [CLI reference](https://openspec.dev/docs/cli) for supported flags. If the CLI is unavailable, create the Markdown artifacts directly and report which validation could not run.
 
+## Full Swing playtests
+
+For Full Swing work, use `VR_GPU=1 node qa/vr/gauntlet-loop.mjs` on a local GPU with the repository's Playwright setup. Keep the same `SHOTS` directory between passes (defaults to the system temporary directory under `full-swing-gauntlet`). The loop checks every attempt, reuses the last successful comparison, and adds a fresh seed after a clean pass. Run `node qa/vr/gauntlet.test.mjs` for the fast seeded subset.
+
+After each playthrough review `loop.json`, the reports and any failed screenshots. Investigate a concrete regression or missed opportunity, correct its cause, and replay the affected case and its neighbours. Keep a regression test for each reproduced bug. Inspect the first failure before rerunning. Report actual device limits and keep browser timing diagnostic.
+
 ## New games
 
 Every new game ships with its machine in the same pull request, and the machine stands in every view: the Corridor, the game-updates orders (New and Updated), All Games, and the homepage row. Always create all of them. A game with a homepage cabinet and no Corridor machine is unfinished. Read `.agents/skills/arcade-machine/SKILL.md` for the list of places and the order to do them in.

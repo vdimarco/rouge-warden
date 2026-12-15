@@ -277,7 +277,14 @@ export function createUI({ scene, camera, rig, renderer, city, view, save, setti
   function fadeStep(dt) {
     if (fade.v === fade.to) return;
     const d = fade.to - fade.v, s = fade.rate * dt;
-    if (Math.abs(d) <= s) { fade.v = fade.to; if (fade.resolve) { const r = fade.resolve; fade.resolve = null; r(); } } else fade.v += Math.sign(d) * s;
+    // Even a step just short of d can round to the exact endpoint. Resolve
+    // from the resulting opacity or the move can hang at full black.
+    fade.v = Math.abs(d) <= s ? fade.to : fade.v + Math.sign(d) * s;
+    if (fade.v === fade.to && fade.resolve) {
+      const resolve = fade.resolve;
+      fade.resolve = null;
+      resolve();
+    }
     fadeApply();
   }
   // A dim layer behind the pause panel in VR, so the city stays in view but the menu reads well.

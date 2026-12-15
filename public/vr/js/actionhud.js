@@ -52,6 +52,17 @@ const CSS = `
 #actBanner.stamp{background-color:#ffd84a;color:#140a18;transform:translate(-50%,0) rotate(2deg)}
 #actBanner.stamp b{color:#140a18;text-shadow:3px 3px 0 #fffdf5}
 #actBanner.stamp small{color:#140a18;text-shadow:none}
+#actBanner button{pointer-events:auto;touch-action:manipulation;cursor:pointer;min-height:44px;margin:7px 0 4px;padding:3px 22px 0;background:#180e24;color:#fffdf5;border:2px solid #fffdf5;box-shadow:3px 3px 0 #e8402a;font:inherit;font-size:22px;letter-spacing:.06em}
+#actBanner button:active{transform:translate(2px,2px);box-shadow:none}
+#actBanner button:focus-visible{outline:3px solid #259cff}
+/* Give round results priority even over pointer-transparent teaching text. */
+body:has(#actBanner:not([hidden])) #fsHud :is(.fs-toast,.fs-sub),
+body:has(#actBanner:not([hidden]) button:not([hidden])) #phoneControls :is(.phone-hint,.phone-coach,.phone-target),
+body:has(#actBanner:not([hidden]) button:not([hidden])) #actFight{visibility:hidden}
+@media (max-height:500px){
+  body:has(#actBanner:not([hidden])) #fsHud .fs-top{visibility:hidden}
+  #actBanner{top:21%}
+}
 #actBanner.go{animation:actSlam .28s cubic-bezier(.2,1.6,.4,1) both}
 @keyframes actSlam{from{transform:translate(-50%,0) rotate(-3deg) scale(2.4);opacity:0}to{opacity:1}}
 @media (max-width:600px){#actBanner{top:24%;padding:6px 16px 3px;max-width:calc(100vw - 32px);box-sizing:border-box}#actBanner b{font-size:36px}#actBanner small{font-size:15px;white-space:normal}}
@@ -113,6 +124,9 @@ export function createActionHud() {
   const banner = document.createElement("div");
   banner.id = "actBanner"; banner.hidden = true; banner.setAttribute("role", "status");
   banner.innerHTML = "<b></b><small></small>";
+  const retry = document.createElement("button");
+  retry.type = "button"; retry.hidden = true;
+  banner.append(retry);
   let bannerT = 0;
   const goal = document.createElement("div");
   goal.id = "actGoal"; goal.hidden = true; goal.setAttribute("role", "status");
@@ -137,6 +151,8 @@ export function createActionHud() {
   let shown = { hp: -1, max: -1, e: -2, p: "", c: -1, f: -2, g: "" }, hitT = 0;
   const H = {
     touch,
+    retry,
+    dismissBanner() { banner.hidden = retry.hidden = true; bannerT = 0; },
     // s: { on, hp, max, energy (0..1, or < 0 to hide), prompt (html or ""), phone, nearCar, driving, shout: { text, x, y } (px) or null,
     //   combo (blows in a row; shows from 2), focus (0..1, or < 0 to hide), warn: { x, y } (px) or null,
     //   goal: { x, y, off, angle, name, dist, trend } or null (the job sticker) }
@@ -198,13 +214,17 @@ export function createActionHud() {
       else if (!touch.glide || !s.phone) { B.glide.hidden = true; touch.glide = false; B.glide.classList.remove("on"); }
       B.car.textContent = s.driving ? "OUT" : "CAR";
       if (hitT > 0) { hitT -= dt; if (hitT <= 0) hit.style.opacity = "0"; }
-      if (bannerT > 0 && (bannerT -= dt) <= 0) banner.hidden = true;
+      if (bannerT > 0 && (bannerT -= dt) <= 0) H.dismissBanner();
     },
     // a comic banner over the middle of the view for time s: the Gauntlet's rounds (red), and a yellow stamp when one is cleared
-    banner(title, sub = "", stamp = false, time = 1.6) {
+    banner(title, sub = "", stamp = false, time = 1.6, retryLabel = "") {
+      retry.hidden = !retryLabel;
+      retry.textContent = retryLabel;
       banner.querySelector("b").textContent = title; banner.querySelector("small").textContent = sub;
       banner.classList.toggle("stamp", !!stamp);
-      banner.classList.remove("go"); void banner.offsetWidth; banner.classList.add("go");
+      // Keep the rematch target stationary even during a fast tap.
+      banner.classList.remove("go");
+      if (!retryLabel) { void banner.offsetWidth; banner.classList.add("go"); }
       banner.hidden = false; bannerT = time;
     },
     // read and clear the CAR press

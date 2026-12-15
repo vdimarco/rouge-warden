@@ -15,3 +15,22 @@ m.reset();run(1000/60,90);run(1200,1);run(1000/60,120);assert.equal(m.scale,1,'i
 m.reset();assert.equal(m.scale,1,'resize/reset restores detail');
 assert.equal(m.frame(NaN,true),false);assert.equal(m.frame(0,true),false);assert.equal(m.frame(0,true),false);
 console.log('PASS adaptive scale: smooth, sustained load, rollback, stop, improvement, inactive gaps, floor, reset, invalid timestamps');
+
+// In the same viewport a later attempt may be GPU-bound even if the first wasn't.
+m.reset();run(40,160);assert.equal(m.scale,1);
+run(40,100);assert.equal(m.scale,1,'do not hunt after a failed reduction');
+assert.equal(m.beginRun(),false);
+run(40,80);assert.equal(m.scale,.85,'retry reopens sampling');
+assert.equal(m.beginRun(),true);assert.equal(m.scale,1,'abandon an unproven drop');
+run(40,80);run(17,185);assert.equal(m.scale,.85);
+assert.equal(m.beginRun(),false);assert.equal(m.scale,.85,'keep a proven level on retry');
+run(17,600);assert.equal(m.scale,.85,'wait for sustained headroom');
+run(17,122);assert.equal(m.scale,1,'probe a sharper buffer');
+run(30,104);assert.equal(m.scale,.85,'reject costly recovery');
+run(17,800);assert.equal(m.scale,.85,'no oscillation');
+m.beginRun();run(17,750);assert.equal(m.scale,1);
+assert.equal(m.beginRun(),true);assert.equal(m.scale,.85,'abandon an unfinished recovery');
+run(17,900);assert.equal(m.scale,1);
+assert.equal(m.beginRun(),false);assert.equal(m.scale,1,'keep smooth full detail');
+run(40,50);m.beginRun();run(40,50);assert.equal(m.scale,1,'no time leaks across attempts');
+console.log('PASS repeat attempts, trial isolation and sustained detail recovery');

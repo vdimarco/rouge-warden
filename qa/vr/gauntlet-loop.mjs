@@ -1,0 +1,112 @@
+// VR_GPU=1 node qa/vr/gauntlet-loop.mjs
+// Keep a known cohort, explore a new seed after a clean pass, and replay
+// that same seed after failure. No player data or network service required.
+import { spawnSync } from "node:child_process";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { generate } from "../../public/vr/js/city.js";
+import { VERSION } from "../../public/vr/js/config.js";
+import { gauntletRound, gauntletPay } from "../../public/vr/js/jobs.js";
+import { playGauntlet } from "./gauntlet-bot.mjs";
+
+const seconds = 240;
+export function checkFight(r) {
+  const issues = [];
+  if (!Number.isInteger(r.cleared) || r.cleared < 0 || r.cleared !== r.roundTimes.length ||
+      !r.roundTimes.every(t => Number.isFinite(t) && t > 0)) issues.push("round history");
+  if (!(r.seconds > 0 && r.seconds <= seconds + .1 && r.hp >= 0 && r.hp <= r.fight &&
+        r.focus >= 0 && r.focus <= 1 && r.stats.perfect <= r.stats.dodges)) issues.push("combat state");
+  if (r.end) {
+    if (r.end.why !== "knockout" || r.hp !== 0 || r.stats.knockouts !== 1 ||
+        r.end.type !== (r.cleared ? "done" : "failed") || r.end.reward !== gauntletPay(r.cleared)) issues.push("knockout or payout");
+  } else if (r.seconds < seconds || !r.cleared || r.hp === 0) issues.push("incomplete fight");
+  const required = r.roundTimes.reduce((sum, _, i) => {
+    const wave = gauntletRound(i + 1);
+    return sum + wave.goons + wave.brutes;
+  }, 0);
+  if (!(r.stats.kos >= required)) issues.push("credited an unfinished wave");
+  return issues;
+}
+
+export function matrix(city, extraSeed) {
+  const rows = [];
+  const seeds = Array.from({length:16}, (_,i) => i+1);
+  if (extraSeed) seeds.push(extraSeed);
+  for (const seed of seeds) for (const react of [.18,.30,.43]) {
+    const id = 'fight/' + seed + '/' + react;
+    try {
+      const r = playGauntlet({city, react, seed, seconds});
+      const issues = checkFight(r);
+      if (seed <= 16 && r.cleared < 3) issues.push("reference bot missed the brute round");
+      rows.push({id, issues, rounds:r.cleared, combo:r.bestCombo, seconds:r.seconds, ...r.stats});
+    } catch (e) { rows.push({id, issues:[e.message]}); }
+  }
+  return rows;
+}
+
+async function load(path) {
+  try { return JSON.parse(await readFile(path,"utf8")); }
+  catch (e) { if (e.code !== "ENOENT") throw e; }
+}
+async function save(path, report) {
+  await writeFile(path + ".tmp", JSON.stringify(report,null,2));
+  await rename(path + ".tmp",path);
+}
+
+async function run() {
+  const out = process.env.SHOTS || join(tmpdir(),"full-swing-gauntlet");
+  await mkdir(out, {recursive:true});
+  const lastGood = join(out,"last-good.json"), latest = join(out,"loop.json");
+  const prior = await load(lastGood);
+  const extraSeed = (prior?.extraSeed ?? 16) + 1;
+  const cases = matrix(generate(), extraSeed);
+  const report = {at:new Date().toISOString(), version:VERSION, extraSeed, ok:false, cases, changes:[], failures:[]};
+  const env = {...process.env, SHOTS:out};
+  // Read a report only from a successful child, never from an earlier pass.
+  for (const suite of ["gauntlet","avenue","gauntlet-retry"]) {
+    const script = fileURLToPath(new URL("./" + suite + ".e2e.mjs",import.meta.url));
+    const proc = spawnSync(process.execPath,[script],{env, stdio:"inherit",timeout:1500000});
+    if (proc.status !== 0) {
+      report.failures.push(suite + ": " + (proc.error?.message || proc.signal || "failed"));
+      continue;
+    }
+    if (suite === "gauntlet") {
+      const g = await load(join(out,"gauntlet-report.json"));
+      for (const tag of ["desktop","phone"]) {
+        const a = g?.layouts?.[tag];
+        for (const round of [a,a?.retry]) {
+          const retry = round !== a;
+          const ok = round?.rounds?.length === (retry ? 1 : 3) && round.rounds.every(q => q.ok) &&
+            round.end?.ok && a.ok && a.reload?.ok;
+          cases.push({id:tag + (retry ? "/retry/" : "/initial/") + g?.seed, issues:ok ? [] : ["fight or reload"],
+            steps:round?.rounds?.map(q => q.steps), payout:round?.end?.payout});
+        }
+      }
+    } else if (suite === "avenue") {
+      const chase = await load(join(out,"avenue-report.json"));
+      for (const a of chase?.cases || []) cases.push({id:a.id, issues:a.ok ? [] : [a.error || "approach"],
+        frames:a.chaseFrames, releases:a.outcome?.launched, taps:a.combat?.taps, reward:a.combat?.reward});
+    } else {
+      const live = await load(join(out,"retry-report.json"));
+      for (const a of live?.attempts || []) cases.push({id:"touch/" + a.n, issues:live.ok && a.ok ? [] : ["touch retry"],
+        hits:a.start.hits, losses:a.end.losses});
+    }
+  }
+  if (cases.length !== 69 || new Set(cases.map(c => c.id)).size !== 69) report.failures.push("missing or duplicate playthroughs");
+  const baseline = new Map(prior?.cases.map(c => [c.id,c]));
+  for (const row of cases) {
+    if (row.issues.length) report.failures.push(row.id + ": " + row.issues.join(", "));
+    const before = baseline.get(row.id);
+    if (before && JSON.stringify(before) !== JSON.stringify(row)) report.changes.push({id:row.id,before,after:row});
+  }
+  report.ok = !report.failures.length;
+  await save(latest,report);
+  if (report.ok) await save(lastGood,report);
+  console.log(report.ok ? "PASS" : "FAIL", cases.length, "playthroughs, exploration seed", extraSeed,
+    "changed cases", report.changes.map(c => c.id), "failures",report.failures,latest);
+  if (!report.ok) process.exitCode = 1;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || "").href) await run();

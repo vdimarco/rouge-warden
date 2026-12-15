@@ -5,6 +5,7 @@ import { generate, ARENA } from "../../public/vr/js/city.js";
 import { createCombat, FIGHT } from "../../public/vr/js/combat.js";
 import { createJobs, JOB, gauntletRound, gauntletPay } from "../../public/vr/js/jobs.js";
 import { playGauntlet } from "./gauntlet-bot.mjs";
+import { matrix, checkFight } from "./gauntlet-loop.mjs";
 import { readFileSync } from "node:fs";
 
 const city = generate();
@@ -80,6 +81,28 @@ test("the brute's charge: a dodge as he lunges is perfect and he misses; a dodge
   assert.ok(late.d && late.d.perfect && late.hp === FIGHT.hp, JSON.stringify(late));
   assert.ok(early.d && !early.d.perfect && early.hp === FIGHT.hp - FIGHT.brute.dmg, JSON.stringify(early));
 });
+test("a group in flight cannot clear a wave or leak survivors into the next", () => {
+  const C = createCombat(city), J = createJobs({ city, combat: C });
+  const a = J.arena(), h = hero(a.x, a.y, a.z, { safe: true });
+  J.start("gauntlet", null, h);
+  for (let t = 0; t <= JOB.gauntlet.first; t += DT) J.update(DT, t, h);
+  const crew = C.group("job");
+  assert.equal(crew.length, 3);
+  for (const g of crew) { g.x = h.x + 3; g.z = h.z; }
+  assert.equal(C.pull(crew[0].id, h), "pull");
+  assert.ok(crew.every(g => g.state === "pulled"));
+  J.update(DT, DT, h);
+  assert.equal(J.active.data.cleared, 0, "no early credit for airborne enemies");
+  for (let t = 0; t <= FIGHT.pull.time; t += DT) C.update(DT, h);
+  J.update(DT, 1, h);
+  assert.ok(crew.every(g => C.alive(g) && g.hp === 1));
+  assert.equal(J.active.data.cleared, 0, "the group survived");
+  C.pull(crew[0].id, h);
+  for (let t = 0; t <= FIGHT.pull.time; t += DT) C.update(DT, h);
+  J.update(DT, 2, h);
+  assert.equal(J.active.data.cleared, 1, "landing damage cleared the wave");
+  assert.equal(J.events.filter(e => e.type === "roundClear").length, 1);
+});
 test("the Gauntlet loops: a round cleared brings a rest, a heart or two, and the next round", () => {
   const C = createCombat(city), J = createJobs({ city, combat: C });
   const a = J.arena(), h = hero(a.x, a.y, a.z, { safe: true });
@@ -111,6 +134,37 @@ test("a knock-out ends the Gauntlet: it pays for the rounds cleared, and none cl
   J.start("gauntlet", null, h);
   J.knockedOut();
   assert.ok(J.events.some((q) => q.type === "failed" && q.why === "knockout"));
+});
+test("the final hit only knocks the hero out once", () => {
+  const C = createCombat(city);
+  const h = hero(-150, 0, 2);
+  C.hp = 1; C.quiet = 0;
+  for (const x of [-1,1]) {
+    const g = C.spawn(h.x+x, h.y, h.z, "job");
+    g.state = "swing"; g.t = .01;
+  }
+  C.update(DT, h);
+  assert.equal(C.hp, 0);
+  assert.equal(C.stats.hurt, 1);
+  assert.equal(C.events.filter(e => e.type === "knockout").length, 1);
+});
+test("check every seeded fight and reject invalid credit even in a winning run", () => {
+  const rows = matrix(city);
+  assert.equal(rows.length, 48);
+  assert.deepEqual(rows.filter(r => r.issues.length), []);
+  const r = playGauntlet({city,seed:2,react:.30,seconds:240});
+  assert.equal(r.stats.knockouts, 1);
+  assert.deepEqual(checkFight(r), []);
+  r.end.reward++;
+  assert.ok(checkFight(r).includes("knockout or payout"));
+  r.stats.kos = 0;
+  assert.ok(checkFight(r).includes("credited an unfinished wave"));
+});
+test("a seed replays enemy cooldowns as well as bot decisions", () => {
+  const fight = seed => playGauntlet({ city, seconds: 120, seed });
+  const first = fight(1);
+  assert.notDeepEqual(fight(2), first);
+  assert.deepEqual(fight(1), first);
 });
 test("the bot clears rounds with the whole move set, and the brute makes it dodge", () => {
   const r = playGauntlet({ city, seconds: 150, seed: 3 });
