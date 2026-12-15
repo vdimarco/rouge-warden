@@ -243,10 +243,6 @@
   const weather = createAmbience($('#air'));
   const pad = (n) => String(n).padStart(2, '0');
   const scenes = new Map();
-  const ridge = document.createElement('div');
-  ridge.className = 'ridge climbing';
-  const far = ridge.cloneNode();
-  far.classList.add('far');
   const touch = matchMedia('(pointer:coarse)');
 
   function strip(show) {
@@ -317,44 +313,107 @@
       warm = setTimeout(() => scene(sequence[i + 1]), 320);
   }
 
+  const flight = $('#flight'),
+    routeLabel = $('#destination'),
+    selector = $('.selector');
+  const fallbackCanvas = document.createElement('canvas'),
+    postcard = makePostcard(fallbackCanvas);
+  let draw = postcard,
+    graphic = 'fallback',
+    loading = false,
+    activeDraw;
+  function preloadFlight() {
+    if (loading || still.matches || navigator.connection?.saveData) return;
+    loading = true;
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
+    if (!gl) return;
+    const fallback = () => {
+      draw = postcard;
+      graphic = 'fallback';
+      flight.dataset.ready = graphic;
+      activeDraw = postcard;
+      flight.replaceChildren(fallbackCanvas);
+      flight.dataset.mode = graphic;
+    };
+    canvas.addEventListener('webglcontextlost', fallback, { once: true });
+    import('./flight.js')
+      .then(({ createFlight }) => {
+        if (gl.isContextLost()) return;
+        const drawScene = createFlight(canvas, gl);
+        // Compile once before the first gesture without blocking the opening cover.
+        drawScene(current.id, 0.18, journey.clientWidth, journey.clientHeight);
+        draw = drawScene;
+        graphic = '3d';
+        draw.canvas = canvas;
+        flight.dataset.ready = graphic;
+      })
+      .catch(fallback);
+  }
+  function fly(g, t) {
+    if (t <= 0.025 || t >= 0.875 || still.matches) {
+      if (!flight.hidden) flight.hidden = true;
+      activeDraw = null;
+      return;
+    }
+    if (!activeDraw) {
+      activeDraw = draw;
+      flight.dataset.mode = graphic;
+      flight.replaceChildren(draw.canvas || fallbackCanvas);
+    }
+    flight.hidden = false;
+    const visible = clamp((t - 0.025) / 0.15);
+    flight.style.opacity = Math.min(visible * 3.8, clamp((0.875 - t) / 0.04));
+    const radius = visible * 126;
+    flight.style.maskImage =
+      visible === 1
+        ? 'none'
+        : 'radial-gradient(circle farthest-corner at 50% 60%,black ' +
+          (radius - 26) +
+          '%,transparent ' +
+          radius +
+          '%)';
+    activeDraw(g.id, t, journey.clientWidth, journey.clientHeight);
+  }
+  function clamp(value) {
+    return Math.min(1, Math.max(0, value));
+  }
   function paint(offset) {
-    // Both directions use the exact same boundary at a given scroll offset.
     const a = still.matches ? Math.round(offset) : Math.floor(offset);
-    const fraction = still.matches ? 0 : offset - a;
-    const b = fraction > 0 ? a + 1 : a;
+    const t = still.matches ? 0 : offset - a;
+    const b = t > 0 ? a + 1 : a;
     const key = sequence[a].id + '/' + sequence[b].id;
     if (pair !== key) {
       pair = key;
       const lower = scene(sequence[a]);
-      lower.classList.remove('climbing');
-      if (a === b) {
-        land.replaceChildren(lower);
-      } else {
+      lower.style.opacity = '1';
+      if (a === b) land.replaceChildren(lower);
+      else {
         const upper = scene(sequence[b]);
-        upper.classList.add('climbing');
-        land.replaceChildren(lower, far, ridge, upper);
+        land.replaceChildren(lower, upper);
       }
     }
-    const distance = Math.min(fraction, 1 - fraction);
-    if (a !== b) {
-      const edge = 116 * (1 - fraction);
-      const spread = Math.min(1, distance * 9);
-      land.lastChild.style.setProperty('--edge', edge + '%');
-      ridge.style.setProperty('--edge', edge - spread * 0.8 + '%');
-      far.style.setProperty('--edge', edge - spread * 5 + '%');
-    }
-    for (const panel of land.querySelectorAll('.scene')) {
-      const img = panel.firstElementChild;
-      img.classList.toggle('current', panel === scenes.get(current));
-    }
-    const alpha = Math.max(0, Math.min(1, (0.44 - distance) * 3.9));
+    if (a !== b) land.lastChild.style.opacity = clamp((t - 0.23) / 0.055);
+    for (const panel of land.children)
+      panel.firstElementChild.classList.toggle('current', panel === scenes.get(current));
+    fly(sequence[a], t);
+    const alpha = t < 0.5 ? clamp(1 - t / 0.125) : clamp((t - 0.84) / 0.14);
+    const transit = clamp(Math.min((t - 0.13) / 0.105, (0.82 - t) / 0.11));
     copy.style.opacity = alpha;
-    copy.style.pointerEvents = alpha < 0.6 ? 'none' : '';
+    const hidePlay = alpha < 0.6,
+      hideControls = transit > 0.35;
+    copy.style.pointerEvents = hidePlay ? 'none' : '';
+    if (copy.inert !== hidePlay) copy.inert = hidePlay;
+    if (selector.inert !== hideControls) selector.inert = hideControls;
     copy.style.translate =
-      still.matches || !distance ? 'none' : '0 ' + (Math.round(offset) - offset) * travel + 'px';
+      alpha === 1 ? 'none' : '0 ' + (t < 0.5 ? -1 : 1) * (1 - alpha) * travel * 0.48 + 'px';
     $('#air').style.opacity = alpha;
+    stage.style.setProperty('--travel', transit);
+    if (transit) {
+      const dest = sequence[heading < 0 ? a : b].title;
+      if (routeLabel.textContent !== dest) routeLabel.textContent = dest;
+    }
   }
-
   function update(g, instant = false) {
     const changed = g !== current;
     current = g;
@@ -394,64 +453,127 @@
       } catch {}
     }
   }
-  function snap(g, instant = false) {
-    if (!g || !sequence.includes(g)) return;
-    const offset = sequence.indexOf(g);
-    const top = offset * journey.clientHeight;
-    journey.scrollTo({ top, behavior: instant || still.matches ? 'instant' : 'smooth' });
-    if (instant || still.matches) readScroll();
+  let motion = 0,
+    destination = null,
+    heading = 1,
+    drawn = -1,
+    finger = null;
+  const positionNow = () => journey.scrollTop / (journey.clientHeight || 1);
+  function halt() {
+    cancelAnimationFrame(motion);
+    motion = 0;
+    destination = null;
   }
-  function select(g, instant = false) {
-    if (!g) return;
-    if (!sequence.includes(g)) browsable(g.lab ? 'Lab' : '');
-    strip(false);
-    update(g, instant);
-    snap(g, true);
-  }
-  function move(n) {
-    strip(false);
-    const i = sequence.indexOf(current),
-      next = (i + sequence.length + n) % sequence.length;
-    if (Math.abs(next - i) > 1) select(sequence[next]);
-    else snap(sequence[next]);
-  }
-
   function readScroll() {
     if (!journey.clientHeight) return;
-    const offset = Math.min(sequence.length - 1, Math.max(0, journey.scrollTop / journey.clientHeight));
+    const offset = Math.min(sequence.length - 1, Math.max(0, positionNow()));
+    if (
+      offset === drawn &&
+      sequence[Math.round(offset)] === current &&
+      pair.startsWith(sequence[Math.floor(offset)].id + '/')
+    )
+      return;
+    drawn = offset;
     const g = sequence[Math.round(offset)];
-    if (g && g !== current) {
+    if (g !== current) {
       strip(false);
       update(g);
     }
     paint(offset);
   }
+  function place(offset) {
+    journey.scrollTop = offset * journey.clientHeight;
+    readScroll();
+  }
+  function snap(g, instant = false) {
+    const target = sequence.indexOf(g);
+    if (target < 0) return;
+    finger = null;
+    halt();
+    const start = positionNow(),
+      span = target - start;
+    if (still.matches || instant || Math.abs(span) < 0.003) {
+      journey.classList.remove('moving');
+      drawn = -1;
+      place(target);
+      return;
+    }
+    destination = target;
+    heading = Math.sign(span);
+    journey.classList.add('moving');
+    const duration = Math.max(290, Math.abs(span) * 1960);
+    let firstFrame;
+    function step(now) {
+      firstFrame ??= now;
+      const x = clamp((now - firstFrame) / duration);
+      // Ease over the first/last tenth. Keep speed even across the islands.
+      const k = 0.12;
+      const distance =
+        x < k ? (x * x) / (2 * k) : x > 1 - k ? 1 - k - (1 - x) ** 2 / (2 * k) : x - k / 2;
+      if (x >= 1) {
+        snap(g, true);
+        return;
+      }
+      place(start + (span * distance) / (1 - k));
+      motion = requestAnimationFrame(step);
+    }
+    motion = requestAnimationFrame(step);
+  }
+  function select(g, instant = false) {
+    if (!g) return;
+    halt();
+    if (!sequence.includes(g)) browsable(g.lab ? 'Lab' : '');
+    strip(false);
+    update(g, instant);
+    snap(g, true);
+  }
+  // A reversal returns to the nearest cover in that direction, even
+  // during the first half of a flight. Ignore subpixel scroll rounding.
+  function neighbor(offset, n) {
+    const i = Math.round(offset);
+    if (Math.abs(i - offset) < 0.003) return i + n;
+    return n > 0 ? Math.ceil(offset) : Math.floor(offset);
+  }
+  function move(n, wrap = true) {
+    strip(false);
+    const i = sequence.indexOf(current);
+    if (destination !== null && heading !== n) {
+      const target = n > 0 ? Math.ceil(positionNow()) : Math.floor(positionNow());
+      snap(sequence[target] || current);
+      return;
+    }
+    if (destination !== null && destination !== i) return;
+    const next = i + n;
+    if (next < 0 || next >= sequence.length) {
+      if (wrap) select(sequence[(next + sequence.length) % sequence.length]);
+      return;
+    }
+    snap(sequence[next]);
+  }
   journey.addEventListener('scroll', readScroll, { passive: true });
-  still.addEventListener('change', () => snap(current, true));
-  position.onclick = () => strip(rail.hidden);
+  still.addEventListener('change', () => {
+    snap(current, true);
+    preloadFlight();
+  });
+  position.onclick = () => {
+    snap(current, true);
+    strip(rail.hidden);
+  };
   explore.onclick = () => move(1);
   stage.addEventListener('click', (e) => {
     if (!rail.hidden && !e.target.closest('#position,.rail')) strip(false);
   });
-  // A wheel notch can be much shorter than a snap interval. Give the
-  // browser one smooth destination per gesture; touch remains native.
   let wheelSum = 0,
     previousWheel = -Infinity,
     direction = 0,
     advanced = false;
   stage.addEventListener(
     'wheel',
-    (event) => {
-      if (
-        library.open ||
-        event.ctrlKey ||
-        !event.deltaY ||
-        Math.abs(event.deltaX) > Math.abs(event.deltaY)
-      )
-        return;
-      event.preventDefault();
+    (e) => {
+      if (library.open || e.ctrlKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
       const now = performance.now(),
-        dir = Math.sign(event.deltaY);
+        dir = Math.sign(e.deltaY);
       if (now - previousWheel > 180 || dir !== direction) {
         advanced = false;
         wheelSum = 0;
@@ -459,60 +581,76 @@
       previousWheel = now;
       direction = dir;
       if (advanced) return;
-      wheelSum += Math.abs(event.deltaY) * (event.deltaMode ? 32 : 1);
+      wheelSum += Math.abs(e.deltaY) * (e.deltaMode ? 32 : 1);
       if (wheelSum < 28) return;
       advanced = true;
-      const target = Math.min(sequence.length - 1, Math.max(0, sequence.indexOf(current) + dir));
-      snap(sequence[target]);
+      move(dir, false);
     },
     { passive: false },
   );
 
-  // Let a short, deliberate swipe commit a chapter, even if the browser's
-  // nearest snap point is still the starting chapter.
-  let finger;
+  // Keep a vertical drag reversible. A short swipe can commit a full flight,
+  // while holding a finger still pauses over an island. Leave zoom, the
+  // native cover strip and the search dialog to the browser.
+
+  const zoomed = () => window.visualViewport?.scale > 1.01;
   stage.addEventListener(
     'touchstart',
     (e) => {
+      if (finger?.moving) snap(current, true);
       finger = null;
-      if (e.touches.length !== 1 || e.target.closest('.rail') || window.visualViewport?.scale > 1.01)
-        return;
+      if (e.touches.length !== 1 || e.target.closest('.rail') || zoomed()) return;
       const t = e.touches[0];
-      finger = { x: t.clientX, y: t.clientY, game: current };
+      finger = { x: t.clientX, y: t.clientY, moving: false };
     },
     { passive: true },
   );
-  stage.addEventListener('touchcancel', () => (finger = null), { passive: true });
   stage.addEventListener(
-    'touchend',
+    'touchmove',
     (e) => {
-      if (!finger || e.touches.length || window.visualViewport?.scale > 1.01) return;
-      const origin = finger;
-      finger = null;
-      const t = e.changedTouches[0],
-        dy = origin.y - t.clientY,
-        dx = origin.x - t.clientX;
-      if (Math.abs(dy) < Math.max(36, journey.clientHeight * 0.065) || Math.abs(dy) < Math.abs(dx))
+      if (!finger) return;
+      if (e.touches.length !== 1 || zoomed()) {
+        if (finger.moving) snap(current, true);
+        finger = null;
         return;
-      const target = sequence[sequence.indexOf(origin.game) + Math.sign(dy)];
-      if (!target || current !== origin.game || Math.abs(dy) > 0.54 * journey.clientHeight) return;
-      // Native inertia handles long swipes. For a shorter one, finish the
-      // gesture smoothly, or wait for inertia to stop before an instant jump.
-      if (still.matches) {
-        const finish = () => {
-          clearTimeout(timer);
-          journey.removeEventListener('scrollend', finish);
-          if (current === origin.game && sequence.includes(target)) snap(target, true);
-        };
-        const timer = setTimeout(finish, 500);
-        journey.addEventListener('scrollend', finish, { once: true });
-      } else
-        requestAnimationFrame(() => {
-          if (current === origin.game && sequence.includes(target)) snap(target);
-        });
+      }
+      const t = e.touches[0],
+        dy = finger.y - t.clientY,
+        dx = finger.x - t.clientX;
+      if (!finger.moving && (Math.abs(dy) < 5 || Math.abs(dy) < Math.abs(dx))) return;
+      if (!e.cancelable) return;
+      e.preventDefault();
+      if (!finger.moving) {
+        finger.moving = true;
+        finger.start = positionNow();
+        halt();
+        down = null;
+        journey.classList.add('moving');
+      }
+      if (still.matches) return;
+      const offset = finger.start + dy / journey.clientHeight;
+      heading = offset >= positionNow() ? 1 : -1;
+      const low = Math.max(0, neighbor(finger.start, -1));
+      const high = Math.min(sequence.length - 1, neighbor(finger.start, 1));
+      place(Math.min(high, Math.max(low, offset)));
     },
-    { passive: true },
+    { passive: false },
   );
+  function release(e) {
+    const gesture = finger;
+    finger = null;
+    if (!gesture?.moving) return;
+    swiped = performance.now();
+    const dy = gesture.y - e.changedTouches[0].clientY;
+    const step =
+      e.type === 'touchcancel' || Math.abs(dy) < Math.max(30, journey.clientHeight * 0.058)
+        ? 0
+        : Math.sign(dy);
+    const target = step ? neighbor(gesture.start, step) : Math.round(gesture.start);
+    snap(sequence[Math.min(sequence.length - 1, Math.max(0, target))]);
+  }
+  stage.addEventListener('touchcancel', release, { passive: true });
+  stage.addEventListener('touchend', release, { passive: true });
   function restore() {
     if (location.hash && !location.hash.startsWith('#game=')) {
       location.reload();
@@ -639,10 +777,7 @@
     else if (key === 'End') select(sequence.at(-1));
     else {
       const delta = ['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(key) ? 1 : -1;
-      if (key === 'PageUp' || key === 'PageDown' || key === ' ') {
-        const i = Math.max(0, Math.min(sequence.length - 1, sequence.indexOf(current) + delta));
-        snap(sequence[i]);
-      } else move(delta);
+      move(delta, !['PageUp', 'PageDown', ' '].includes(key));
     }
     if (rail.contains(event.target)) position.focus({ preventScroll: true });
   });
@@ -853,7 +988,7 @@
 
     function draw(now) {
       frame = requestAnimationFrame(draw);
-      if (now - last < 1000 / 30 - 0.3) return;
+      if (canvas.style.opacity === '0' || now - last < 1000 / 30 - 0.3) return;
       t += Math.min(0.07, (now - last) * 0.001);
       last = now;
       ctx.clearRect(0, 0, w, h);
@@ -886,7 +1021,223 @@
     };
   }
 
+  // Canvas flight for browsers without WebGL. Every point follows scroll time.
+  function makePostcard(canvas) {
+    const c = canvas.getContext('2d');
+    if (!c) return () => {};
+    const { PI, sin, cos, min, max } = Math;
+    const wrap = (x) => x - Math.floor(x),
+      noise = (i) => wrap(sin(i * 7.43 + 3) * 43921);
+    function ease(a, b, t) {
+      const u = min(1, max(0, (t - a) / (b - a)));
+      return u * u * (3 - 2 * u);
+    }
+    function poly(fill, ...xy) {
+      c.beginPath();
+      c.moveTo(xy[0], xy[1]);
+      for (let i = 2; i < xy.length; i += 2) c.lineTo(xy[i], xy[i + 1]);
+      c.closePath();
+      c.fillStyle = fill;
+      c.fill();
+    }
+    function disc(color, x, y, r) {
+      c.beginPath();
+      c.arc(x, y, r, 0, PI * 2);
+      c.fillStyle = color;
+      c.fill();
+    }
+    function star(x, y, r) {
+      const p = [];
+      for (let i = 0; i < 10; i++) {
+        const a = (i * PI) / 5,
+          k = i % 2 ? r * 0.5 : r;
+        p.push(x + sin(a) * k, y - cos(a) * k);
+      }
+      poly('#fff6a9', ...p);
+      for (let i = 0; i < 20; i += 4) poly('#ffb807', x, y, ...p.slice(i, i + 4));
+    }
+    function plane() {
+      const cream = '#fff3d0',
+        red = '#fa3221',
+        shade = '#ac1726',
+        navy = '#152140';
+      for (const side of [-1, 1]) {
+        c.save();
+        c.scale(side, 1);
+        // White wake, blue-steel struts and floats.
+        poly('#fffce3c0', 47, 54, 58, 54, 186, 199, 145, 170);
+        poly('#93ecff90', 75, 70, 172, 165, 98, 103);
+        poly(navy, 19, 9, 25, 7, 57, 43, 52, 48);
+        poly('#8fa6c4', 29, 2, 33, 1, 51, 42, 48, 42);
+        poly(navy, 42, 24, 61, 24, 69, 49, 62, 58, 45, 58, 37, 46);
+        poly('#bfd4dd', 42, 22, 61, 22, 68, 44, 39, 44);
+        poly('#fffbee', 44, 23, 52, 23, 54, 44, 39, 44);
+        poly(red, 38, 43, 68, 43, 63, 53, 45, 53);
+        poly(shade, 45, 53, 63, 53, 59, 57, 47, 57);
+        poly(navy, 17, 22, 118, -13, 126, -13, 24, 28);
+        // Wing chord, tapered tip and inset bands.
+        poly(shade, 9, 9, 11, -21, 183, -25, 200, -19, 196, -4, 188, 1);
+        poly(red, 9, 4, 11, -23, 177, -29, 197, -25, 200, -15, 190, -5);
+        poly('#ff7140', 12, -23, 177, -29, 197, -25, 179, -24, 10, -19);
+        poly(cream, 137, -27, 146, -28, 151, -3, 141, -3);
+        poly(cream, 155, -28, 173, -29, 181, -5, 163, -4);
+        poly('#961129', 33, 1, 136, -4, 134, -2, 29, 3);
+        c.save();
+        c.translate(108, -14);
+        c.scale(1, 0.55);
+        disc('#ffc02a', 0, 0, 16);
+        disc(navy, 0, 0, 14);
+        star(0, 0, 12);
+        c.restore();
+        disc(side < 0 ? '#ffb1a0' : '#62ffd0', side < 0 ? 197 : 198, -14, 2.5);
+        c.restore();
+      }
+      poly(shade, -31, -18, 31, -18, 27, 12, 7, 39, -7, 39, -27, 12);
+      poly('#ff542b', -31, -20, 24, -18, 21, 8, 0, 35, -25, 4);
+      poly(cream, -29, -15, -21, -56, 20, -56, 31, -16);
+      poly(navy, -24, -18, -18, -49, 17, -49, 25, -18);
+      poly('#327ab3', -22, -21, -17, -48, 13, -48, -5, -21);
+      poly('#96ebff', -18, -45, 0, -45, -15, -38);
+      poly(cream, -2, -49, 2, -49, 2, -17, -2, -17);
+      poly(red, -22, -54, -14, -62, 16, -62, 22, -54);
+      poly(cream, -5, -62, 4, -62, 5, -54, -5, -54);
+      poly(shade, -74, 24, -64, 16, 0, 9, 65, 16, 74, 24, 69, 33, -69, 33);
+      poly(red, -74, 24, -64, 15, 0, 8, 65, 15, 74, 24, 68, 29, -68, 29);
+      for (const s of [-1, 1]) poly(cream, 47 * s, 13, 57 * s, 14, 62 * s, 29, 51 * s, 29);
+      poly(shade, -15, 18, -6, -31, 5, -35, 10, 26, 4, 37, -6, 37);
+      poly(red, -15, 18, -6, -31, 3, -34, -2, 20, -7, 32);
+      poly(cream, -9, -18, 6, -20, 7, -13, -10, -11);
+      disc('#fff485', 0, -33, 3.2);
+    }
+    return function draw(id, t, w, h) {
+      const res = min(window.devicePixelRatio || 1, 1.6, 1536 / max(w, h));
+      const W = max(1, Math.round(w * res)),
+        H = max(1, Math.round(h * res));
+      if (canvas.width !== W || canvas.height !== H) {
+        canvas.width = W;
+        canvas.height = H;
+      }
+      const half = (350 * W) / H,
+        unit = H / 700,
+        bank = sin(2 * PI * t) * 0.078,
+        travel = 2 * t + t * t;
+      const dusk = /neon|crimson|ember|light|riftwalk|moonwell|hairline/.test(id);
+      const ice = /ice|frost|lake-brawl|silent-depth/.test(id);
+      c.setTransform(unit, 0, 0, unit, W / 2, H / 2);
+      const sky = c.createLinearGradient(0, -350, 0, 48);
+      sky.addColorStop(0, dusk ? '#19156a' : ice ? '#163b98' : '#0768cb');
+      sky.addColorStop(0.65, dusk ? '#dd588d' : ice ? '#9bd7ff' : '#60caff');
+      sky.addColorStop(1, dusk ? '#ffac58' : '#ffedb8');
+      c.fillStyle = sky;
+      c.fillRect(-half, -350, 2 * half, 700);
+      c.save();
+      c.rotate(bank);
+      const edge = half + 90;
+      disc('#fff8bb', -half * 0.39, -183, 33);
+      for (let i = 0; i < 11; i++) {
+        c.save();
+        c.translate((noise(i) * 2 - 1) * edge * (0.78 + 0.47 * t), -123 - noise(i + 9) * 205);
+        c.scale(0.55 + noise(i + 33), 0.5 + noise(i + 4) * 0.55);
+        poly('#fff8dfd9', -77, 0, -43, -10, -25, -31, 5, -39, 32, -18, 65, -11, 87, 1, 0, 7);
+        poly('#fffff9', -43, -10, -25, -31, 5, -39, 0, -17);
+        c.restore();
+      }
+      for (let j = 0; j < 2; j++)
+        for (let i = -10; i <= 10; i++) {
+          const x = (i + 0.45) * edge * 0.175 * (1 + 0.15 * t),
+            r = edge * 0.177,
+            y = -36 - noise(i + 12 * j) * 122 + 48 * j;
+          poly(j ? '#23628a' : '#426fa2', x - r, 56, x, y, x + r, 56);
+          poly(j ? '#194c70' : '#375983', x, y, x + r, 56, x + r * 0.24, 56);
+          poly(
+            ice ? '#fffef4' : '#e1f1ffbe',
+            x,
+            y,
+            x - r * 0.21,
+            y + (56 - y) * 0.21,
+            x,
+            y + 13,
+            x + r * 0.24,
+            y + (56 - y) * 0.24,
+          );
+        }
+      const lake = c.createLinearGradient(0, 18, 0, 350);
+      lake.addColorStop(0, dusk ? '#815898' : '#74eff0');
+      lake.addColorStop(1, dusk ? '#131850' : '#0060ab');
+      c.fillStyle = lake;
+      c.fillRect(-edge, 18, edge * 2, 380 + half * 0.1);
+      for (let i = 0; i < 98; i++) {
+        const d = wrap(noise(i) + travel * 0.41) ** 3,
+          x = (noise(i + 77) * 2 - 1) * edge * (0.32 + d),
+          y = 21 + d * 363,
+          r = 4 + d * 54;
+        poly(
+          i % 4 ? '#c0fffc47' : '#1265b750',
+          x - r,
+          y,
+          x,
+          y - r * 0.12,
+          x + r,
+          y,
+          x - r * 0.2,
+          y + r * 0.08,
+        );
+      }
+      for (const s of [-1, 1]) {
+        c.save();
+        c.scale(s, 1);
+        poly('#136371', 35, 18, edge, -21, edge, 125 + edge * 0.3);
+        for (let i = 0; i < 34; i++) {
+          const d = Math.pow(max(0.01, i + wrap(travel)), 1.65);
+          const x = 48 + d * 2.2,
+            y = 20 + d * 0.74,
+            a = (17 + d * 0.95) * (0.65 + noise(Math.floor(travel) - i + s * 85) * 0.58);
+          poly('#4aa182', x * 0.78, y, x + 60, y - 7, x + 78, y + 13);
+          for (let j = 0; j < 3; j++) {
+            const yy = y - j * a * 0.26,
+              r = a * (0.25 - j * 0.042);
+            poly(ice ? '#638aaa' : '#164f47', x - r, yy, x, yy - a * 0.57, x + r, yy);
+            poly(ice ? '#eefaff' : '#79ae37', x - r, yy, x, yy - a * 0.57, x - r * 0.1, yy - r * 0.16);
+          }
+        }
+        c.restore();
+      }
+      c.restore();
+      const gate = ease(0.215, 0.35, t),
+        radius =
+          gate *
+          (58 + 115 * ease(0.23, 0.68, t) + Math.hypot(half, 350) * 1.22 * ease(0.57, 0.855, t) ** 2);
+      if (radius > 1) {
+        disc('#fff4a2', 0, 0, radius * 1.1);
+        disc('#bc641c', 0, 0, radius * 1.075);
+        disc('#ffc521', 0, 0, radius * 1.05);
+        disc('#fffad6', 0, 0, radius * 0.986);
+        c.globalCompositeOperation = 'destination-out';
+        disc('#000', 0, 0, radius * 0.95);
+        c.globalCompositeOperation = 'source-over';
+        for (let i = 0; i < 16; i++) {
+          const a = (i * PI) / 8 + t * 0.6,
+            x = radius * 1.025 * sin(a),
+            y = radius * 1.025 * cos(a);
+          if (i % 4 === 0) star(x, y, radius * 0.16);
+          else disc('#adffff', x, y, radius * 0.029);
+        }
+      }
+      const fly = 1 - ease(0.5, 0.78, t),
+        scale = min(1.14, half / 245) * fly;
+      if (scale > 0) {
+        c.save();
+        c.translate(sin(t * 9) * min(half * 0.13, 62) * fly, (119 + sin(t * 13) * 8) * fly);
+        c.rotate(-bank * 2.2);
+        c.scale(scale, scale);
+        plane();
+        c.restore();
+      }
+    };
+  }
+
   restore();
+  requestAnimationFrame(preloadFlight);
   document.fonts.ready.then(() => {
     fit();
     scrollToChoice(true);

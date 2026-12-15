@@ -154,38 +154,65 @@ input:focus-visible {
     linear-gradient(180deg, #01315ca3, transparent 18%, transparent 70%, #00203b33 82%, #031e32ec 100%),
     radial-gradient(ellipse 54% 55% at 0% 55%, #04213eeb, #062e4d8a 49%, transparent 89%);
 }
-/* Two layers of mountain silhouettes pass between the game worlds. */
-.climbing {
-  --crest: polygon(
-    0 var(--edge),
-    8% calc(var(--edge) - 6%),
-    13% calc(var(--edge) - 3%),
-    22% calc(var(--edge) - 12%),
-    28% calc(var(--edge) - 8%),
-    32% calc(var(--edge) - 9%),
-    42% calc(var(--edge) - 3%),
-    47% calc(var(--edge) - 6%),
-    51% calc(var(--edge) - 4%),
-    62% calc(var(--edge) - 15%),
-    69% calc(var(--edge) - 10%),
-    73% calc(var(--edge) - 11%),
-    81% calc(var(--edge) - 5%),
-    90% calc(var(--edge) - 12%),
-    100% calc(var(--edge) - 6%),
-    100% 100%,
-    0 100%
-  );
-  clip-path: var(--crest);
+#journey.moving {
+  scroll-snap-type: none;
 }
-.ridge {
+#flight,
+#flight canvas,
+#flight::after {
   position: absolute;
   inset: 0;
-  background: linear-gradient(128deg, #3bc4e6, #e7fbff 51%, #ffdf7d 73%, #68bde8);
-  opacity: 0.82;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
-.ridge.far {
-  opacity: 0.56;
-  transform: scaleX(-1);
+#flight::after {
+  content: '';
+  background: linear-gradient(#00163daa, transparent 19%, transparent 73%, #001630f2);
+}
+.stage {
+  --travel: 0;
+}
+.stage .selector,
+.route {
+  pointer-events: none;
+}
+.stage .selector button {
+  pointer-events: auto;
+}
+.selector {
+  opacity: clamp(0, 1 - var(--travel) * 2.2, 1);
+}
+.route {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: calc(var(--foot) + var(--nav) * 0.7);
+  opacity: clamp(0, var(--travel) * 2.1 - 1.1, 1);
+  display: flex;
+  align-items: center;
+  gap: 0.9em;
+  justify-content: center;
+  color: var(--cream);
+  font:
+    italic 700 clamp(18px, min(2.2vw, 3.5vh), 42px)/1.1 Tomorrow,
+    sans-serif;
+  text-align: center;
+  text-shadow:
+    0 0.12em #181247,
+    0 3px 9px #09082c;
+}
+.route::before,
+.route::after {
+  content: '';
+  width: clamp(24px, 7vw, 120px);
+  height: 0.33em;
+  flex: none;
+  transform: skew(-27deg);
+  background: linear-gradient(to right, transparent, #fff69c);
+}
+.route::after {
+  transform: skew(-27deg) rotate(180deg);
 }
 .lines {
   background: linear-gradient(transparent 75%, #120b340c 75%) 0 0 / 100% 4px;
