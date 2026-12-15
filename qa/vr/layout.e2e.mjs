@@ -85,7 +85,7 @@ function install() {
       for (const e of document.querySelectorAll(sel)) {
         if (!seen(e)) continue;
         let b = grow(e, boxOf(e));
-        if (e.matches(".fs-sub")) b = { ...b, b: b.b + 27 }; // the tail of the speech balloon hangs 27 px under its box (ui.js)
+        if (e.matches(".fs-sub") && getComputedStyle(e, "::before").display !== "none") b = { ...b, b: b.b + 27 }; // the speech bubble tail is hidden on touch
         items[name(e)] = b;
       }
     }

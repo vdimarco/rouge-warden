@@ -70,12 +70,25 @@ void main() {
     depth = d;
     float oof = smoothstep(uFocus * 1.6, uFocus * 14.0, d) + 0.6 * (1.0 - smoothstep(uFocus * 0.25, uFocus * 0.6, d));
     oof += uEdge * smoothstep(0.3, 0.75, length((vUv - 0.5) * vec2(uAspect, 1.0)) / max(uAspect, 1.0) * 2.0); // more toward the frame edge
-    vec2 off = vec2(1.0, 0.4) * uTexel * uPlate * oof * .42;
-    // the plates move the scene only; the glow is soft already, so it is read once, in place
-    c = vec3(texture2D(uScene, vUv + off).r, texture2D(uScene, vUv).g, texture2D(uScene, vUv - off).b) + glow(vUv);
-  } else c = texture2D(uScene, vUv).rgb + glow(vUv);
-  // added light, then a gentle shoulder so a bloomed highlight rolls off instead of clipping flat
-  c = mix(c, 1.0 - exp(-c), smoothstep(0.85, 1.6, c));
+    vec2 off = vec2(1.0, 0.4) * uTexel * uPlate * oof * .17;
+    c = vec3(texture2D(uScene, vUv + off).r, texture2D(uScene, vUv).g, texture2D(uScene, vUv - off).b);
+    // Follow the flight out to the corners. Leave the rider and the aim
+    // point sharp and keep the extra taps out of calm and static frames.
+    vec2 radial = vUv - .5;
+    float rr = dot(radial, radial);
+    if (uRush > .015) {
+      vec2 streak = radial * rr * (.008 + .034 * uRush);
+      vec3 smear = texture2D(uScene, vUv - streak).rgb + texture2D(uScene, vUv + streak).rgb;
+      smear += texture2D(uScene, vUv - 2.*streak).rgb + texture2D(uScene, vUv + 2.*streak).rgb;
+      c = mix(c, .25*smear, .64*smoothstep(.015,.44,uRush));
+    }
+    c = (c + glow(vUv)) * (1. - .40*rr);
+    // Monotone highlight rolloff keeps the sun brighter than the sky.
+    c = min(c, vec3(.82)) + .18*(1.-exp(-max(c-.82,0.)/.18));
+  } else {
+    c = texture2D(uScene, vUv).rgb + glow(vUv);
+    c = mix(c, 1.0 - exp(-c), smoothstep(0.85, 1.6, c));
+  }
   if (uVerse > 0.5) {
     // spider-sense: seven wavy lines fan out over the head, boiling at 12 steps a second
     if (uSense > 0.01) {
@@ -97,12 +110,12 @@ void main() {
       float zl = viewZ(texture2D(uDepth, vUv - vec2(uTexel.x, 0.0)).r), zr = viewZ(texture2D(uDepth, vUv + vec2(uTexel.x, 0.0)).r);
       float zd = viewZ(texture2D(uDepth, vUv - vec2(0.0, uTexel.y)).r), zu = viewZ(texture2D(uDepth, vUv + vec2(0.0, uTexel.y)).r);
       float jump = (abs(zr - zl) + abs(zu - zd)) / max(z0, 0.1);
-      float near = 1.0 - smoothstep(uFar * 0.25, uFar * 0.45, z0);
+      float near = 1.0 - smoothstep(16., 156., z0);
       float outline = smoothstep(uLines, uLines * 2.0, jump) * near;
       // Split key and rim inks on the near side of a silhouette at chase distance.
       float rim = (1.-smoothstep(.24,.64,abs(z0/uFocus-1.))) * step(z0*1.4,max(max(zr,zl),max(zu,zd)));
       vec3 edge = mix(vec3(1.,.04,.28),vec3(.1,.96,1.),step(zl+zu,zr+zd));
-      c = mix(c, mix(uInk,edge,rim), outline * .9);
+      c = mix(c, mix(uInk,edge,rim), outline * .52);
     }
     // hatching in the shadows: diagonal ink lines 6 px apart, more of them the darker it is
     if (uHatch > 0.0) {
@@ -110,7 +123,7 @@ void main() {
       float dark = 1.0 - smoothstep(0.06, 0.26, l);
       float t = fract((gl_FragCoord.x + gl_FragCoord.y) / 6.0);
       float line = 1.0 - smoothstep(0.12, 0.28, abs(t - 0.5) * 2.0 * (1.0 - 0.5 * dark));
-      c = mix(c, uInk, line * dark * uHatch);
+      c = mix(c, uInk, line * dark * uHatch * .56);
     }
     // the mood: the mid-tones and shadows lean to the tint (a fight's red, a beaten hero's blue), the light stays
     if (uMood > 0.0) {
@@ -147,7 +160,7 @@ void main() {
       float stroke = 1.-smoothstep(weight,weight+.027,nib);
       stroke += .68 * (1.-smoothstep(.028,.05,abs(nib-.27))) * step(.42,tip);
       vec3 dye = seed < .33 ? vec3(1.,.025,.24) : seed < .64 ? vec3(.02,.92,1.) : vec3(1.,.92,.66);
-      float pressure = smoothstep(.0,.21,tip) * uRush * .68;
+      float pressure = smoothstep(.0,.21,tip) * uRush * .24;
       float trim = 1.-smoothstep(weight+.025,weight+.06,nib);
       c = mix(c,uInk,trim * pressure * .76);
       c = mix(c,dye,stroke * pressure * .95);

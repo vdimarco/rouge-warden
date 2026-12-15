@@ -1640,8 +1640,8 @@ body:has(#phoneControls:not([hidden])) .fs-top:has(.fs-pill:not([hidden]):not(.f
     if ((dh.lay = (dh.lay || 0) - dt) <= 0) {
       dh.lay = 0.1;
       const top = Math.round(dom.hud.querySelector(".fs-top").getBoundingClientRect().bottom) + (innerWidth <= 480 ? 6 : 10);
-      // the tail of the line hangs 27 px under its box (CSS above; the 4 px border makes the real tip 23 px): the toast starts 14 px under that, so it never covers the tail
-      const toastTop = top + (subOn ? Math.round(k.sub.getBoundingClientRect().height) + 27 + 14 : 0);
+      // Only the desktop speech balloon has a tail. Stack the two phone lines tightly to keep the rider in view.
+      const toastTop = top + (subOn ? Math.round(k.sub.getBoundingClientRect().height) + (phone ? 7 : 27 + 14) : 0);
       if (dh.subTop !== top) { dh.subTop = top; dom.hud.style.setProperty("--fs-sub-top", top + "px"); }
       if (dh.toastTop !== toastTop) { dh.toastTop = toastTop; dom.hud.style.setProperty("--fs-toast-top", toastTop + "px"); }
       // the look hint (main.js) lies in the same band under the score row: it fades out while the line with its tail, or the toast, is over its place (a hint half under one of them is not readable).

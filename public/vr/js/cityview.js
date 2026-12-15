@@ -57,6 +57,7 @@ uniform sampler2D uMap;
 uniform vec4 uMapBox; // x0, z0, 1 / width, 1 / depth
 uniform sampler2D uSky;
 uniform float uHaveSky;
+uniform float uSkyline; // cinematic light in flat play only
 uniform float uSkyU; // shifts the strip so the painted sun sits at the azimuth of SUN_DIR
 uniform float uInkS; // ink width scale for the display
 const float TAU = 6.2831853;
@@ -80,6 +81,12 @@ float skyT(vec3 d) {
 }
 // The haze colour toward a direction: the strip just above its horizon row, or the ramp
 vec3 skyHaze(vec3 d) {
+  if (uSkyline > .5) {
+    // Keep the far shore legible from above and warm the air toward the sun.
+    float scatter = exp(-3.4 * length(d - uSunDir));
+    vec3 c = mix(vec3(.34,.31,.52), vec3(.76,.405,.535), smoothstep(-.25,.10,d.y));
+    return mix(c, vec3(.31,.29,.54), uDay*.82) + vec3(.345,.31,.22)*scatter*(1.-.68*uDay);
+  }
   vec3 h = vec3(d.x, clamp(d.y, 0.0, 0.1) * length(d.xz) * 10.0, d.z);
   vec3 c = uHaveSky > 0.5 ? textureLod(uSky, skyUV(h), 3.0).rgb : skyRamp(skyT(h));
   // far things go violet, like the far shore in the key art: darker than the sky behind them
@@ -97,6 +104,12 @@ vec3 skyHaze(vec3 d) {
 float fogAmount(vec3 wp) {
   vec3 v = wp - cameraPosition;
   float d = length(v);
+  if (uSkyline > .5) {
+    // Exponential extinction. Only the lowest streets breathe the denser dust.
+    float street = 1. - smoothstep(5., 60., min(cameraPosition.y, wp.y));
+    float amount = 1. - exp(-max(0.,d-8.)*(.0035+.0025*street));
+    return amount*(.38+.62*amount);
+  }
   float H = uFog.z, yc = max(cameraPosition.y, 0.0), yp = max(wp.y, 0.0);
   float dy = yc - yp;
   float hf = abs(dy) < 1.0 ? exp(-0.5 * (yc + yp) / H) : H * (exp(-yp / H) - exp(-yc / H)) / dy;
@@ -131,7 +144,14 @@ vec3 skyStrip(vec3 d) {
   if (abs(gy.x) > 0.5) gy.x = dFdy(uw);
   return textureGrad(uSky, uv, gx, gy).rgb;
 }
+// The reflection of a broad cloud bank can use the sky gradient alone.
+// The full cloud field is evaluated once, on uncovered sky pixels.
+vec3 duskMirror(vec3 d) {
+  vec3 c = mix(skyHaze(d), vec3(.14,.21,.54), smoothstep(.06,.42,d.y));
+  return c + vec3(.78,.42,.23)*exp(-6.*length(d-uSunDir))*(1.-.71*uDay);
+}
 vec3 skyAt(vec3 d) {
+  if (uSkyline > .5) return duskMirror(normalize(d));
   if (uHaveSky > 0.5) return skyStrip(d);
   return skyRamp(comicPoster(skyT(d), 5.0));
 }
@@ -142,6 +162,7 @@ vec3 skyAt(vec3 d) {
 // bright: a high luma skips most of the darkening.
 vec3 skyMirror(vec3 d) {
   vec3 n = normalize(d);
+  if (uSkyline > .5) return duskMirror(n);
   if (uHaveSky > 0.5) return textureLod(uSky, skyUV(n), 2.0).rgb;
   return skyRamp(skyT(n));
 }
@@ -177,6 +198,10 @@ vec3 wetAsphalt(vec3 col, vec3 wp, vec3 N, float wet, float sunVis) {
 // leaves. Bright lamps, the sun disc, and near-black ink stay. A pixel that was not
 // ink is not pushed under it.
 vec3 gradeInk(vec3 c, float sun) {
+  if (uSkyline > .5) {
+    vec3 key = mix(vec3(.85,.84,1.04),vec3(1.05,.97,.94),sun*(1.-uDay));
+    return c*key + vec3(.026,.023,.065)*(1.-smoothstep(.1,.52,c.g));
+  }
   float y = dot(c, vec3(0.299, 0.587, 0.114));
   float hold = smoothstep(0.08, 0.12, y) * (1.0 - smoothstep(0.30, 0.44, y));
   float day = clamp(uDay, 0.0, 1.0);
@@ -200,9 +225,10 @@ vec3 gradeInk(vec3 c, float sun) {
   return g;
 }
 // Haze in four print-like steps toward the sky's own colour in that direction
+float hazeWeight(float t) { return uSkyline > .5 ? t : comicPoster(t, 4.0); }
 vec3 fogMix(vec3 col, vec3 wp, float maxF) {
   vec3 v = normalize(wp - cameraPosition);
-  return mix(gradeInk(col, sunT(shadowDepthAt(wp))), skyHaze(v), comicPoster(fogAmount(wp) * maxF, 4.0));
+  return mix(gradeInk(col, sunT(shadowDepthAt(wp))), skyHaze(v), hazeWeight(fogAmount(wp) * maxF));
 }
 `;
 
@@ -471,6 +497,7 @@ vec3 wallColor(int k, float shop, float sd, float salt, float h1, float h2, floa
   float r = hash13(vec3(id.x * sub + (sub > 1.5 ? clamp(floor(ft.x * 2.0), 0.0, 1.0) : 0.0), id.y, sd * 0.618 + salt * 7.31));
   float rs = hash12(vec2(id.x, sd * 0.97 + salt * 3.1));
   float litP = clamp(((glassy ? mix(0.25, 0.52, h2) : mix(0.32, 0.62, h2)) + uFinale * 0.6) * (1.0 - 0.45 * vClog), 0.0, 0.95);
+  if (uSkyline > .5) litP *= mix(.55,1.,uFinale);
   float litR = litP;
   if (hl > 0.4) {
     float hz = hl < 0.6 ? hash12(vec2(id.y, sd * 3.3)) : hl < 0.75 ? hash12(vec2(id.x, sd * 5.7 + salt)) : hash12(floor(id / vec2(3.0, 2.0)) + sd * 9.1);
@@ -1007,6 +1034,29 @@ vec3 wallColor(int k, float shop, float sd, float salt, float h1, float h2, floa
   float spillA = nearWin * lit * inFloors * (1.0 - wmask) * detail;
   spillA *= mix(1.0, 0.28, smoothstep(0.15, 1.05, band));
   spill = vec4(1.55, 0.92, 0.42, clamp(spillA, 0.0, 1.0));
+  if (uSkyline > .5 && !street) {
+    // Model the lintels separately from the panes. The glass stays blue
+    // in direct light and the stone picks up the sunset at the cornice.
+    float rim = 1. - smoothstep(.23,.59,min(u,faceW-u));
+    float cap = smoothstep(0.,1.25,top-y);
+    float warm = smoothstep(18.,95.,y)*(1.-.83*uDay);
+    vec3 stone = mix(vec3(.43,.17,.135),vec3(.75,.69,.60),h3);
+    float masonry = (1.-wmask)*(.45+.45*rim)*upper;
+    // Keep the illustrated brick and room interiors sharp next to the wall.
+    float broad = smoothstep(4.,36.,dist);
+    masonry *= .26+.74*broad;
+    col = mix(col,stone*(.68+.18*L)+vec3(.08,.019,.105),masonry*warm);
+    col *= 1.-(.27*(1.-cap)+.16*(1.-smoothstep(.0,.17,1.-f.y))*detail)*upper;
+    vec3 win = vec3(.049,.06,.164)+vec3(.23,.27,.38)*(r*.7+.3*f.y);
+    col = mix(col,win,pane*detail*(.22+.41*broad));
+    // Recessed bays and slender stone uprights divide long bands of glass.
+    vec2 frame = smoothstep(vec2(.44)-aa,vec2(.44)+aa,abs(f-.5));
+    float bar = max(frame.x,frame.y*.70)*detail*upper;
+    bar *= (glassy || fullR) ? .46+.54*broad : .3*broad;
+    col += (stone*.41+vec3(.11,.05,.04))*bar*warm;
+    col += vec3(.19,.13,.112)*wmask*lit*detail*(.55+.45*broad);
+    col += vec3(.23,.103,.056)*warm*wmask*pow(max(0.,dot(reflect(-V,N),uSunDir)),9.);
+  }
   clay = mix(vec3(1.0), clayPrint, clamp(clayOn, 0.0, 1.0));
   return col;
 }
@@ -1073,6 +1123,11 @@ void main() {
   col *= 1.0 - fold * (1.0 - foldSun) * 0.16;
   col += vec3(1.0, 0.72, 0.39) * fold * foldSun * 0.22;
   if (lineY > 0.0) ink = max(ink, comicInk(abs(vW.y - lineY), wpx * 0.8));
+  if (uSkyline > .5) {
+    float fade = 1.-smoothstep(16.,158.,dist);
+    ink *= fade*.67;
+    fold *= fade;
+  }
   col = mix(col, INKC, ink);
   // The clay is printed on the graded wall, the way the awning is. The grade stays the paper:
   // violet at the dark end, teal in open shade, rose on the step, amber in the sun.
@@ -1089,7 +1144,17 @@ void main() {
   vec3 ambient = mix(vec3(.32,.055,.19),blue,.52+.48*crown);
   float pigment = (1.-smoothstep(.16,.63,value))*(1.-ink)*(.84-.36*vClog);
   vec3 paint = graded*vec3(.51,.54,.72) + ambient*(.46+value);
-  graded = mix(graded,paint,pigment);
+  if (uSkyline > .5) {
+    // Keep the painted brick, windows and luminous rooms. Fill their deep
+    // shadows from the blue sky and pick out sunset-facing stone piers.
+    float daylight = 1. - uDay*.75;
+    float direct = foldSun * daylight * (.68-.55*pane);
+    vec3 fill = mix(vec3(.075,.073,.158),vec3(.18,.17,.26),crown);
+    vec3 light = mix(fill,vec3(.98,.67,.46),direct);
+    graded = graded*(.71+.24*crown) + light*(.37+.29*crown)*(1.-ink);
+    graded += vec3(.125,.081,.098)*smoothstep(7.,108.,dist);
+    graded += vec3(.065,.061,.082)*smoothstep(.28,.65,value);
+  } else graded = mix(graded,paint,pigment);
 
   if (N.y > .5 && vFace.w > 0.) {
     // Staggered tar sheets with dry-brush flecks in the reflected sky.
@@ -1102,7 +1167,10 @@ void main() {
     float grazing = 1.-smoothstep(.08,.6,V.y);
     vec3 slate = vec3(.065,.05,.145)+vec3(.09,.087,.16)*sheen;
     slate += vec3(.14,.035,.068)*hash12(floor(slab))*.46;
-    slate += vec3(.74,.21,.135)*grazing*(.25+.75*sheen)*(1.-uDay);
+    if (uSkyline > .5) {
+      slate = slate*.69 + vec3(.138,.12,.20);
+      slate += vec3(.26,.152,.12)*grazing*(.25+.75*sheen)*(1.-uDay);
+    } else slate += vec3(.74,.21,.135)*grazing*(.25+.75*sheen)*(1.-uDay);
     graded = mix(graded,slate*(1.-joint*.78),.86*(1.-ink));
     // Contact under the shoes, lengthening away from the sun. Fade as
     // the feet leave the roof so the shadow never follows a high swing.
@@ -1132,7 +1200,11 @@ void main() {
   float slash = 1.-smoothstep(1.,2.,abs(mod(cut,48.)-16.));
   glass += vec3(.24,.18,.2)*slash*(.3+.7*horizon);
   float glaze = pane*(1.-ink)*(1.-.58*uDay)*(1.-smoothstep(74.,160.,dist));
-  graded = mix(graded,glass+graded*.33,glaze*.77);
+  if (uSkyline > .5) {
+    vec3 skyTint = duskMirror(reflect(-V,N));
+    glass = mix(blocks,skyTint*.53,horizon) + vec3(.13,.083,.075)*slash;
+    graded = mix(graded,glass+graded*.32,glaze*.52);
+  } else graded = mix(graded,glass+graded*.33,glaze*.77);
   vec3 rim = mix(vec3(1.,.23,.16),bounce,cool);
   // Painted end walls and recessed sign frames on selected faces. The
   // two gateway towers face down the first avenue and carry paired prints.
@@ -1161,11 +1233,15 @@ void main() {
   float air = 1.-exp(-.009*max(0.,dist-14.));
   vec3 haze = mix(vec3(.86,.27,.38),vec3(.36,.28,.66),smoothstep(0.,100.,vW.y));
   haze = mix(haze,vec3(.22,.22,.5),uDay);
-  graded = mix(graded,haze,air*(.87-.41*smoothstep(.48,.95,value)));
+  if (uSkyline > .5) {
+    float sunHalo = exp(-8.7*length(-V-uSunDir))*(1.-.74*uDay);
+    graded += vec3(.33,.153,.086)*sunHalo;
+    graded = mix(graded,vec3(.28,.235,.46),air*.21);
+  } else graded = mix(graded,haze,air*(.87-.41*smoothstep(.48,.95,value)));
   graded = mix(graded, graded * spill.rgb + vec3(0.07, 0.025, 0.0), spill.a * (1.0 - ink));
   vec3 shown = mix(graded, mix(awn.rgb, INKC, ink), awn.a);
   shown = mix(shown, mix(storey.rgb, INKC, ink), storey.a);
-  gl_FragColor = vec4(mix(shown, vFog.rgb, comicPoster(vFog.a, 4.0)), 1.0);
+  gl_FragColor = vec4(mix(shown, vFog.rgb, hazeWeight(vFog.a)), 1.0);
 }`;
 
 // The Needle, the Dome, the expressway and the King's perch: one mesh, a kind per vertex.
@@ -1557,7 +1633,7 @@ void main() {
   float pool = lampPool(vW.xz) * (1.0 - clamp(ink, 0.0, 1.0));
   graded = mix(graded, graded * vec3(1.55, 0.86, 0.36) + vec3(0.07, 0.025, 0.0), pool);
   vec3 hv = normalize(vW - cameraPosition);
-  gl_FragColor = vec4(mix(graded, skyHaze(hv), comicPoster(fogAmount(vW), 4.0)), 1.0);
+  gl_FragColor = vec4(mix(graded, skyHaze(hv), hazeWeight(fogAmount(vW))), 1.0);
 }`;
 
 // The lake: flat violet bands of mirror, inked wave strokes, the sun's road of light, print dots.
@@ -1613,6 +1689,12 @@ void main() {
   // dark dashes on the body, print dots in the deep water
   col = mix(col, vec3(0.05, 0.04, 0.2), st * (1.0 - road) * 0.75);
   col = mix(col, DOTC, comicDots(p, 2.4, 0.3) * (1.0 - fres) * 0.5);
+  if (uSkyline > .5) {
+    float spec = abs(ang + (st-.45)*.16);
+    float glint = exp(-spec*7.)*(.51+.43*st)+.27*exp(-spec*28.);
+    col = mix(vec3(.15,.18,.32),sky*.68,fres*.75) + .11*st;
+    col += vec3(.91,.68,.58)*glint*(1.-uDay*.78);
+  }
   // a pale lip of foam along the quay, with its ink line
   float qd = p.y - ${WORLD.shoreZ}.0;
   col = mix(col, vec3(0.95, 0.86, 0.82), 1.0 - smoothstep(0.9 - fp, 0.9 + fp, qd));
@@ -1635,6 +1717,29 @@ ${COMMON_FS}
 varying vec3 vW;
 void main() {
   vec3 d = normalize(vW - cameraPosition);
+  if (uSkyline > .5) {
+    // Skyline's sky, spun onto the actual city sun and projected onto
+    // a horizontal cloud deck. It stays continuous across the azimuth seam.
+    float h = max(d.y,0.), r = length(d-uSunDir);
+    vec2 ray = vec2(dot(d.xz,vec2(-uSunXZ.y,uSunXZ.x)),-dot(d.xz,uSunXZ));
+    vec2 uv = ray/(h+.075)*vec2(1.28,3.65);
+    uv.x += uTime*.011;
+    uv.y += .27*vnoise(uv*.48)+.55*ray.x;
+    float n = vnoise(uv)*.6+vnoise(uv*2.6)*.26+vnoise(uv*6.)*.11+vnoise(uv*17.)*.045;
+    float streak = smoothstep(.29,.41,n)*(1.-smoothstep(.42,.51,n));
+    vec3 c = mix(vec3(1.,.30,.42),vec3(.135,.21,.54),smoothstep(.035,.38,h));
+    c = mix(c,vec3(.07,.08,.29),smoothstep(.42,.95,h));
+    vec3 tint = mix(vec3(1.,.31,.38),vec3(.255,.14,.405),smoothstep(.39,.71,n+h*.27));
+    c = mix(c,tint,.84*smoothstep(.37,.58,n));
+    c += vec3(.27,.028,.062)*streak*(1.-smoothstep(.18,.46,h));
+    c = mix(c,c*vec3(.42,.61,1.)+vec3(.022,.035,.115),uDay);
+    c = mix(skyHaze(d)+vec3(.19,.074,.052)*(1.-uDay),c,smoothstep(.0,.135,h));
+    float core = 1.-smoothstep(.015,.021,r);
+    c += vec3(1.,.65,.4)*(.69*exp(-6.*r)+.61*exp(-27.*r))*(1.-.78*uDay);
+    c += vec3(3.5,2.6,1.7)*core*(1.-.96*uDay);
+    gl_FragColor = vec4(c,1.);
+    return;
+  }
   vec3 col = skyAt(d);
   if (uHaveSky > 0.5) {
     float el = asin(clamp(d.y, -1.0, 1.0)) * 0.7958; // 1 at the strip's top row
@@ -1705,7 +1810,7 @@ varying vec3 vC;
 varying float vPart;
 void main() {
   #ifdef OUTLINE
-  gl_FragColor = vec4(mix(INKC, vFog.rgb, comicPoster(vFog.a, 4.0) * 0.9), 1.0);
+  gl_FragColor = vec4(mix(INKC, vFog.rgb, hazeWeight(vFog.a) * 0.9), 1.0);
   return;
   #endif
   vec3 N = normalize(vN);
@@ -1728,7 +1833,7 @@ void main() {
   vec3 col = band < 1.0 ? mix(shd, mid, band) : mix(mid, lit, band - 1.0);
   float dw = 1.0 - clamp(band - 1.0, 0.0, 1.0);
   col = mix(col, DOTC, comicDots(vW.xz + vW.y * 0.5, 0.4, mix(0.6, 0.3, clamp(band, 0.0, 1.0))) * dw * 0.14);
-  gl_FragColor = vec4(mix(gradeInk(col, sunT(vDepth)), vFog.rgb, comicPoster(vFog.a, 4.0)), 1.0);
+  gl_FragColor = vec4(mix(gradeInk(col, sunT(vDepth)), vFog.rgb, hazeWeight(vFog.a)), 1.0);
 }`;
 
 // Cars and streetcars: they drive their lanes in the vertex shader, from uTime, with head and tail lights and an ink hull.
@@ -1785,7 +1890,7 @@ varying vec3 vC;
 varying float vPart;
 void main() {
   #ifdef OUTLINE
-  gl_FragColor = vec4(mix(INKC, vFog.rgb, comicPoster(vFog.a, 4.0) * 0.9), 1.0);
+  gl_FragColor = vec4(mix(INKC, vFog.rgb, hazeWeight(vFog.a) * 0.9), 1.0);
   return;
   #endif
   vec3 N = normalize(vN);
@@ -1823,7 +1928,7 @@ void main() {
   float front = step(0.5, vLN.x), back = step(0.5, -vLN.x);
   col = mix(col, vec3(1.0, 0.95, 0.7), light * front);
   col = mix(col, vec3(1.0, 0.1, 0.08), light * back);
-  gl_FragColor = vec4(mix(gradeInk(col, sunT(vDepth)), vFog.rgb, comicPoster(vFog.a, 4.0)), 1.0);
+  gl_FragColor = vec4(mix(gradeInk(col, sunT(vDepth)), vFog.rgb, hazeWeight(vFog.a)), 1.0);
 }`;
 
 // Roof props and curb furniture. aPart: 0 plain, 2 fan top, 3 wood staves, 4 leaves, 5 metal,
@@ -1940,7 +2045,7 @@ void main() {
   // thin things (masts, poles, tower legs, curb posts) take a dark rim where they turn away from the eye
   float rim = part == 5 || part == 7 || part >= 8 ? 1.0 - smoothstep(0.2, 0.5, abs(dot(N, normalize(cameraPosition - vW)))) : 0.0;
   col = mix(col, INKC, clamp(max(ink, rim * 0.8), 0.0, 1.0));
-  gl_FragColor = vec4(mix(gradeInk(col, sunT(vDepth)), vFog.rgb, comicPoster(vFog.a, 4.0)), 1.0);
+  gl_FragColor = vec4(mix(gradeInk(col, sunT(vDepth)), vFog.rgb, hazeWeight(vFog.a)), 1.0);
 }`;
 
 // Sidewalk steam. aP: x, y, z, phase. aS: size, rise, cycles per second, which puff.
@@ -2056,7 +2161,7 @@ void main() {
   } else {
     col = comicCelX(vec3(0.24, 0.24, 0.42), band, vec3(1.4, 1.1, 0.8), vec3(0.06, 0.025, 0.0));
   }
-  gl_FragColor = vec4(mix(gradeInk(col, sunT(shadowDepthAt(vW))), vFog.rgb, min(comicPoster(vFog.a, 4.0), 0.75)), 1.0);
+  gl_FragColor = vec4(mix(gradeInk(col, sunT(shadowDepthAt(vW))), vFog.rgb, min(hazeWeight(vFog.a), 0.75)), 1.0);
 }`;
 
 /* ---------------- the diorama (spec §9: shared geometry, a simple unlit material, no fog) ---------------- */
@@ -2327,7 +2432,7 @@ export function createCityView(renderer, scene, city, opts = {}) {
     uSunDir: { value: new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z) },
     uSunXZ: { value: new THREE.Vector2(SUN_DIR.x / sunLen, SUN_DIR.z / sunLen) },
     // the art (art/sky.webp, art/windows.webp) arrives later; until then (or if a file fails) the shaders draw the procedural look
-    uSky: { value: blankTex }, uHaveSky: { value: 0 },
+    uSkyline: { value: 0 }, uSky: { value: blankTex }, uHaveSky: { value: 0 },
     // the strip's sun sits at u = SKY_SUN_U: shift the azimuth so it lands on SUN_DIR
     uSkyU: { value: SKY_SUN_U - Math.atan2(-SUN_DIR.x, SUN_DIR.z) / (Math.PI * 2) },
     uMurals: { value: blankTex }, uHaveMurals: { value: 0 },
@@ -2341,7 +2446,7 @@ export function createCityView(renderer, scene, city, opts = {}) {
     uWater: { value: col3(COLORS.water) },
   };
   const pick = (...names) => Object.fromEntries(names.map((n) => [n, U[n]]));
-  const COMMON_U = ["uTime", "uDay", "uSunDir", "uSunXZ", "uFog", "uMap", "uMapBox", "uSky", "uHaveSky", "uSkyU", "uInkS"];
+  const COMMON_U = ["uTime", "uDay", "uSunDir", "uSunXZ", "uFog", "uMap", "uMapBox", "uSky", "uHaveSky", "uSkyU", "uInkS", "uSkyline"];
 
   // Height (G) and shadow height (R) over the city, 2 m per step. Filled by the build, uploaded once when done.
   const mapData = new Uint8Array(MAP.nx * MAP.nz * 2);
@@ -3510,8 +3615,11 @@ export function createCityView(renderer, scene, city, opts = {}) {
       nearProps(steamSet, camPos);
       // ink lines are a few pixels wide: a touch wider on the headset's finer pixels and on a big flat window
       renderer.getDrawingBufferSize(inkSize);
-      U.uInkS.value = renderer.xr.isPresenting ? 1.15 : clamp(inkSize.y / 540, 1, 1.5);
+      U.uInkS.value = renderer.xr.isPresenting ? 1.15 : clamp(inkSize.y / 540, 1, 1.5) * (U.uSkyline.value ? .64 : 1);
     },
+    // One shared uniform keeps the scene, its sky and the reflections in the
+    // same light. Switching back to the headset needs no material recompile.
+    setSkyline(on) { U.uSkyline.value = on ? 1 : 0; },
     setDistrictClog(id, v) { if (id >= 0 && id < 6) clogWant[id] = clamp(+v || 0, 0, 1); },
     setKing(v) { kingWant = clamp(+v || 0, 0, 1); },
     setFinale(v) { finaleWant = clamp(+v || 0, 0, 1); },

@@ -285,6 +285,10 @@ export function createDesktop(canvas, camera, settings) {
     // a finger holds that plunger down now (its rope does not let go by itself), and a held finger lifted this frame (let go)
     inp.phoneHeld = phone.presses;
     inp.phoneLetGo = phone.lets;
+    inp.phoneFlip = phone.flips;
+    inp.phoneTwist = phone.twists;
+    inp.phonePad = phone.padSide ?? -1;
+    inp.phoneSteer = phone.steer ?? 0;
     // look: the mouse (locked, or the free cursor in play) and the pad's right stick
     let turn = -dx * SENS + phone.turn, dp = -dy * SENS + phone.pitch;
     dx = dy = 0;

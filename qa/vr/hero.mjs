@@ -101,10 +101,10 @@ try {
     const geo = G.scene.getObjectByName("hero:outline").geometry;
     const kit = G.scene.getObjectByName("hero:read");
     return { painted: G.view.art.murals, detail: kit?.geometry.attributes.position.count,
-      width: geo.boundingBox.max.x-geo.boundingBox.min.x, tailored: geo.attributes.position.array instanceof Float32Array };
+      height: geo.boundingBox.max.y-geo.boundingBox.min.y, width: geo.boundingBox.max.x-geo.boundingBox.min.x, tailored: geo.attributes.position.array instanceof Float32Array };
   });
-  check(outfit.painted && outfit.tailored && outfit.detail > 600 && outfit.width > 1.7 && outfit.width < 2,
-    "painted facades and fitted outfit load with the original hand span", outfit);
+  check(outfit.painted && outfit.tailored && outfit.detail > 600 && outfit.width > 1.7 && outfit.width < 2 && Math.abs(outfit.height-2) < .01,
+    "painted facades and fitted outfit load with the original hand span and sole height", outfit);
   check(info0.parent, "the flat camera is a child of the scene, not of the rig");
 
   /* ---- third person by default ---- */
@@ -121,10 +121,22 @@ try {
     check(Math.abs(f.pitch - (-20 * Math.PI) / 180) < 0.02, "the default view looks down 20 degrees", f.pitch);
     check(Math.abs(f.dist - 4.5) < 0.15, "the spring arm is 4.5 m long at rest", f.dist);
   }
-  // the hero draws: red jersey pixels near the hero's chest on screen
-  // the hero draws: red jersey pixels on its back
-  const px = await page.evaluate(() => __h.px(__h.torso()).filter(([r, g, b]) => r > 120 && r > g * 1.6 && r > b * 1.6).length);
-  check(px >= 6, "the hero is drawn (red jersey pixels on its back: " + px + " of 30)", px);
+  // The updated jacket has a light wing crest on dark fabric. Check
+  // visible contrast and confirm that the pixels come from the figure.
+  const jacket = await page.evaluate(() => {
+    const samples = __h.torso(), visible = __h.px(samples);
+    const was = G.hero.root.visible;
+    G.hero.root.visible = false;
+    const background = __h.px(samples);
+    G.hero.root.visible = was;
+    const cloth = visible.filter(([r,g,b], i) => {
+      const [R,G,B] = background[i];
+      return Math.abs(r-R) + Math.abs(g-G) + Math.abs(b-B) > 35;
+    });
+    return { changed: cloth.length, dark: cloth.filter(([r,g,b]) => r+g+b < 275).length,
+      light: cloth.filter(([r,g,b]) => r+g+b > 435).length };
+  });
+  check(jacket.changed >= 12 && jacket.dark >= 6 && jacket.light >= 1, "dark jacket and pale crest draw over the city", jacket);
   const head = await page.evaluate(() => { const v = G.hero.head.clone().project(G.camera); return { x: v.x, y: v.y, z: v.z }; });
   // the hero stands in the lower middle of the view and the aim (the middle of the screen) is over its head
   check(Math.abs(head.x) < 0.2 && head.y > -0.35 && head.y < -0.03 && head.z < 1, "the hero's head is a little below the middle of the view, under the aim", head);
@@ -405,10 +417,10 @@ try {
   await reset(page);
   await step(page, 150);
   f = await flat(page);
-  check(Math.abs(f.fov - 70) < 0.6, "the field of view is 70 degrees at rest", f.fov);
+  check(Math.abs(f.fov - 62) < 0.6, "the chase lens is 62 degrees at rest", f.fov);
   await page.evaluate(() => { const s = G.city.start; G.test.teleport(s.x, s.y + 60, s.z); const P = G.P; P.onGround = false; P.frozen = true; P.vel.x = 32; P.vel.y = 0; P.vel.z = 0; __h.step(150); });
   f = await flat(page);
-  check(f.fov > 84 && f.fov <= 88.5, "and widens toward 88 degrees at 32 m/s", f.fov);
+  check(Math.abs(f.fov - (62 + 12*22/26)) < .6, "and widens to 72 degrees at 32 m/s", f.fov);
   await reset(page);
 
   /* ---- the view turns toward your travel while you swing, but not right after you looked ---- */
@@ -571,7 +583,7 @@ try {
   const without = await page.evaluate(() => __h.draw());
   await page.evaluate(() => G.hero.setVisible(true));
   check(withHero.calls - without.calls >= 1 && withHero.calls - without.calls <= 4, "the hero and its outline are at most 4 draw calls (" + (withHero.calls - without.calls) + ")", { withHero, without });
-  check(withHero.tris - without.tris > 5000 && withHero.tris - without.tris <= 26000, "and about 25k triangles with the outline (" + (withHero.tris - without.tris) + ")", { withHero, without });
+  check(withHero.tris - without.tris > 5000 && withHero.tris - without.tris <= 28000, "and under 28k triangles with the hood and outline (" + (withHero.tris - without.tris) + ")", { withHero, without });
   check(withHero.calls <= 120, "the whole frame stays under 120 draws (" + withHero.calls + ")", withHero);
 
   /* ---- leaving flat play gives the camera back to the rig; coming back turns the chase view on again ---- */

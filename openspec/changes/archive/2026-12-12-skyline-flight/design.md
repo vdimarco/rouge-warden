@@ -1,0 +1,2 @@
+## Approach
+Use one recycled district with procedural window materials, sunset sky and aerial perspective. Adapt the distance extinction idea from [GPU Gems 2 chapter 16](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-16-accurate-atmospheric-scattering) to a cheap exponential blend into sun-facing haze. Pitch follows vertical speed. The existing skeleton poses against a moving tether. Keep the original mission renderer separate to protect VR performance.

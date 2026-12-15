@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#15132d" />
+  <title>Skyline Swing · In Full Swing</title>
+  <link rel="preload" href="/wild/models/crew5.glb" as="fetch" crossorigin />
+  <style>
+    @font-face {
+      font-family: Bangers;
+      src: url(fonts/bangers-400.woff2) format("woff2");
+      font-display: swap;
+    }
+    @font-face {
+      font-family: Barlow;
+      src: url(fonts/barlow-condensed-700.woff2) format("woff2");
+      font-display: swap;
+    }
+    :root {
+      color-scheme: dark;
+      --sun: #ffdf78;
+      --gold: #ffb44d;
+      --ink: #100f25;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #171127;
+      color: #fff;
+      font:
+        16px Barlow,
+        system-ui;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+    #load {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      pointer-events: none;
+      z-index: 2;
+      font:
+        clamp(40px, 8vw, 84px) Bangers,
+        sans-serif;
+      background: radial-gradient(ellipse at 53% 68%, #ffb779 0%, #c23752 12%, #482654 38%, #14112e 80%);
+      text-shadow: 4px 4px var(--ink);
+      transition: opacity 0.26s;
+    }
+    #load span {
+      transform: rotate(-5deg);
+      color: var(--sun);
+    }
+    #load[hidden] {
+      display: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100dvh;
+      touch-action: none;
+    }
+    button,
+    a {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      text-decoration: none;
+      min-height: 44px;
+      border: 0;
+      background: none;
+      padding: 0;
+      touch-action: manipulation;
+    }
+    button:focus-visible,
+    a:focus-visible {
+      outline: 3px solid #7af6ff;
+      outline-offset: 2px;
+    }
+    #cityPlay {position:fixed;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));padding:0 14px;border-radius:24px;background:#16112f99;gap:7px;color:#fff3ce;font-size:16px}
+    #pause {
+      position: fixed;
+      right: max(10px, env(safe-area-inset-right));
+      top: max(10px, env(safe-area-inset-top));
+      width: 44px;
+      opacity: 0.6;
+      border-radius: 50%;
+      background: #17112e80;
+    }
+    #pause:hover,
+    #pause:focus-visible {
+      opacity: 1;
+    }
+    #guidance,
+    #cue,
+    #praise {
+      position: fixed;
+      pointer-events: none;
+      left: 50%;
+      text-align: center;
+      text-shadow:
+        0 2px 3px #090421,
+        0 0 10px #090421;
+      white-space: nowrap;
+    }
+    #guidance {
+      bottom: max(6%, calc(env(safe-area-inset-bottom) + 6px));
+      transform: translateX(-50%);
+      font-size: clamp(15px, 4.5vw, 19px);
+      letter-spacing: 0.02em;
+      transition: opacity 0.4s;
+    }
+    #guidance b {
+      color: var(--sun);
+      font-weight: 400;
+    }
+    #cue {
+      top: 72%;
+      width: 130px;
+      transform: translate(-50%, -50%);
+      text-transform: uppercase;
+      font:
+        20px Bangers,
+        sans-serif;
+      letter-spacing: 0.07em;
+    }
+    #cue svg {
+      width: 100%;
+      display: block;
+      overflow: visible;
+      filter: drop-shadow(0 1px 3px #140d2f);
+    }
+    #cue.ready {
+      color: var(--sun);
+    }
+    #praise {
+      top: 21%;
+      transform: translate(-50%, -50%) rotate(-5deg);
+      font:
+        clamp(25px, 6svh, 40px) Bangers,
+        sans-serif;
+      letter-spacing: 0.05em;
+      color: var(--sun);
+    }
+    #praise small {
+      display: block;
+      color: white;
+      font:
+        16px Barlow,
+        sans-serif;
+      letter-spacing: 0.09em;
+    }
+    @keyframes snap {
+      0% {
+        opacity: 0;
+        scale: 0.8;
+      }
+      12%,
+      61% {
+        opacity: 1;
+        scale: 1;
+      }
+      100% {
+        opacity: 0;
+        translate: 0 -13px;
+      }
+    }
+    dialog {
+      color: white;
+      border: 1px solid #fbe8ff45;
+      background: linear-gradient(155deg, #332343fa, #14142dfc 68%);
+      padding: 24px;
+      width: min(92vw, 376px);
+      max-height: 94dvh;
+      border-radius: 20px;
+      box-shadow: 0 18px 64px #09082177;
+    }
+    dialog::backdrop {
+      background: #1009217d;
+      backdrop-filter: blur(5px);
+    }
+    h1 {
+      font:
+        42px/0.98 Bangers,
+        sans-serif;
+      letter-spacing: 0.025em;
+      margin: 4px 0 13px;
+      transform: rotate(-2deg);
+    }
+    h1 span {
+      color: var(--sun);
+    }
+    #stats {
+      color: var(--sun);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      font-size: 15px;
+    }
+    dialog p {
+      font: 14px/1.5 system-ui;
+      color: #eee5ff;
+      margin: 12px 0;
+    }
+    .settings,
+    .actions {
+      display: grid;
+      gap: 8px;
+      grid-template-columns: 1fr 1fr;
+    }
+    .settings button,
+    .actions a,
+    .actions button {
+      border: 1px solid #d9c6ff33;
+      border-radius: 9px;
+      background: #f1eaff0a;
+      font-size: 17px;
+    }
+    .settings button[aria-pressed="true"] {
+      color: #ffe6a1;
+    }
+    #resume {
+      background: linear-gradient(110deg, var(--sun), var(--gold));
+      border: none;
+      color: var(--ink);
+      font:
+        24px Bangers,
+        sans-serif;
+      letter-spacing: 0.06em;
+      grid-column: 1/-1;
+    }
+    .actions {
+      margin-top: 14px;
+    }
+    @media (max-height: 485px) and (min-width: 560px) {
+      dialog {
+        width: min(92vw, 660px);
+        padding: 18px 22px;
+      }
+      dialog[open] {
+        display: grid;
+        grid-template-columns: 1fr 0.86fr;
+        align-items: center;
+        gap: 26px;
+      }
+      h1 {
+        font-size: 38px;
+      }
+      dialog p {
+        margin: 8px 0;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #guidance {
+        transition: none;
+      }
+    }
+  </style>
+  <script type="importmap">
+    { "imports": { "three": "./lib/three.module.min.js", "three/addons/": "./lib/addons/" } }
+  </script>
+  <div id="load" role="status" aria-label="Loading Skyline Swing"><span>SKYLINE SWING</span></div>
+  <canvas aria-label="Skyline Swing. Hold to swing, release on gold. Swipe up for a flip."></canvas>
+  <a id="cityPlay" href="./">↗ Play city</a>
+  <button id="pause" aria-label="Pause">
+    <svg width="16" height="18" fill="currentColor" viewBox="0 0 16 18" aria-hidden="true">
+      <path d="M2 1h4v16H2zm8 0h4v16h-4z" />
+    </svg>
+  </button>
+  <div id="prompts">
+    <div id="guidance">Hold to swing &nbsp; · &nbsp; Drag to steer &nbsp; · &nbsp; <b>Release on gold</b></div>
+    <div id="cue" hidden>
+      <svg viewBox="0 0 130 28" aria-hidden="true">
+        <path d="M4 5 Q65 35 126 5" fill="none" stroke="#130e26a6" stroke-width="6" stroke-linecap="round" />
+        <path d="M4 5 Q65 35 126 5" fill="none" stroke="#f6e9ff99" stroke-width="2" stroke-linecap="round" />
+        <path
+          d="M4 5 Q65 35 126 5"
+          fill="none"
+          stroke="#ffd054"
+          stroke-width="4"
+          stroke-linecap="round"
+          pathLength="100"
+          stroke-dasharray="22 100"
+          stroke-dashoffset="-72"
+        />
+        <circle id="needle" cx="4" cy="5" r="4.5" stroke="#201333" stroke-width="1.5" fill="white" />
+      </svg>
+      <span>Hold</span>
+    </div>
+    <div id="praise" hidden></div>
+  </div>
+  <dialog aria-labelledby="title">
+    <section>
+      <h1 id="title">Skyline <span>Swing</span></h1>
+      <div id="stats"></div>
+      <p>Hold to swing. Let go when the line turns gold to gain speed and build a streak.</p>
+      <p id="moves">Drag sideways to twist or swipe up as you release to flip. Auto-catch keeps you flying.</p>
+    </section>
+    <section>
+      <div class="settings">
+        <button id="sound">Sound</button>
+        <button id="hints">Prompts</button>
+      </div>
+      <div class="actions">
+        <button id="resume" autofocus>Resume</button>
+        <a href="./skyline.html">Restart</a>
+        <a href="./">Main menu</a>
+      </div>
+    </section>
+  </dialog>
+  <script type="module" src="js/skyline.js"></script>
+</html>

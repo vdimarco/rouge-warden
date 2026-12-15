@@ -1,0 +1,2 @@
+## Approach
+Use continuous joint targets with separate timing for the shoulders, hips and feet. Sample the strand along a sagging curve with width derived from viewport scale as in [Three LineMaterial](https://threejs.org/docs/pages/LineMaterial.html). Use a downsampled glow buffer inspired by [LearnOpenGL bloom](https://learnopengl.com/Guest-Articles/2022/Phys.-Based-Bloom) with a bounded mobile pixel budget.

@@ -285,6 +285,9 @@ body:has(#phoneControls:not([hidden])) .fs-sub { max-width:calc(100vw - 16px); p
   .phone-bottom { left:auto; width:176px; bottom:12px; }
   .phone-hint { font-size:14px; }
 }
+.menu a.skylineLink { display:flex; align-items:center; justify-content:center; gap:11px; width:min(100%,390px); min-height:44px; padding:4px; text-transform:uppercase; text-decoration:none; font:24px/1 "Bangers",sans-serif; letter-spacing:.045em; color:#fff6dd; background:linear-gradient(107deg,#641b63,#cf1851 57%,#792052); border:2px solid #ffcc71; box-shadow:3px 4px var(--ink); transform:skew(-5deg); text-shadow:1px 2px #370b33; }
+.menu a.skylineLink svg { color:#ffda79; width:26px; }
+.menu a.skylineLink:is(:hover,:focus-visible) { background:#b41144; outline:2px solid white; outline-offset:2px; }
 /* Touch title: reserve the middle of the artwork for the swing. */
 body[data-device="touch"] #title {
   padding:calc(var(--sat) + 4vh) max(20px,env(safe-area-inset-right)) calc(var(--sab) + 18px) max(20px,env(safe-area-inset-left));
@@ -308,6 +311,13 @@ body[data-device="touch"] #touchNote { font-size:16px; padding:1px; color:var(--
   body[data-device="touch"] .bottom { width:44%; gap:6px; }
   body[data-device="touch"] .menu { gap:10px; }
   body[data-device="touch"] .stage .tone { background:linear-gradient(90deg,transparent 36%,#100921bd); }
+}
+
+@media (orientation:landscape) and (max-height:360px) {
+  body[data-device="touch"] #title { padding-block: max(8px,var(--sat)) max(8px,var(--sab)); }
+  body[data-device="touch"] #playFlat { min-height:48px; font-size:22px; padding:4px 6px; }
+  body[data-device="touch"] .bottom { width:48%; }
+  body[data-device="touch"] .bottom footer,body[data-device="touch"] #touchNote { font-size:13px; }
 }
 
 /* Group touch actions and counters at opposite edges in landscape. */
@@ -383,12 +393,37 @@ body:has(#phoneControls:not([hidden])) #actHud .energy { width:90px; height:9px;
 
 /* How to play: the section for the device in use comes first (main.js sets body[data-device]) */
 body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mouse"] .cols section[data-for="mouse"], body[data-device="pad"] .cols section[data-for="pad"] { order:-1; }
+#launchCue,#launchPraise{position:fixed;z-index:6;left:50%;top:66%;transform:translate(-50%,-50%) rotate(-3deg);color:#ffdb65;white-space:nowrap;font:clamp(22px,4.5vh,34px)/1 Bangers,sans-serif;letter-spacing:.04em;pointer-events:none;text-transform:uppercase;-webkit-text-stroke:3px #21102f;paint-order:stroke fill;text-shadow:0 3px 4px #281639}
+#launchCue {transform:translate(-50%,-50%);text-align:center;font-size:clamp(18px,3vh,24px);color:#fff8eb}
+#launchCue svg {display:block;width:clamp(88px,14vh,124px);margin:0 auto 1px;-webkit-text-stroke:0}
+#launchCue.ready {color:#ffdb65;text-shadow:0 1px 4px #180824,0 0 10px #ffad3c}
+#launchPraise{top:35%;color:#fff3b0}
 </style>
+<link rel="stylesheet" href="./mission-controls.css">
 </head>
 <body data-mode="title">
 <div id="view" aria-hidden="true"></div>
 <p class="look-hint" id="lookHint" role="status" hidden><b>Click to look around</b><small>Or hold the pointer at an edge to turn.</small></p>
 
+<div id="launchCue" hidden>
+      <svg viewBox="0 0 130 28" aria-hidden="true">
+        <path d="M4 5 Q65 35 126 5" fill="none" stroke="#130e26a6" stroke-width="6" stroke-linecap="round" />
+        <path d="M4 5 Q65 35 126 5" fill="none" stroke="#f6e9ff99" stroke-width="2" stroke-linecap="round" />
+        <path
+          d="M4 5 Q65 35 126 5"
+          fill="none"
+          stroke="#ffd054"
+          stroke-width="4"
+          stroke-linecap="round"
+          pathLength="100"
+          stroke-dasharray="22 100"
+          stroke-dashoffset="-72"
+        />
+        <circle id="launchNeedle" cx="4" cy="5" r="4.5" stroke="#201333" stroke-width="1.5" fill="white" />
+      </svg>
+      <span>Hold</span>
+    </div>
+<div id="launchPraise" hidden></div>
 <main id="title">
   <!-- The art replaces the live city behind the title: main.js stops drawing the city once data-art is set on <html> -->
   <div class="stage" aria-hidden="true">
@@ -413,6 +448,7 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
       <button type="button" class="btn primary" id="enterVR" data-enter hidden>ENTER VR</button>
       <button type="button" class="btn flat" id="playFlat" data-enter data-label-touch="PLAY WITH TOUCH" disabled>PLAY ON THIS SCREEN</button>
       <button type="button" class="btn flat" id="playMouse" data-enter hidden disabled>PLAY WITH MOUSE AND KEYBOARD</button>
+      <a class="skylineLink" href="./skyline.html"><svg width="32" height="24" viewBox="0 0 32 24" fill="currentColor" aria-hidden="true"><path d="M0 1L16 10L32 1L16 17ZM6 12L16 19L26 12L16 24Z"/></svg> Skyline Ride</a>
       <div class="row">
         <button type="button" class="btn" id="howBtn">HOW TO PLAY</button>
         <button type="button" class="btn" id="comfortBtn">COMFORT</button>
@@ -488,6 +524,7 @@ body[data-device="touch"] .cols section[data-for="touch"], body[data-device="mou
     <section data-for="touch">
       <h3>Phone and touch</h3>
       <ul>
+        <li>Hold SWING and slide sideways to steer with one thumb. Release on gold for a boost. Swipe up as you release for a flip.</li>
         <li>Left thumb: put it anywhere on the left side and drag to walk. Push it to the edge to run. In the air it steers, on a wall it climbs, and in a car it drives.</li>
         <li>Right thumb: tap the right side to swing. Tap a building, or tap anywhere and the game picks the building the ring marks. Tap again before you land to swing on.</li>
         <li>Tap, and the rope lets go by itself and flings you on. Hold your thumb down, and the rope holds until you lift it. Then it flings you on.</li>

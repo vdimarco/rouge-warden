@@ -1,0 +1,266 @@
+/* Touch play keeps the camera and target unobstructed between the thumbs.
+   Hidden controls remain out of the hit map via the page's [hidden] rule. */
+body:has(#phoneControls:not([hidden])) {
+  --flight-glass: #100e25cb;
+  --flight-line: #fff1d974;
+  --flight-gold: #ffdd7c;
+  --flight-shade: 0 3px 10px #1209205e, inset 0 1px #ffffff18;
+  --thumb-bottom: calc(68px + var(--sab));
+  --thumb-right: max(18px, env(safe-area-inset-right));
+  --swing-size: 78px;
+  --assist-size: 58px;
+}
+#phoneControls .phone-top button {
+  background: var(--flight-glass);
+  border: 1px solid var(--flight-line);
+  color: #fffaee;
+  box-shadow: var(--flight-shade);
+  border-radius: 15px;
+}
+#phoneControls .phone-top button.on,
+body[data-view="first"] #phoneControls .phone-top .phone-view {
+  color: #201229;
+  border-color: #ffeeb0;
+  background: var(--yellow);
+}
+#phoneControls .phone-stick {
+  border: 2px solid var(--flight-line);
+  background: radial-gradient(circle,#100e2533 45%,#100e25a6);
+  box-shadow: var(--flight-shade);
+}
+#phoneControls .phone-stick.idle {
+  bottom: var(--thumb-bottom);
+  width: var(--swing-size);
+  height: var(--swing-size);
+  opacity: .88;
+}
+#phoneControls .phone-stick i {
+  border: 1px solid #fff1c0;
+  background: #ffdf7ad6;
+  box-shadow: 0 2px 8px #11091966;
+}
+#phoneControls .phone-stick.idle i {
+  background: #fff7e75c;
+  border-color: #fff9eacc;
+}
+#phoneControls .phone-stick.idle::after {
+  font: 700 13px/1 var(--ui);
+  color: white;
+  letter-spacing: .12em;
+}
+#phoneControls button.phone-swing,
+#phoneControls button.phone-launch,
+#phoneControls .phone-climb button,
+body:has(#phoneControls:not([hidden])) #actTouch button {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  padding: 0;
+  width: var(--assist-size);
+  height: var(--assist-size);
+  min-width: 48px;
+  min-height: 48px;
+  top: auto;
+  bottom: var(--thumb-bottom);
+  right: calc(var(--thumb-right) + var(--swing-size) + 10px);
+  border-radius: 50%;
+  color: #fff9ee;
+  background: var(--flight-glass);
+  border: 1.5px solid #fff2dba8;
+  font: 700 14px/1 var(--ui);
+  letter-spacing: .05em;
+  box-shadow: var(--flight-shade);
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#phoneControls .phone-climb { inset: auto; bottom: 0; right: 0; }
+#phoneControls button.phone-swing {
+  width: var(--swing-size);
+  height: var(--swing-size);
+  right: var(--thumb-right);
+  background: linear-gradient(155deg,#272045df,#180e26eb);
+  color: var(--flight-gold);
+  border: 2px solid currentColor;
+  font: 400 19px/1 var(--comic);
+  letter-spacing: .06em;
+}
+#phoneControls :is(.phone-launch,.phone-climb,.phone-swing) svg {
+  width: 21px;
+  height: 21px;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  pointer-events: none;
+}
+#phoneControls button.phone-swing svg { width: 32px; height: 29px; }
+#phoneControls.holding:not(.gold) button.phone-swing { background: #5c3628e0; color: #ffe6ae; border-color: #fff5bf; }
+#phoneControls:not(.holding) button.phone-swing:active,
+#phoneControls button.phone-launch:active,
+#phoneControls .phone-climb button:active,
+body:has(#phoneControls:not([hidden])) #actTouch button.on {
+  background: var(--flight-gold);
+  color: #211329;
+  border-color: #fff6c5;
+  box-shadow: 0 0 20px #ffb45488, inset 0 0 0 3px #ffbe52;
+}
+body:has(#phoneControls:not([hidden])) #actTouch .car,
+body:has(#phoneControls:not([hidden])) #actTouch :is(.dodge,.throw) {
+  bottom: calc(var(--thumb-bottom) + var(--swing-size) + 10px);
+  right: var(--thumb-right);
+}
+body:has(#phoneControls:not([hidden])) #actTouch :is(.dodge,.throw) {
+  right: calc(var(--thumb-right) + var(--assist-size) + 10px);
+  color: var(--flight-gold);
+}
+body:has(#phoneControls:not([hidden])) #actTouch .dodge {
+  color: white;
+  background: #b42141e6;
+}
+body:has(#phoneControls:not([hidden])) #actTouch .glide::before {
+  background: currentColor;
+  margin: 0 0 3px;
+  width: 27px;
+  height: 11px;
+}
+body:has(#phoneControls:not([hidden])) #fsHud .fs-top {
+  background: var(--flight-glass);
+  border: 1px solid #fff4db4d;
+  border-radius: 12px;
+  box-shadow: var(--flight-shade);
+}
+body:has(#phoneControls:not([hidden])) #fsHud .fs-sub,
+#phoneControls .phone-hint {
+  color: #fff8eb;
+  background: var(--flight-glass);
+  border: 1px solid #fff3de30;
+  border-radius: 12px;
+  box-shadow: 0 2px 5px #1209205e, inset 0 1px #ffffff18;
+  transform: none;
+}
+body:has(#phoneControls:not([hidden])) #fsHud .fs-sub {
+  box-shadow: 0 2px 2px #1209205e, inset 0 1px #ffffff18;
+  padding: 5px 13px;
+  color: var(--flight-gold);
+  font: 700 clamp(15px,4vw,18px)/1.14 var(--ui);
+  letter-spacing: .02em;
+  text-transform: none;
+}
+#phoneControls .phone-rush {
+  background: linear-gradient(90deg,#ffb45659,transparent 6%,transparent 94%,#ff6e7259);
+}
+#phoneControls .phone-touch {
+  background: #16112455;
+  border: 2px solid #fffaebcc;
+}
+#phoneControls .phone-touch[data-mode=rope] {
+  border-color: var(--flight-gold);
+  background: #ffcb5857;
+  box-shadow: 0 0 16px #ffc76465;
+}
+#phoneControls .phone-touch[data-mode=look] { border-color: #a4ebff; }
+#phoneControls .phone-coach {
+  bottom: calc(var(--thumb-bottom) + var(--swing-size) + 16px);
+}
+#phoneControls .phone-coach p {
+  border: 1px solid var(--flight-line);
+  border-radius: 12px;
+  background: var(--flight-glass);
+  width: clamp(104px, 31vw, 135px);
+  font-size: 14px;
+  padding: 8px 9px;
+}
+#phoneControls .phone-coach b { color: var(--flight-gold); }
+#phoneControls:has(.phone-coach:not([hidden])) .phone-stick.idle { opacity: .85; }
+body:has(#phoneControls:not([hidden])) #actHud .energy {
+  background: var(--flight-glass);
+  border: 1px solid #ffefce8a;
+  border-radius: 8px;
+  box-shadow: 0 2px 5px #110b20a1;
+}
+@media (orientation: portrait) {
+  #phoneControls .phone-coach p:first-child { width: clamp(86px, 23vw, 130px); }
+}
+@media (orientation: landscape) {
+  body:has(#phoneControls:not([hidden])) {
+    --thumb-bottom: calc(58px + var(--sab));
+    --swing-size: 70px;
+    --assist-size: 54px;
+  }
+  #phoneControls .phone-bottom {
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(350px, calc(100vw - 290px));
+    right: auto;
+  }
+  #phoneControls .phone-coach {
+    left: calc(max(20px,env(safe-area-inset-left)) + var(--swing-size) + 12px);
+    right: calc(var(--thumb-right) + var(--swing-size) + var(--assist-size) + 22px);
+    bottom: var(--thumb-bottom);
+  }
+  #phoneControls .phone-coach p { width: clamp(94px, calc(42vw - 144px), 152px); }
+}
+@media (max-height: 360px), (max-width: 345px) {
+  body:has(#phoneControls:not([hidden])) {
+    --swing-size: 62px;
+    --assist-size: 50px;
+    --thumb-right: max(12px,env(safe-area-inset-right));
+  }
+  #phoneControls button.phone-swing svg { width: 26px; height: 23px; }
+  #phoneControls button.phone-swing { font-size: 17px; }
+  #phoneControls .phone-coach p { font-size: 13px; }
+  #phoneControls .phone-hint { font-size: 13px; }
+}
+#phoneControls.gold button.phone-swing {
+  background: #ffe676;
+  color: #281627;
+  border-color: #fffdec;
+  box-shadow: 0 0 0 5px #ffdb616b, 0 0 26px 6px #ffab3d99, inset 0 0 0 3px #ffbf4c;
+}
+
+/* Keep the mission visible beside the hero, above the two thumb zones. */
+body:has(#phoneControls:not([hidden])) #actGoal {
+  box-sizing: border-box;
+  width: 94px;
+  padding: 5px 3px;
+  border: 1px solid #ffe6a452;
+  border-radius: 10px;
+  color: var(--flight-gold);
+  background: var(--flight-glass);
+  box-shadow: var(--flight-shade);
+  white-space: normal;
+}
+body:has(#phoneControls:not([hidden])) #actGoal b { font-size: 17px; }
+body:has(#phoneControls:not([hidden])) #actGoal small {
+  margin: 2px auto;
+  font: 700 13px/1.06 var(--ui);
+  letter-spacing: 0;
+  color: white;
+}
+body:has(#phoneControls:not([hidden])) #actGoal small.closing { color:#9effcb; }
+body:has(#phoneControls:not([hidden])) #actGoal small.behind { color:#ffad99; }
+body:has(#phoneControls:not([hidden])) #actGoal.off .arr { font-size: 13px; }
+body:has(#phoneControls:not([hidden])) #actGoal:not(.off)::after { border-top-color:var(--flight-gold); }
+body:has(#phoneControls:not([hidden])) #fsHud .fs-toast {
+  padding: 5px 10px;
+  background: #20152ae0;
+  border: 1px solid #ffde8088;
+  box-shadow: 0 2px 2px #1209205e;
+  border-radius: 9px;
+  color: #fff5d3;
+  font: 700 clamp(14px, 3.7vw, 16px)/1.15 var(--ui);
+  text-transform: none;
+  transform: none;
+}
+body.in-flight:has(#phoneControls:not([hidden])) #launchCue { top: 75%; }
+body.in-flight:has(#phoneControls:not([hidden])) #launchPraise { top: 32%; }
+#phoneControls .phone-target.arrow[data-kind="swing"] polygon { transform: scale(.68); }
+body.in-flight #phoneControls .phone-target.arrow[data-kind="swing"] { opacity: .6; }
+body.in-flight:has(.fs-sub.on) #phoneControls:not(.holding) .phone-hint { opacity: 0; }
+@media (max-height: 500px) {
+  body.in-flight:has(#phoneControls:not([hidden])) #launchPraise { top: 68%; }
+  body.in-flight:has(#phoneControls:not([hidden])) #launchCue { top: 76%; }
+}

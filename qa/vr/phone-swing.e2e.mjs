@@ -63,7 +63,7 @@ try {
   assert(run.mean >= 15, 'taps alone average at least 15 m/s: ' + JSON.stringify(run));
   assert(run.dist >= 140, 'taps alone cover at least 140 m in 12 s: ' + JSON.stringify(run));
   assert(run.flings >= 1 && run.pressedAfterFling === 'false', 'the rope lets go by itself and the panel shows no plunger holding: ' + JSON.stringify(run));
-  assert(run.wide > 85 && run.rush > 0.5, 'the view widens and the speed lines show at speed: ' + JSON.stringify(run));
+  assert(run.wide > 79 && run.wide < 92 && run.rush > 0.5, 'the view widens and the speed lines show at speed: ' + JSON.stringify(run));
   assert.equal(run.dead, null);
   console.log('PASS taps alone chain fast swings', JSON.stringify({ mean: +run.mean.toFixed(1), max: +run.max.toFixed(1), dist: Math.round(run.dist), flings: run.flings, fov: Math.round(run.wide), rush: run.rush }));
 

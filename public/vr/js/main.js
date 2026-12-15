@@ -19,6 +19,7 @@ import { createPortal } from "./portal.js";
 import { createAudio } from "./audio.js";
 import { VERSE, createMotion } from "./motion.js";
 import { createFX, createShoeInk } from "./fx.js";
+import { createFlightMoves, arcProgress, drawNeedle } from "./skyline-moves.js";
 import { createHero } from "./hero.js";
 import { createFlatCam } from "./flatcam.js";
 import { createCutscenes } from "./cutscene.js";
@@ -199,7 +200,7 @@ function createWorld() {
   comfort = G.comfort = createComfort(camera, rig, settings);
   fx = G.fx = createFX(scene, renderer); // the comic sound words; game.js reaches it as G.fx
   shoeInk = createShoeInk(scene);
-  hero = G.hero = createHero(scene, renderer); // flat play: the hero and the chase camera (hidden and unused in XR)
+  hero = G.hero = createHero(scene, renderer, true); // flat play: the hero and the chase camera (hidden and unused in XR)
   flatcam = G.flatcam = createFlatCam(camera, city);
   cutscenes = G.cutscenes = createCutscenes({ camera });
   picker = G.picker = createTarget(city); // flat play: the auto target (js/target.js)
@@ -1035,7 +1036,7 @@ function hudFrame(dt, inp) {
 // the job sticker: the goal's name and distance, on the goal, or on the screen edge when it is off the view.
 // A chase says CLOSING or FALLING BEHIND from how the distance changed over the last half second.
 const GOAL_V = new THREE.Vector3(), GOAL_CAM = new THREE.Vector3(), GOAL_LOOK = new THREE.Vector3();
-const GOAL_SIZE = { w: 0, h: 0 }, GOAL_PAD = { l: 80, t: 108, r: 80, b: 96 }, GOAL_PHONE_PAD = { l: 110, t: 108, r: 140, b: 168 };
+const GOAL_SIZE = { w: 0, h: 0 }, GOAL_PAD = { l: 80, t: 108, r: 80, b: 96 }, GOAL_PHONE_PAD = { l: 55, t: 108, r: 55, b: 168 };
 const GOAL_OUT = { x: 0, y: 0, off: false, angle: 0, name: "", dist: 0, trend: "" };
 const GOAL_NAMES = { sludge: "RUNNER", thief: "THIEF", getaway: "CAR", balloon: "BALLOON", catch: "FALLING", washer: "WASHER", pizza: "DROP", taxi: "DROP", brawl: "FIGHT", mugging: "MUGGING", tanker: "LEAK" };
 const GOAL_CHASE = { sludge: true, thief: true, getaway: true, balloon: true };
@@ -1051,7 +1052,22 @@ function goalFrame(phone) {
   const gx = g.x - camera.position.x, gz = g.z - camera.position.z;
   const turn = Math.atan2(-GOAL_LOOK.z * gx + GOAL_LOOK.x * gz, GOAL_LOOK.x * gx + GOAL_LOOK.z * gz);
   GOAL_SIZE.w = innerWidth; GOAL_SIZE.h = innerHeight;
+  if (phone) {
+    GOAL_PHONE_PAD.t = innerHeight < 500 ? 88 : 190;
+    GOAL_PHONE_PAD.b = innerHeight < 500 ? 120 : 188;
+  }
   const place = placeGoal(GOAL_CAM, ndc, GOAL_SIZE, phone ? GOAL_PHONE_PAD : GOAL_PAD, turn, GOAL_OUT);
+  // Reserve the middle for the silhouette, thread and release cue. Give a
+  // target behind the rider an edge bearing even on a narrow portrait screen.
+  if (phone && !flatcam.firstPerson && Math.abs(place.x - innerWidth/2) < Math.min(110,innerWidth*.34) &&
+      place.y > innerHeight*.29 && place.y < innerHeight*.81) {
+    const right = place.x > innerWidth/2 || (place.x === innerWidth/2 && turn >= 0);
+    const x = right ? innerWidth - GOAL_PHONE_PAD.r : GOAL_PHONE_PAD.l;
+    if (!place.off) place.angle = Math.atan2(place.y - innerHeight*.42, place.x - x);
+    place.off = true;
+    place.x = x;
+    place.y = Math.max(GOAL_PHONE_PAD.t, innerHeight*.42);
+  }
   const dh = Math.hypot(g.x - P.pos.x, g.z - P.pos.z);
   if (ob.tag !== goalTrack.tag) goalTrack = { tag: ob.tag, d: dh, t: G.time, trend: "" };
   else {
@@ -1352,6 +1368,8 @@ const FLAT_E = new THREE.Euler(0, 0, 0, "YXZ");
 function flatView(on) {
   if (!hero || on === flatOn) return;
   flatOn = on;
+  view.setSkyline(on);
+  if (!on) { chain = 0; showLaunch(false); }
   if (!on) {
     shoeInk(hero.feet, camera, G.time, 0);
     document.body.classList.remove("in-flight");
@@ -1492,16 +1510,22 @@ function flatFrame(dt, inp, yawDelta) {
   FLAT_FLAGS.drive = driving && cars.driving ? cars.driving.yaw : null; // behind the car, further back
   hero.setVisible(!shot);
   hero.setGlide(P.gliding);
-  hero.setSmear(verseMode() !== "off");
+  hero.setSmear(false);
+  moves.update(dt,P,play && !driving && !zip && !hero.diving && !P.gliding);
   flatcam.bankOn = flatcam.shakeOn = verseMode() === "full";
   hero.update(dt, P, ropes, inp);
   const speed = Math.hypot(P.vel.x, P.vel.y, P.vel.z);
   const lens = PHONE.fov;
-  flatcam.fovWant = inp.easySwing ? lens.base + lens.wide * clamp((speed - lens.from) / (lens.to - lens.from), 0, 1) + fovKick : null;
+  const chase = !flatcam.firstPerson && !driving && play;
+  FLAT_FLAGS.skyline = chase;
+  // Preserve the first-person aiming lens. In chase view the rider stays
+  // legible on narrow screens even at the fastest point in the swing.
+  flatcam.fovWant = chase ? (camera.aspect < 1 ? 68 : 62) + 12 * clamp((speed - 10) / 26, 0, 1) + fovKick * .65 :
+    inp.easySwing ? lens.base + lens.wide * clamp((speed - lens.from) / (lens.to - lens.from), 0, 1) + fovKick : null;
   flatcam.update(dt, P, hero, FLAT_LOOK, FLAT_FLAGS);
   const flying = play && !driving && !P.onGround && !P.wall;
   if (flying !== flightView) document.body.classList.toggle("in-flight", flightView = flying);
-  const drawInk = flying && !shot && flatcam.opacity > 0.5 && verseMode() === "full";
+  const drawInk = flying && !shot && flatcam.opacity > 0.5 && verseMode() === "full" && G.time - boostAt < .42;
   shoeInk(hero.feet, camera, G.time, drawInk ? clamp((speed - 7) / 12, 0, 1) : 0);
   // body[data-view] tells the page (the crosshair, the touch buttons) which view is on
   const va = flatcam.opacity < 0.5 ? "first" : "third";
@@ -1521,7 +1545,10 @@ function flatHud(dt, inp) {
   // whenever the body is off the ground: a swing that follows a drag must not keep the cue on
   for (let i = 0; i < 2; i++) { const r = P.ropes[i]; DRAG[i] = r.state !== "attached" || !P.onGround ? 0 : DRAG[i] + dt; }
   // each rope's cue in the air, for the release boost (it works with the cue drawing off too)
-  for (let i = 0; i < 2; i++) cueAir[i] = play && !phone && !P.onGround && releaseWindow(P, P.ropes[i], 0);
+  for (let i = 0; i < 2; i++) cueAir[i] = play && !P.onGround && releaseWindow(P, P.ropes[i], 0);
+  const single = (P.ropes[0].state === "idle" || P.ropes[1].state === "idle") && G.time - boostAt >= MOVES.release.cool;
+  const held = phone && single && play && settings.cue !== false ? (phoneHeld(0) ? 0 : phoneHeld(1) ? 1 : -1) : -1;
+  showLaunch(held >= 0 && cueAir[held], held >= 0 && inp.phonePad === held ? P.ropes[held] : null);
   const cue = pickerOn && !phone && settings.cue !== false && (releaseWindow(P, P.ropes[0], DRAG[0]) || releaseWindow(P, P.ropes[1], DRAG[1]));
   const res = pickerOn ? picker.result() : null, both = P.ropes[0].state !== "idle" && P.ropes[1].state !== "idle";
   let m = null;
@@ -1534,7 +1561,14 @@ function flatHud(dt, inp) {
   }
   // the device in use (How to play puts its section first): also for touch, so a player who chose the mouse and then touch gets it back
   if (inp.kind !== lastKind) { lastKind = inp.kind; document.body.dataset.device = inp.kind; }
-  if (phone) { D.marker(null); D.cue(false); D.hints(false); D.mobile.marker(m); return; }
+  if (phone) {
+    D.marker(null); D.cue(false); D.hints(false);
+    // The next automatic anchor is only useful between casts. Leave
+    // interactable targets visible while swinging and during a trick.
+    const casting = inp.phonePad >= 0 || !praise.hidden;
+    D.mobile.marker(casting && m?.kind === "swing" ? null : m);
+    return;
+  }
   D.marker(m);
   D.cue(cue);
   D.hints(play && !save.tutorial && hintT < HINT.seconds);
@@ -1673,7 +1707,9 @@ function phoneFollow(dt, inp) {
   const diff = Math.atan2(Math.sin(want - now), Math.cos(want - now));
   // Blend assistance back after manual aim and cap the angular rate near a reversal.
   const blend = clamp((D.mobile.idle() - F.idle) * 3, 0, 1) * clamp((hs - F.speed) / 3, 0, 1);
-  D.nudgePitch((F.pitch - inp.pitch) * (1 - Math.exp(-F.pitchRate * dt * blend)));
+  const chase = !flatcam.firstPerson && !picker.specialNear && verseMode() === "full";
+  const gaze = chase ? clamp(Math.atan2(v.y, Math.max(16,hs)) * .74, -.78, .2) : F.pitch;
+  D.nudgePitch((gaze - inp.pitch) * (1 - Math.exp(-(chase ? 3.2 : F.pitchRate) * dt * blend)));
   return clamp(diff * (1 - Math.exp(-F.yawRate * dt * blend)), -2.4 * dt, 2.4 * dt);
 }
 
@@ -1784,6 +1820,31 @@ function playerEasy(avoid, pick) {
   }
   return sky ? { ...sky, easy: true } : null;
 }
+// On the swing pad, pick a high anchor close enough to complete the arc
+// before reaching the next block. A low face drags the rider across a roof.
+// Aimed taps, special targets and the wall controls still use the city picker.
+function padAnchor(avoid) {
+  easyDir();
+  const H = bodyH(), ahead = P.onGround ? 7 : 10, up = 13;
+  const a = aimCopy(easyAnchor(P, easyDx, easyDz, { ahead, up, reach: 5, avoid }));
+  const h = a.y - P.pos.y - P.chest;
+  const span = Math.hypot(a.x - P.pos.x, a.z - P.pos.z);
+  if (h < 8 * H || span > 1.1 * h) {
+    const scale = H / Math.max(.01, Math.hypot(easyDx, easyDz));
+    Object.assign(a, { x: P.pos.x + easyDx * ahead * scale, y: P.pos.y + up * H, z: P.pos.z + easyDz * ahead * scale,
+      nx: 0, ny: -1, nz: 0, tag: "sky", id: "sky", bid: -1, sky: true });
+  }
+  // Use the real distance and reel in smoothly on takeoff. armEasy would
+  // snap the initial length to the roof clearance in a single substep.
+  a.easy = false;
+  a.pad = true;
+  return a;
+}
+function touchAnchor(i, h, inp, assist) {
+  if (!assist) return phoneAim(i, h, inp);
+  const avoid = otherWeb(i);
+  return inp.phonePad === i ? padAnchor(avoid) : playerEasy(avoid);
+}
 // The building the other rope already holds, or the one this frame's first shot just took.
 function otherWeb(i) {
   const held = ropeBid(P.ropes[1 - i]);
@@ -1807,7 +1868,7 @@ function aimAndFire(dt, inp) {
     let useEasy = flatOn && !isXR() && G.state === "play" && !ov.aim[i] && !P.wall && !melee
       && !(pickerOn && picker.result()?.special)
       && !(flatcam && flatcam.firstPerson)
-      && !(inp.easySwing && !(inp.phoneHeld && inp.phoneHeld[i]));
+      && (!inp.easySwing || inp.phonePad === i || inp.phoneHeld?.[i]);
     // Mouse and pad: a tutorial or mission target within 16h, and the gold ring while it is in range, keep the aimed cup.
     // A 6h building still takes the easy web. Over open water an empty 6h ball stays sky, even when the aim can still
     // see a building across the shore. Over the city, that same empty ball uses the aimed building, and on the ground
@@ -1828,13 +1889,13 @@ function aimAndFire(dt, inp) {
     // nothing: a new shot would cancel the cup before it lands.
     if (tap && r.state !== "idle") {
       if (r.state === "flying") continue;
-      const next = useEasy ? playerEasy(otherWeb(i)) : phoneAim(i, h, inp);
+      const next = touchAnchor(i, h, inp, useEasy);
       if (next?.valid && !next.same && !ui.blocking(i) && !(next.easy && swingCool[i] > 0)) shoot(i, h, next);
       else D.mobile.miss(i, true);
       continue;
     }
     if (tap && h.connected && !ui.blocking(i)) {
-      const a = (lastAim[i] = useEasy ? playerEasy(otherWeb(i)) : phoneAim(i, h, inp));
+      const a = (lastAim[i] = touchAnchor(i, h, inp, useEasy));
       D.mobile.target(!!a?.valid && !a.same, false);
       // only the building the other rope holds is in reach: that rope stays, and this plunger stays home.
       // an easy web that just let go waits out its 150 ms before the next one
@@ -1980,6 +2041,7 @@ function shoot(i, h, a) {
   otherHeld[i] = P.ropes[1 - i].state === "attached";
   fire(P, i, h.aimPos, a);
   if (a.easy) armEasy(P.ropes[i], a.easyH);
+  if (a.pad) P.ropes[i].flyDur = 0;
   toggled[i] = true;
   if (phone) { firedAt[i] = G.time; handoffT[i] = -1; firedPair[i] = !!(G.input.phonePair && G.input.phonePair[i]); } // a rope thrown again is not the one that lets go
   latch[i] = real; // a real press keeps the cup in flight, and earns the kick
@@ -2058,7 +2120,19 @@ function physics(dt, inp) {
   P.face = HERO_FACE; HERO_FACE.x = -Math.sin(hero.yaw || 0); HERO_FACE.z = -Math.cos(hero.yaw || 0);
   const wasGround = P.onGround;
   // a phone finger that held a rope lifted: the rope lets go with its fling before physics drops it (the hand holds no more)
-  if (!intro && inp.easySwing) for (let i = 0; i < 2; i++) phoneLift(i);
+  if (!intro && inp.easySwing) {
+    for (let i = 0; i < 2; i++) phoneLift(i);
+    const line = P.ropes[inp.phonePad];
+    if (inp.phoneSteer && !P.wall && !P.onGround && line?.state === "attached" &&
+        !line.sticky && !SPECIAL_TAGS[line.target.tag]) {
+      // Rotate the current horizontal momentum. Steering stays effective
+      // even above the walking speed cap, with no added forward impulse.
+      const v = P.vel, angle = inp.phoneSteer * 1.13 * dt;
+      const c = Math.cos(angle), s = Math.sin(angle), x = v.x;
+      v.x = x*c - v.z*s;
+      v.z = x*s + v.z*c;
+    }
+  }
   for (let k = 0; k < n; k++) step(P, h, physIn);
   if (!intro && inp.easySwing) phoneRelease(dt);
   if (!intro && !wasGround && P.onGround && !P.dead) {
@@ -2074,6 +2148,40 @@ function physics(dt, inp) {
 // When a new plunger catches, the other one lets go PHONE.handoff s later (no fling: the new rope carries the swing), so taps on
 // alternate sides chain from building to building. Two plungers thrown within PHONE.pair s of each other hold together.
 const phoneRopeT = [0, 0], phoneGroundT = [0, 0], phoneSlowT = [0, 0], handoffT = [-1, -1], firedAt = [-99, -99];
+const moves = createFlightMoves();
+let showingLaunch = false, chain = 0, praiseUntil = 0;
+const launchCue = $("#launchCue"), praise = $("#launchPraise");
+const trickNames = { flip: "Flip", twist: "Corkscrew", stretch: "Boost" };
+const launchNeedle = $("#launchNeedle"), launchLabel = launchCue.querySelector("span");
+function showLaunch(on, rope) {
+  const meter = rope?.state === "attached" && !P.onGround && !rope.sticky && !SPECIAL_TAGS[rope.target.tag];
+  const visible = on || !!meter;
+  if (launchCue.hidden === visible) launchCue.hidden = !visible;
+  if (meter) {
+    // Signed travel past vertical, on the same angle scale as releaseWindow.
+    const a = rope.anchor, dx = P.pos.x - a.x, dz = P.pos.z - a.z;
+    const angle = Math.atan2(Math.hypot(dx, dz), a.y - P.pos.y - P.chest);
+    const away = dx * P.vel.x + dz * P.vel.z > 0;
+    const progress = arcProgress(away ? angle : -angle, TARGET.cue.from * DEG, TARGET.cue.to * DEG);
+    drawNeedle(launchNeedle, progress);
+  } else if (on) drawNeedle(launchNeedle, .82);
+  if (on !== showingLaunch) {
+    showingLaunch = on;
+    launchCue.classList.toggle("ready", on);
+    launchLabel.textContent = on ? "Release!" : "Hold";
+    $("#phoneControls")?.classList.toggle("gold", on);
+  }
+  if (!praise.hidden && (visible || !flatOn || G.state !== "play" || G.time > praiseUntil)) praise.hidden = true;
+}
+function launchResult(perfect, trick) {
+  if (!perfect) { chain = 0; return; }
+  chain++;
+  if (chain > store.get("skyline.best", 0)) store.set("skyline.best", chain);
+  if (settings.cue === false) return;
+  praise.textContent = (chain > 1 ? "Perfect ×" + chain : "Perfect") + " · " + trickNames[trick];
+  praiseUntil = G.time + .95;
+  praise.hidden = false;
+}
 let fovKick = 0, climbTold = false;
 function phoneRelease(dt) {
   for (let i = 0; i < 2; i++) phoneReleaseRope(i, dt);
@@ -2087,7 +2195,7 @@ function phoneLift(i) {
   if (r.state !== "attached" || r.sticky || SPECIAL_TAGS[r.target.tag]) return;
   pushRing({ type: "letgo", side: i });
   if (P.onGround) { release(P, i); phoneClear(i); return; }
-  phoneLetGo(i, false);
+  phoneLetGo(i, false, true);
 }
 function phoneClear(i) { phoneRopeT[i] = phoneGroundT[i] = phoneSlowT[i] = 0; handoffT[i] = -1; }
 function phoneReleaseRope(i, dt) {
@@ -2116,7 +2224,8 @@ function phoneReleaseRope(i, dt) {
   phoneLetGo(i, vault);
 }
 // rope i lets go and flings you on (vault: reeled up to the anchor, so up and over), unless the other plunger still holds
-function phoneLetGo(i, vault) {
+function phoneLetGo(i, vault, manual = false) {
+  const perfect = manual && cueAir[i] && G.time-boostAt>=MOVES.release.cool;
   const v = P.vel, R = PHONE.release;
   release(P, i);
   phoneClear(i);
@@ -2136,6 +2245,23 @@ function phoneLetGo(i, vault) {
   P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
   fovKick = f.kick;
   motion.release();
+  if (manual) {
+    const flip = !!G.input.phoneFlip?.[i], twist = G.input.phoneTwist?.[i] || 0;
+    if (perfect) {
+      boostAt=G.time;
+      const hs=Math.hypot(v.x,v.z);
+      if(hs>.5){v.x+=v.x/hs*MOVES.release.forward;v.z+=v.z/hs*MOVES.release.forward;}
+      v.y+=MOVES.release.up;
+      fovKick+=MOVES.release.kick;
+      D.mobile.buzz(45);
+      audio.sfx("ui",{pitch:1.35});
+      pushRing({type:"boost",side:i,perfect:true,speed:Math.hypot(v.x,v.y,v.z),added:MOVES.release.forward});
+    }
+    const trick = flip ? "flip" : twist ? "twist" : "stretch";
+    if (flip) hero.flip(.72);
+    else moves.launch(trick, twist || (i ? 1 : -1));
+    launchResult(perfect, trick);
+  } else chain = 0;
   if (G.time - whooshAt >= 2) { whooshAt = G.time; wordAhead("WHOOSH", P.pos, 6, 1.6, 1.2); }
   pushRing({ type: "fling", side: i, speed: Math.hypot(v.x, v.y, v.z) });
 }
@@ -2154,6 +2280,7 @@ function releaseBoost(i) {
   if (hs > 0.5) { v.x += (v.x / hs) * forward; v.z += (v.z / hs) * forward; }
   if (perfect) v.y = Math.max(v.y, 0) + up; else v.y += up;
   fovKick = perfect ? B.kick : B.carryKick;
+  launchResult(perfect, "flip");
   if (perfect) { motion.release(); hero.flip(B.flip); } // the plates slip, and the hero flips, only on the cue
   if (G.time - whooshAt >= 2) { whooshAt = G.time; wordAhead("WHOOSH", P.pos, 6, 1.6, perfect ? 1.2 : 1); }
   pushRing({ type: "boost", side: i, speed: Math.hypot(v.x, v.y, v.z), perfect, added: forward });
@@ -2188,6 +2315,14 @@ function phoneCatch(r) {
     v.x -= nx * out; v.y -= ny * out; v.z -= nz * out;
     if (tl > 0.3) { v.x += (tx / tl) * out; v.y += (ty / tl) * out; v.z += (tz / tl) * out; }
   }
+  if (G.input.phonePad === r.side && !r.sticky && !SPECIAL_TAGS[r.target.tag]) {
+    const floor = city.isWater(P.pos.x, P.pos.z) ? 0 : city.groundY(P.pos.x, P.pos.z);
+    const span = A.y - P.chest - floor - 3.2;
+    if (span > PHONE.catch.min && span < r.lenTarget) {
+      r.lenTarget = span;
+      r.rate = 14;
+    }
+  }
   const most = A.y - P.chest - PHONE.catch.clear;
   if (most > PHONE.catch.min && r.lenTarget > most) { r.lenTarget = most; r.rate = PHONE.catch.rate; } // (a low point cannot keep you off the street: no change)
 }
@@ -2218,7 +2353,7 @@ function feedback(ev) {
       audio.sfx("stick", { pos: r.anchor }); haptic(i, 0.5, 30); fx.word("THUCK", r.anchor, { dir: r.normal });
       // the rope can already be gone in the same step (the chest grabbed a wall and let go of the ropes): no kick then
       if (G.state === "play" && r.state === "attached" && !SPECIAL_TAGS[r.target.tag] && !r.sticky) {
-        if (G.input.easySwing) { phoneRopeT[i] = 0; phoneCatch(r); boost(i, PHONE.attachSpeed); phoneHandoff(i); }
+        if (G.input.easySwing) { phoneRopeT[i] = 0; phoneCatch(r); boost(i, G.input.phonePad === i ? 23 : PHONE.attachSpeed); phoneHandoff(i); }
         else if (latch[i] && flatOn && !otherHeld[i]) boost(i, DESKTOP.attachSpeed); // a real press only, and not a second web: a test hook gets no kick
       }
       catchFeedback(i, "attach");
@@ -2238,6 +2373,7 @@ function feedback(ev) {
       if (actionOn() && combat.slam(P.pos.x, P.pos.y, P.pos.z, ev.dive ? FIGHT.slam.r : 3)) { fx.word("BONK", { x: P.pos.x, y: P.pos.y + 2, z: P.pos.z }, { scale: 1.6 }); haptic(0, 0.8, 80); }
       break;
     case "land": {
+      chain = 0;
       audio.sfx("land", { vol: clamp(ev.speed / 10, 0.3, 1.5) });
       // the people near see it: a cheer, and a gasp first from the ones a hard landing made jump back
       const re = G.state === "play" ? street.land(P.pos.x, P.pos.y, P.pos.z, -ev.speed) : null;
@@ -2403,7 +2539,8 @@ function markGoldInk(dt) {
   const chase = flatOn && !isXR() && !(flatcam && flatcam.firstPerson);
   const g = city && city.goldRing;
   for (const r of P.ropes) {
-    const on = !!(chase && g && r.state === "attached"
+    const on = !!(chase && r.state==="attached" && !r.sticky && r.target && (r.target.tag==="building" || r.target.tag==="sky")) ||
+      !!(chase && g && r.state === "attached"
       && Math.abs(r.anchor.x - g.x) < 2
       && Math.abs(r.anchor.y - g.y) < 6
       && Math.abs(r.anchor.z - g.z) < 8);
@@ -2457,6 +2594,7 @@ function ensureWeb() {
       uClock: { value: 0 },
       uPix: { value: 0.001 },
       uColor: { value: new THREE.Color(0x2B2A33) },
+      uGold: { value: 0 },
       uDepth: { value: null },
       uOcclude: { value: 0 },
       uRes: { value: new THREE.Vector2(1, 1) },
@@ -2477,6 +2615,7 @@ function ensureWeb() {
       }`,
     fragmentShader: `
       uniform vec3 uColor;
+      uniform float uGold;
       uniform float uClock;
       uniform sampler2D uDepth;
       uniform float uOcclude;
@@ -2492,9 +2631,9 @@ function ensureWeb() {
         // run on either side of the ink. Short highlights race up the line.
         float phase = abs(fract(vRange*.082-uClock*1.25)-.5);
         float gleam = 1.-smoothstep(.008,.052,phase);
-        vec3 silk = mix(vec3(.14,.88,1.),vec3(1.,.91,.71),smoothstep(-.62,.42,vEdge));
+        vec3 silk = mix(vec3(.89,.95,1.),vec3(1.,.95,.83),smoothstep(-.62,.42,vEdge));
         vec3 thread = uColor.r>.5 ? silk : mix(uColor,vec3(.83,1.,1.),gleam*.92);
-        gl_FragColor = vec4(thread,vFade);
+        gl_FragColor = vec4(mix(thread,vec3(1.,.82,.22),uGold),vFade);
       }`,
   });
   webMesh = new THREE.InstancedMesh(geo, mat, WEB_MAX);
@@ -2519,6 +2658,7 @@ function paintRope() {
   if (!webMesh || webMesh.count < 1) return;
   const mat = webMesh.material, gl = renderer.getContext(), straight = !!bloom.straight;
   mat.uniforms.uClock.value = G.time;
+  mat.uniforms.uGold.value=showingLaunch || (!G.input.easySwing && settings.cue!==false && (cueAir[0] || cueAir[1])) ? 1 : 0;
   mat.uniforms.uOcclude.value = straight ? 0 : 1;
   mat.uniforms.uRes.value.set(gl.drawingBufferWidth, gl.drawingBufferHeight);
   if (!straight && bloom.depth) mat.uniforms.uDepth.value = bloom.depth();
@@ -2531,10 +2671,10 @@ function paintRope() {
   renderer.autoClear = false;
   renderer.setRenderTarget(null);
   const css = webCss(), ink = webPx();
-  webDrawPx = css * (ink + 2.65) * 0.5;
+  webDrawPx = css * (ink + 1.1 + mat.uniforms.uGold.value) * .5;
   mat.uniforms.uColor.value.set(0xF3E9D6);
   renderer.render(ropeLayer, camera);
-  webDrawPx = css * ink * 0.5;
+  webDrawPx = css * ink * .32;
   mat.uniforms.uColor.value.set(0x2B2A33);
   renderer.render(ropeLayer, camera);
   renderer.autoClear = prev;
@@ -3021,7 +3161,7 @@ function setBusy(on) { for (const b of document.querySelectorAll("[data-enter]")
 function note(text) { const n = $("#note"); n.textContent = text; n.hidden = !text; }
 
 function wireTitle() {
-  const enter = (mode, mouse) => {
+  const enter = (mode) => {
     // the click is the user activation: wake the audio now, before anything waits
     audio.init();
     audioStarted = true;
@@ -3029,7 +3169,9 @@ function wireTitle() {
     // a click you can hear, or a word on how to turn the sound on (it may be off from the arcade's speaker button); a toast,
     // so the opening's own lines do not cover it
     if (audio.isOn) audio.sfx("ui"); else setTimeout(() => ui.toast(mode === "desktop" && !D.mobile.enabled ? "Sound is off. Press M to turn it on." : "Sound is off. Turn it on in the pause menu."), 900);
-    if (mode === "desktop") { wantFs = true; if (!mouse) D.mobile.start(); takeLook(false); startDesktop(); } else startXR(mode);
+    // The Motion button opts into tilt and its permission prompt. Touch
+    // starts with the same steady camera as the assisted ride.
+    if (mode === "desktop") { wantFs = true; takeLook(false); startDesktop(); } else startXR(mode);
   };
   $("#enterAR").addEventListener("click", () => enter("ar"));
   $("#enterVR").addEventListener("click", () => enter("vr"));
@@ -3037,7 +3179,7 @@ function wireTitle() {
   $("#playFlat").addEventListener("click", () => { D.mobile.use(true); enter("desktop"); });
   // a touch device with a fine pointer (a touch laptop, a 2-in-1) chooses its scheme: touch, or the mouse and keyboard
   const playMouse = $("#playMouse");
-  if (playMouse) playMouse.addEventListener("click", () => { D.mobile.use(false); enter("desktop", true); });
+  if (playMouse) playMouse.addEventListener("click", () => { D.mobile.use(false); enter("desktop"); });
   $("#reenterBtn").addEventListener("click", () => enter(lastMode || "desktop"));
   // SOUND on the title: the arcade's speaker button (or another game) may have turned it off for every game here
   const soundBtn = $("#soundBtn");

@@ -55,7 +55,7 @@ export function createFlatCam(camera, city) {
   const S = { yaw: 0, pitch: PITCH0, dist: ARM, room: ARM, el: PITCH0, blend: 1, fp: false, hold: 9, fov: FOV_TP[0], keyEdge: false, settle: false, turn: null };
   const VX = { zoom: 0, fov: 0, bank: 0, lat: 0, pvx: 0, pvz: 0, trauma: 0, t: 0, ox: 0, oy: 0, rx: 0, ry: 0, rz: 0 }; // the Verse camera
 
-  const boom = channel(ARM, 14), rise = channel(0, 15), shoulder = channel(.95, 15);
+  const center = channel(0, 10), boom = channel(ARM, 14), rise = channel(0, 15), shoulder = channel(.95, 15);
   const FC = {
     active: false,
     yaw: 0, pitch: PITCH0, forward: new THREE.Vector3(0, 0, -1), firstPerson: false, fovWant: null,
@@ -72,7 +72,7 @@ export function createFlatCam(camera, city) {
     // pulls out to the chase position, unless a first-person flag holds it there).
     reset(yaw, pitch = PITCH0, atEye = false) {
       S.yaw = FC.yaw = wrap(yaw); S.pitch = FC.pitch = pitch; S.hold = 9; S.dist = S.room = ARM; S.recover = false; S.settle = false; S.turn = null;
-      boom.reset(ARM); rise.reset(0); shoulder.reset(.95);
+      center.reset(0); boom.reset(ARM); rise.reset(0); shoulder.reset(.95);
       VX.lat = VX.bank = VX.trauma = VX.zoom = VX.pvx = VX.pvz = 0;
       S.fp = FC.firstPerson = false; S.blend = atEye ? 0 : 1;
     },
@@ -168,7 +168,13 @@ export function createFlatCam(camera, city) {
       if (Math.abs(S.blend - (fp ? 0 : 1)) < 0.003) S.blend = fp ? 0 : 1;
       const px = P.pos.x, py = P.pos.y, pz = P.pos.z;
       EYE.set(px, py + COMFORT.standingHead, pz);
-      T.set(px, EYE.y + PIVOT_UP, pz);
+      // A continuous blend leaves shoulder room on foot and centers the
+      // body while flying. Keep the collision probe on the same pivot.
+      const flight = center.step(flags?.skyline && !fp && !P.wall ? (P.onGround ? .26 : 1) : 0, dt);
+      // Rise into the aiming position when looking high on foot, while
+      // allowing a low tracking angle during a free aerial launch.
+      const track = flight * (1 - smooth(.0, .25, S.pitch) * (1 - smooth(.26, 1, flight)));
+      T.set(px, EYE.y + PIVOT_UP - .67*track, pz);
 
       // the arm: longer at speed, and a little shorter as you look up past level (the hero keeps its size in ordinary play)
       const full = (ARM + (ARM_FAST - ARM) * smooth(FOV_V[0], FOV_V[1], speed)) * (flags && flags.drive != null ? DRIVE_ARM : 1);
@@ -178,14 +184,14 @@ export function createFlatCam(camera, city) {
       // Phone lenses already widen with speed. Retain the silhouette
       // through take-off with less dolly travel and matching headroom.
       const widePhone = flags?.phone && camera.aspect > 1;
-      const extension = widePhone ? .82 : 2.6;
+      const extension = flags?.skyline ? .16 : widePhone ? .82 : 2.6;
       const reach = boom.step(full + (airborne ? extension * smooth(11, 16, hs) : 0), dt);
       const extraLift = rise.step(airborne ? (widePhone ? .73 : 1.15) * smooth(8, 14, hs) : 0, dt);
       const arm = reach * (1 - (1 - ARM_UP) * smooth(0, PITCH_MAX, S.pitch));
       // its angle: the view's while you look down; above the default it bends smoothly toward the floor over the head
       // (with the same slope at the default, so the camera never jerks there)
       const top = -Math.asin(clamp((OVER_HEAD - PIVOT_UP) / arm, 0, 1)), bend = top - PITCH0;
-      const el = S.pitch <= PITCH0 || bend <= 0 ? S.pitch : PITCH0 + bend * Math.tanh((S.pitch - PITCH0) / bend);
+      const el = S.pitch <= PITCH0 || bend <= 0 ? S.pitch : S.pitch * track + (1-track)*(PITCH0 + bend * Math.tanh((S.pitch - PITCH0) / bend));
       const ce = Math.cos(el);
       S.el = el;
       BACK.set(Math.sin(S.yaw) * ce, -Math.sin(el), Math.cos(S.yaw) * ce); // from the pivot out to the camera
@@ -220,7 +226,7 @@ export function createFlatCam(camera, city) {
       // and a little higher, so the body sits left of centre and the street ahead keeps the middle.
       // Mark Haigh-Hutchinson, Real-Time Cameras (2009): lead room, and the subject off the centre line.
       // The slide stops at a wall. It eases out in first person with the blend.
-      const offset = shoulder.step(.95 * smooth(.28, 1, camera.aspect), dt);
+      const offset = shoulder.step(.95 * (1-.9*flight) * smooth(.28, 1, camera.aspect), dt);
       if (S.blend > 0) {
         const rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw);
         let side = offset * S.blend;
@@ -233,7 +239,7 @@ export function createFlatCam(camera, city) {
         // The same fade covers the fast-rope rise. Looking up already has the camera down by the head,
         // and another rise there would push the body off the bottom of the frame.
         const headRoom = Math.max(0, Math.min(1, (POS.y - EYE.y - 0.7) / 0.5));
-        let lift = (.22 + extraLift) * S.blend * headRoom;
+        let lift = (.22 + extraLift) * S.blend * headRoom * (1-.95*flight);
         const ceil = city.raycast(POS.x + rx * side, POS.y, POS.z + rz * side, 0, 1, 0, lift + 0.25, HIT);
         if (ceil) lift = Math.max(0, ceil.t - 0.25);
         for (let k = 0; k < 3; k++) {
@@ -252,7 +258,11 @@ export function createFlatCam(camera, city) {
       const wantTP = FOV_TP[0] + (FOV_TP[1] - FOV_TP[0]) * tv, wantFP = FOV_FP[0] + (FOV_FP[1] - FOV_FP[0]) * tv;
       // a phone sets its own faster curve (main writes fovWant each frame); else the two views' ranges, blended
       const want = FC.fovWant != null ? FC.fovWant : wantFP + (wantTP - wantFP) * S.blend;
-      if (Math.abs(want - camera.fov) > 0.01) { camera.fov += (want - camera.fov) * ease(dt, 4); camera.updateProjectionMatrix(); }
+      // Protect the head at the upward aim limit, even after a fast flick.
+      // The normal easing returns the lens to rest when the aim drops.
+      const floor = flags?.skyline ? 70 * smooth(.08, PITCH_MAX, S.pitch) : 0;
+      const lens = Math.max(floor, camera.fov + (want - camera.fov) * ease(dt, 4));
+      if (Math.abs(lens - camera.fov) > .0001) { camera.fov = lens; camera.updateProjectionMatrix(); }
       if (hero) hero.setOpacity(FC.opacity);
       FC.firstPerson = S.fp;
       return FC;

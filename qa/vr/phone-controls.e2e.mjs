@@ -242,7 +242,7 @@ try {
   check(/pinch/i.test(how.text) && /Shift/.test(how.text), "the dialog still has the words pinch and Shift (boot.mjs needs them)");
   check(!/A game pad works too/.test(how.text) && !/<h3>Controllers<\/h3>/.test(how.text) && !how.heads.includes("Controllers"), "the old line A game pad works too is gone, and Controllers is now Headset controllers");
   check(/right trigger/.test(how.padText) && /left bumper/.test(how.padText) && /Triangle/.test(how.padText) && /Options/.test(how.padText), "the game pad section names the triggers, the bumpers, Triangle and Options", how.padText.slice(0, 160));
-  check(/VIEW/.test(how.touchText) && /Left thumb/.test(how.touchText) && /Right thumb/.test(how.touchText) && /JUMP/.test(how.touchText) && !/SWING/.test(how.touchText) && !/mouse|Shift|trigger|pinch|grip/i.test(how.touchText), "the phone section names the left thumb, the right thumb, VIEW and JUMP, and no SWING, mouse, key, trigger, pinch or grip");
+  check(/VIEW/.test(how.touchText) && /Left thumb/.test(how.touchText) && /Right thumb/.test(how.touchText) && /JUMP/.test(how.touchText) && /SWING/.test(how.touchText) && !/mouse|Shift|trigger|pinch|grip/i.test(how.touchText), "the phone section names the left thumb, the right thumb, VIEW, SWING and JUMP, and no mouse, key, trigger, pinch or grip");
   check(how.order.none === "Headset controllers" && how.order.touch === "Phone and touch" && how.order.mouse === "Keyboard and mouse" && how.order.pad === "Game pad", "the section for the device in use comes first (body[data-device])", how.order);
   check(!how.wide, "the dialog does not scroll sideways at 390 px");
   await shot(main, "phone-controls-how-390");
@@ -256,7 +256,7 @@ try {
   // the words: the first line the tutorial speaks is the one in the spec (swing-phone-controls, "Words" in its design), and no phone
   // line names a mouse, Shift, a key, a trigger, a pinch or a grip (read before any frame runs, so the line on the screen is the one
   // the tutorial said first). The text is a constant here: the change documents move when the change is archived.
-  const wantFirst = "Tap the right side to swing.";
+  const wantFirst = "Hold Swing or tap a building.";
   const words = await main.evaluate(async () => {
     const C = await import("./js/config.js"), sub = document.querySelector(".fs-sub");
     return { spoken: sub.textContent, on: sub.classList.contains("on"), said: G.ui.sayLine("tutorial", 0), table: C.LINES_PHONE.tutorial[0], all: Object.entries(C.LINES_PHONE).flatMap(([k, v]) => v.map((l) => k + ": " + l)) };
@@ -380,9 +380,12 @@ try {
     M.marker({ x: 0.2, y: 0.4, kind: "crack", dist: 30 }); out.crack = { color: css(ring, "color") };
     M.marker(null);
     out.none = { shown: css(ring, "display"), hidden: ring.hidden, ready: document.querySelector("#phoneControls").classList.contains("target-ready") };
-    // no plunger badges and no SWING button: the left thumb's stick shows as a ghost at the bottom left, and takes no taps
+    // The swing pad takes taps in the right corner. Touches on the ghost stick pass through to the city.
+    const pad = document.querySelector("[data-action=swing]"), area = pad?.getBoundingClientRect();
+    out.swingPad = area && area.width >= 48 && area.height >= 48 && area.left > innerWidth / 2 && area.top > innerHeight / 2
+      && pad.contains(document.elementFromPoint(area.left + area.width / 2, area.top + area.height / 2));
     const ghost = document.querySelector(".phone-stick"), gr = ghost.getBoundingClientRect();
-    out.stick = { badges: document.querySelectorAll(".phone-side").length, swing: !!document.querySelector("[data-action=throw]"), idle: ghost.classList.contains("idle"), pointer: css(ghost, "pointerEvents"), left: gr.width > 0 && gr.right < innerWidth / 2, low: gr.top > innerHeight / 2 };
+    out.stick = { badges: document.querySelectorAll(".phone-side").length, legacyThrow: !!document.querySelector("[data-action=throw]"), idle: ghost.classList.contains("idle"), pointer: css(ghost, "pointerEvents"), left: gr.width > 0 && gr.right < innerWidth / 2, low: gr.top > innerHeight / 2 };
     out.crossThird = css(cross, "display"); out.viewBtnThird = css(document.querySelector("[data-action=view]"), "backgroundColor");
     G.flatcam.setFirstPerson(true); G.test.step(1 / 60, 40);
     out.crossFirst = css(cross, "display"); out.view = document.body.dataset.view;
@@ -398,7 +401,8 @@ try {
   check(look.swing.ready, "with a target the panel has target-ready");
   check(look.none.hidden && look.none.shown === "none" && !look.none.ready, "with no target the ring is hidden and the panel loses target-ready", look.none);
   const S = look.stick;
-  check(S.badges === 0 && !S.swing && S.idle && S.pointer === "none" && S.left && S.low, "no SWING button and no plunger badges: the ghost of the move stick sits at the bottom left and takes no taps", S);
+  check(look.swingPad, "the SWING pad at bottom right has a clear touch target at least 48 px wide");
+  check(S.badges === 0 && !S.legacyThrow && S.idle && S.pointer === "none" && S.left && S.low, "no legacy throw button and no plunger badges: the ghost of the move stick sits at the bottom left and takes no taps", S);
   check(look.crossThird === "none" && look.crossFirst !== "none" && look.view === "first" && look.viewBack === "third", "the centre ring shows only in first person", look);
   check(look.viewBtn === "rgb(255, 216, 74)" && look.viewBtnThird !== look.viewBtn, "the VIEW button turns yellow in the first-person view", [look.viewBtnThird, look.viewBtn]);
 
@@ -458,7 +462,7 @@ try {
       G.desktop.mobile.reset(); G.test.aimAt(1, null); G.test.teleport(s.x, s.y, s.z);
       if (Math.abs(G.P.pos.y - s.y) > 0.05) continue; // not a place to stand
       // look down at it, turned a little left so it shows on the right half (the half that swings)
-      G.rigYaw = Math.atan2(-(c.x - s.x), -(c.z - s.z)) + 0.3; G.flatcam.reset(G.rigYaw, -Math.min(1.1, Math.atan2(rise, far) * 0.85)); G.test.step(1 / 60, 40);
+      G.rigYaw = Math.atan2(-(c.x - s.x), -(c.z - s.z)) + 0.18; G.flatcam.reset(G.rigYaw, -Math.min(1.1, Math.atan2(rise, far) * 0.85)); G.test.step(1 / 60, 40);
       cam.updateMatrixWorld(true);
       const T = { x: c.x, y: c.y + 1.9 * S, z: c.z }, head = G.test.state().head;
       const dx = T.x - head.x, dyy = T.y - head.y, dz = T.z - head.z, dist = Math.hypot(dx, dyy, dz);
