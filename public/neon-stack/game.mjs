@@ -823,33 +823,72 @@ function placeCardToStack(s, fr, name, vp) {
   s.hz = fr.h * px / 2 * scale;
   s.y = bot + s.hz - box.bottom * px * scale;
 }
-// The hack card's hair-to-shoe box, on the hood's real pixels and the ground under the idle foot.
-// The full 12×10 quad is mostly empty, and stretching the card across it drops the grey legs past the shoes.
+// Opaque corners of the 20 idle slices, in each 12×10 cell. The hair is the highest of these on screen;
+// the drawn shoes sit about 3.7 art px above the lowest corner, which is the part of the sole the street covers.
+const STACK_BOX = [
+  3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6, 3, 8, 4, 6,
+  0, 11, 0, 7, 0, 11, 0, 7, 0, 11, 0, 7, 0, 11, 0, 7, 0, 11, 0, 7, 0, 11, 0, 7,
+  2, 9, 0, 8, 2, 9, 2, 8, 2, 9, 2, 8, 3, 8, 2, 9, 3, 8, 2, 7, 4, 7, 3, 6,
+];
+// The hack card follows the idle stack's hair and shoes at this yaw. The side feet are the low
+// corners of a wide card, so the centre of the sole is not the bottom the player sees.
 function placeHack(s, fr, vp) {
   const px = (TILE / 16) * RUNNER_SCALE;
-  const hx = 6 * px, hz = 5 * px;
-  const c = -Math.cos(head), sn = Math.sin(head);
+  const artH = renderer.view.artH || 1;
+  const artOf = (wx, wy, wz) => (0.5 - ndcY(vp, wx, wy, wz) * 0.5) * artH;
   const x = player.x * TILE, z = player.y * TILE;
-  const ySlice = (STACK_N - 0.5) * STACK_STEP * px;
-  const edge = (pix, n, half) => (0.5 - pix / n) * 2 * half;
-  let hi = -Infinity;
-  // Top slice, the hood: columns 4–7 of 12, rows 3–6 of 10.
-  for (const ex of [4, 8]) for (const ez of [3, 7]) {
-    const lx = edge(ex, 12, hx), lz = edge(ez, 10, hz);
-    const ndc = ndcY(vp, x + lx * c - lz * sn, ySlice, z + lx * sn + lz * c);
-    if (ndc > hi) hi = ndc;
+  const foot = artOf(x, 0, z);
+  const shx = 6 * px, shz = 5 * px;
+  const c = -Math.cos(head), sn = Math.sin(head);
+  const edge = (pix, n, half) => (0.5 - (pix + 0.5) / n) * 2 * half;
+  let top = Infinity, bot = -Infinity;
+  for (let i = 0; i < 20; i++) {
+    const wy = (i + 0.5) * STACK_STEP * px;
+    for (const col of [STACK_BOX[i * 4], STACK_BOX[i * 4 + 1]]) {
+      for (const row of [STACK_BOX[i * 4 + 2], STACK_BOX[i * 4 + 3]]) {
+        const lx = edge(col, 12, shx), lz = edge(row, 10, shz);
+        const ay = artOf(x + lx * c - lz * sn, wy, z + lx * sn + lz * c);
+        if (ay < top) top = ay;
+        if (ay > bot) bot = ay;
+      }
+    }
   }
-  const hair = yForNdc(vp, x, z, hi);
-  // The lower legs sit in the street colour, so the shoe line is the ground point.
-  // Extending the card below that point is what keeps the feet from ending short of the idle sole.
-  const shoe = -(hair * 0.82);
-  const box = RUNNER_BOX.runner_hack;
-  const scale = (hair - shoe) / ((fr.h - box.top - box.bottom) * px);
-  // The hood in the art is 9 px across a 24 px body. The idle stack's hair reads half as wide as it is tall,
-  // so the card is wider across than it is stretched down. The arms stay outside that hair.
-  s.hx = fr.w * px / 2 * scale * (0.5 / (9 / 24));
-  s.hz = fr.h * px / 2 * scale;
-  s.y = shoe + s.hz - box.bottom * px * scale;
+  // The near sole corner projects below the shoe that actually draws. Never below the foot point.
+  const targetTop = top;
+  // The near sole corner of the stack projects below the shoe that draws. Never below the foot point.
+  let targetBot = bot - 3.7;
+  if (targetBot > foot) targetBot = foot;
+  const wide = 0.5 / (9 / 24);
+  // The shoes are the centre columns of the last opaque row. The arm tips are not the sole.
+  const aHair = 1 - 5 / 32, aShoe = 1 - 28.5 / 32;
+  const hairX = [6.5 / 24, 14.5 / 24];
+  const arm = 1 - 16.5 / 32;
+  const lowX = [8.5 / 24, 12.5 / 24, 6.5 / 24, 18.5 / 24];
+  const lowY = [aShoe, aShoe, arm, arm];
+  const alongZ = Math.abs(Math.sin(yaw * Math.PI / 180)) > Math.abs(Math.cos(yaw * Math.PI / 180));
+  let yHair = yForNdc(vp, x, z, 1 - 2 * targetTop / artH);
+  let yShoe = yForNdc(vp, x, z, 1 - 2 * targetBot / artH);
+  for (let k = 0; k < 8; k++) {
+    const scale = Math.max(0.05, (yHair - yShoe) / ((aHair - aShoe) * 32 * px));
+    const hx = 12 * px * scale * wide;
+    const yAt = (aC) => yShoe + (aC - aShoe) / (aHair - aShoe) * (yHair - yShoe);
+    const at = (aC, aY) => {
+      const off = (aC - 0.5) * 2 * hx;
+      return artOf(x + (alongZ ? 0 : off), yAt(aY), z + (alongZ ? off : 0));
+    };
+    let hair = Infinity, shoe = -Infinity;
+    for (const aC of hairX) { const hy = at(aC, aHair); if (hy < hair) hair = hy; }
+    for (let i = 0; i < lowX.length; i++) { const sy = at(lowX[i], lowY[i]); if (sy > shoe) shoe = sy; }
+    const mid = (yHair + yShoe) / 2;
+    const per = (artOf(x, mid + 4, z) - artOf(x, mid, z)) / 4;
+    if (Math.abs(per) < 1e-6) break;
+    yHair -= (hair - targetTop) / per;
+    yShoe -= (shoe - targetBot) / per;
+  }
+  const scale = Math.max(0.05, (yHair - yShoe) / ((aHair - aShoe) * 32 * px));
+  s.hx = 12 * px * scale * wide;
+  s.hz = 16 * px * scale;
+  s.y = yShoe - (aShoe - 0.5) * 32 * px * scale;
 }
 function stackKey() {
   if (pose === "run" || (pose !== "idle" && moving)) return "runner_stack_run_" + (Math.floor(time * 8) % 2);
