@@ -13,60 +13,114 @@ function hash(s, seed) {
   for (const ch of s) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619);
   return seed >>> 0;
 }
-// Settings are weighted by both covers. Each row specifies the travelers
-// that belong in this setting and the games most likely to lead there.
-const places = {
-  lake: ['plane boat kite balloon', 'fish wild brawl plunge creek echo splat-isle worlds'],
-  reef: [
-    'sub orb',
-    'fish tidebreak silent-depth plunge creek echoes-under-ice moonwell drain primordia',
-  ],
-  clouds: [
-    'balloon kite plane butterfly rocket',
-    'wild vr brawl olympus pingpong first-breath breakthrough hairline orbital-gardener',
-  ],
-  city: [
-    'car plane rocket balloon',
-    'vr neon neon-revenant last-train-home gta riftwalk plungerd neon-stack',
-  ],
-  canyon: [
-    'boat balloon plane kite rocket',
-    'crimson drain plungerd olympus ember-tide mirage-runner river-rush',
-  ],
-  forest: [
-    'butterfly kite boat balloon plane',
-    'river-rush creek rootfall breakthrough firefly-courier gloam-downs echo worlds',
-  ],
-  ice: [
-    'plane rocket orb kite balloon car',
-    'lake-brawl frostwing plunge echoes-under-ice afterlight first-breath light-years-home',
-  ],
-  orbit: [
-    'rocket orb butterfly kite',
-    'tilt first-breath ahead-of-the-light light-years-home ember-drift frostwing orbital-gardener moonwell',
-  ],
-  tunnel: [
-    'orb rocket kite butterfly',
-    'pingpong tellme tilt misdeal hairline flipside-duel ascii-front battle-tanks follow-suit rules stacko eleven-wells lab',
-  ],
-  ruins: [
-    'boat plane kite balloon butterfly',
-    'olympus tidebreak river-rush follow-suit ledger last-light splat-isle rootfall lab',
-  ],
-  night: [
-    'orb butterfly boat balloon kite plane',
-    'last-light lighthouse-keeper moonwell neon-stack ember-drift ember-tide afterlight neon-revenant silent-depth',
-  ],
+// Each game owns its scenery, light and two portal colors. Only the ride
+// between these places is random. In particular a new route through an
+// existing collection cannot move the lake, the city, or the ancient shore.
+const settings = {
+  fish: 'lake 0 ffc027 34dcef',
+  tidebreak: 'ruins 0 ffb436 6ee6ff',
+  wild: 'clouds 2 f46954 79f1e8',
+  vr: 'city 0 ff7030 ffbd27',
+  crimson: 'canyon 2 ff3b44 ffa45a',
+  'river-rush': 'forest 0 2ceecf ffcc3c',
+  plungerd: 'lake 2 68eb61 ffb029',
+  drain: 'tunnel 1 da7835 64dae5',
+  brawl: 'lake 2 fc774d ffc423',
+  pingpong: 'tunnel 2 ff7e42 67deff',
+  'lake-brawl': 'ice 0 9aefff ff3d42',
+  olympus: 'ruins 1 ffcb49 ff6713',
+  moonwell: 'night 0 ffe489 7ecaff',
+  primordia: 'cells 0 24efd2 ff436e',
+  'ahead-of-the-light': 'warp 0 4acfff ff9841',
+  'light-years-home': 'orbit 1 ffb972 9bdcff',
+  'first-breath': 'cells 1 ffa894 ffce5a',
+  frostwing: 'ice 2 41bbff ff8a2d',
+  'ember-drift': 'orbit 2 ff713e ffbd26',
+  'ember-tide': 'clouds 1 ff625a 61abff',
+  'neon-revenant': 'city 1 45ebff ff3292',
+  hairline: 'board 0 ff932a 6ad8ff',
+  'ascii-front': 'tunnel 1 97fc71 ffad4a',
+  'battle-tanks': 'board 2 5bfce6 acff84',
+  breakthrough: 'clouds 0 64eb97 ffce43',
+  'follow-suit': 'table 0 ffc738 ff4a4a',
+  'silent-depth': 'reef 1 58dbed ffad37',
+  rootfall: 'forest 2 ff882b bdff3d',
+  gta: 'city 0 10e3ca ffb754',
+  lab: 'board 1 ffb13e 49dcff',
+  worlds: 'lake 1 5fffac ffbb4b',
+  neon: 'city 2 c5ff28 ff3a94',
+  echo: 'lake 0 ffdc48 9fffe6',
+  tellme: 'table 1 f77840 66e6ad',
+  plunge: 'clouds 0 ffa455 82e5ff',
+  creek: 'forest 1 3df9e6 ffe597',
+  tilt: 'orbit 0 ff77c8 41daff',
+  rules: 'tunnel 0 ffd834 ff7829',
+  afterlight: 'ice 1 ffd954 44edff',
+  'last-light': 'night 2 ff8135 ffc53a',
+  'lighthouse-keeper': 'lake 1 ffe852 ff5159',
+  'echoes-under-ice': 'ice 2 6defff ffd65a',
+  'last-train-home': 'city 1 ff4d95 4eeafa',
+  'firefly-courier': 'forest 2 ffca52 cefe48',
+  'mirage-runner': 'canyon 0 ffb148 ee6597',
+  'orbital-gardener': 'orbit 1 7cebcb abff5d',
+  'eleven-wells': 'blocks 1 ffb527 70e7ff',
+  ledger: 'table 2 ffdb61 52dda4',
+  riftwalk: 'city 2 f48f3d 59cbfc',
+  'splat-isle': 'lake 2 ff8929 62daff',
+  'gloam-downs': 'night 1 ff8934 ffcd4e',
+  'neon-stack': 'city 1 ff2973 35e9ff',
+  stacko: 'blocks 0 52ffce ff428b',
+  misdeal: 'board 1 37faff ff5ddb',
+  'flipside-duel': 'blocks 2 ffa932 3deaff',
 };
-const worlds = Object.entries(places).map(([theme, [ships, related]]) => ({
-  theme,
-  ships: ships.split(' '),
-  related: related.split(' '),
-}));
+export const locations = Object.fromEntries(
+  Object.entries(settings).map(([id, value]) => {
+    const [theme, weather, ...colors] = value.split(' ');
+    return [id, { theme, weather: +weather, colors: colors.map((hex) => parseInt(hex, 16)) }];
+  }),
+);
+const rides = {
+  lake: 'boat plane kite balloon',
+  ruins: 'plane boat kite balloon butterfly',
+  clouds: 'kite balloon plane butterfly rocket',
+  city: 'car plane rocket balloon',
+  canyon: 'kite plane boat balloon rocket',
+  forest: 'butterfly boat kite plane balloon',
+  ice: 'plane car rocket orb kite',
+  night: 'boat butterfly balloon orb plane',
+  reef: 'sub orb',
+  orbit: 'rocket orb butterfly',
+  cells: 'orb butterfly sub',
+  warp: 'rocket orb kite',
+  table: 'butterfly orb kite',
+  board: 'orb car rocket kite',
+  tunnel: 'orb rocket kite butterfly',
+  blocks: 'rocket orb kite butterfly',
+};
+// A few covers have a much more specific way of getting around.
+const signatureRides = {
+  fish: 'boat plane',
+  tidebreak: 'boat plane kite',
+  wild: 'kite balloon plane',
+  vr: 'car kite plane',
+  crimson: 'kite balloon plane',
+  'river-rush': 'boat butterfly plane',
+  'first-breath': 'orb butterfly',
+  'ahead-of-the-light': 'rocket orb',
+  'light-years-home': 'rocket orb',
+  frostwing: 'plane rocket',
+  'ember-tide': 'plane rocket kite',
+  'silent-depth': 'sub orb',
+  gta: 'car plane',
+  echo: 'boat plane',
+  'last-train-home': 'car plane',
+  'last-light': 'boat plane',
+  'lighthouse-keeper': 'boat plane',
+  creek: 'boat kite',
+};
 const gates = ['ring', 'diamond', 'hex', 'star', 'arch', 'square'];
 const moves = ['swoop', 'climb', 'chase', 'slalom', 'dive', 'coast'];
 const entrances = ['iris', 'sunrise', 'sweep', 'split', 'bloom', 'shutter'];
-const colors = [0xffbc26, 0x22ece1, 0xff5876, 0xc693ff, 0x98ed58, 0xff872e, 0x61baff];
 export function itinerary(ids, seed) {
   const plans = [],
     visits = ids.map(() => 0);
@@ -80,61 +134,63 @@ export function itinerary(ids, seed) {
     const pick = (arr) => arr[Math.floor(rand() * arr.length)];
     const nearby = plans.filter((_, j) => Math.abs(i - j) <= 1);
     const recent = plans.filter((_, j) => Math.abs(i - j) <= 3);
-    function fresh(list, field) {
-      const available = list.filter((x) => !recent.some((p) => p[field] === x));
-      return pick(
-        available.length ? available : list.filter((x) => !nearby.some((p) => p[field] === x)),
+    function fresh(list, field, avoid = []) {
+      const safe = list.filter(
+        (x) => !nearby.some((p) => p[field] === x) && !avoid.some((p) => p[field] === x),
       );
+      const available = safe.filter((x) => !recent.some((p) => p[field] === x));
+      return safe.length ? pick(available.length ? available : safe) : null;
     }
+    const start = locations[from] || locations.lab;
+    const end = locations[to] || locations.lab;
+    const { theme, weather } = start;
+    const destination = end.theme;
+    // A ride can keep its shape all the way, or trade it for a local one
+    // when the terrain changes (a speedboat cannot drive on a freeway).
+    function options(id, setting, field) {
+      // If both neighboring routes already use the two favorite vehicles,
+      // a third vehicle from the same landscape can still connect the games.
+      const eligible = (list) =>
+        list.split(' ').filter((x) => !nearby.some((p) => p !== plans[i] && p[field] === x));
+      const favorites = signatureRides[id] && eligible(signatureRides[id]);
+      return favorites?.length ? favorites : eligible(rides[setting]);
+    }
+    const departures = options(from, theme, 'vehicle');
+    const arrivals = options(to, destination, 'arrive');
     const candidates = [];
-    for (const { theme, ships, related } of worlds) {
-      if (nearby.some((p) => p.theme === theme)) continue;
-      const affinity = (related.includes(from) ? 7 : 0) + (related.includes(to) ? 3 : 0);
-      const seen = plans.filter((p) => p.theme === theme);
-      for (const vehicle of ships) {
-        if (nearby.some((p) => p.vehicle === vehicle)) continue;
-        const close = recent.some((p) => p.vehicle === vehicle);
-        // Make a themed departure from the lake; keep the first few
-        // crossings particularly distinct even for a short visit.
-        const water = from === 'fish' && ['lake', 'reef'].includes(theme);
-        const native =
-          {
-            sub: 'reef',
-            balloon: 'clouds',
-            car: 'city',
-            orb: 'tunnel',
-            butterfly: 'forest',
-            rocket: 'orbit',
-            boat: 'lake',
-          }[vehicle] === theme;
-        const used = seen.filter((p) => p.vehicle === vehicle);
-        if (used.length >= 3) continue;
+    for (const [a, vehicle] of departures.entries()) {
+      const used = plans.filter((p) => p.theme === theme && p.vehicle === vehicle);
+      for (const [b, arrive] of arrivals.entries()) {
+        const native = (a === 0 ? 1.5 : 0) + (b === 0 ? 1.5 : 0);
         const rank =
-          (water
-            ? 25 + (['boat', 'plane', 'sub'].includes(vehicle) ? 8 : 0)
-            : affinity + (native ? 3 : 0)) +
-          rand() * 5 -
-          used.length * 110 -
-          (close ? 4 : 0) -
-          (recent.some((p) => p.theme === theme) ? 6 : 0) -
-          seen.length * 1.5;
-        candidates.push({ theme, vehicle, rank });
+          rand() * 10 +
+          native +
+          (vehicle === arrive ? 6 : 0) -
+          (plans[i]?.vehicle === vehicle ? 100 : 0) -
+          used.length * 9 -
+          (recent.some((p) => p.vehicle === vehicle) ? 5 : 0) -
+          (recent.some((p) => p.arrive === arrive) ? 3 : 0);
+        candidates.push({ vehicle, arrive, rank, used });
       }
     }
-    const { theme, vehicle } = candidates.sort((a, b) => b.rank - a.rank)[0];
-    const allowed = moves.filter(
-      (m) => !plans.some((p) => p.theme === theme && p.vehicle === vehicle && p.move === m),
-    );
-    const gate = fresh(gates, 'gate'),
-      move = fresh(allowed, 'move'),
-      enter = fresh(entrances, 'enter');
-    const accent = fresh(colors, 'accent');
+    const { vehicle, arrive, used } = candidates.sort((a, b) => b.rank - a.rank)[0];
+    // Several games can share a city. Reserve distinct reveals even when
+    // their possible rides and the two neighboring camera moves overlap.
+    const unseen = moves.filter((m) => !used.some((p) => p.move === m));
+    const move = fresh(unseen, 'move') || fresh(moves, 'move');
+    const same = used.filter((p) => p.move === move);
+    const gate = fresh(gates, 'gate', same),
+      enter = fresh(entrances, 'enter', same);
+    const accent = pick(end.colors);
     const plan = {
       from,
       to,
       seed: code,
       theme,
+      destination,
       vehicle,
+      arrive,
+      departureAccent: pick(start.colors),
       gate,
       move,
       enter,
@@ -143,7 +199,8 @@ export function itinerary(ids, seed) {
       phase: rand() * Math.PI * 2,
       speed: rand() * 0.44 - 0.22,
       bend: 2.35 + rand() * 1.55,
-      weather: Math.floor(rand() * 3),
+      weather,
+      arrivalWeather: end.weather,
     };
     plans[i] = plan;
     return plan;

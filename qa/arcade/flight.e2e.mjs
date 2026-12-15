@@ -157,6 +157,7 @@ async function exercise(page, { touch, mode }) {
   await inFlight(page, mode);
   const outward = await route();
   assert.equal(outward[0].split('/').length, 5);
+  assert.match(outward[0], /^lake>ruins\//);
   assert.match(outward[1], /^\d+$/);
   await landed(page, 1);
 
@@ -233,7 +234,11 @@ async function exercise(page, { touch, mode }) {
   });
   await explore();
   await landed(page, 1);
-  assert.equal(await page.evaluate(() => window.flightShown), false, 'reduced motion showed a flight');
+  assert.equal(
+    await page.evaluate(() => window.flightShown),
+    false,
+    'reduced motion showed a flight',
+  );
   assert.equal(
     await page.evaluate(() => window.fractionalStep),
     false,

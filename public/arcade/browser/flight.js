@@ -1,6 +1,7 @@
 // One perspective scene shared by the whole journey. No rendering loop runs
 // while the player is reading a cover. The scroll position is the clock.
 import * as T from '/fish/lib/three.module.min.js';
+import { handoff, charmGeometry } from './charms.js';
 import { makeTraveler } from './travelers.js';
 import { makeGate, sprite } from './portals.js';
 import { randomStream } from './routes.js';
@@ -27,25 +28,54 @@ function starGeometry() {
     bevelSize: 0.087,
   });
 }
-function skyDome() {
-  return new T.Mesh(
+// An expanding field of pixels starts at the catch and runs to the edges.
+// The masks are complementary, so each pixel shows exactly one landscape.
+// Keep the camera, trail, pickups and portal in the same depth buffer.
+const crossing = `
+uniform vec2 size;
+uniform float ripple, arriving, cut;
+uniform vec3 edge;
+float aperture() {
+  if (ripple <= 0. || ripple >= 1.) return 0.;
+  float cell = max(3., floor(min(size.x,size.y)/94.));
+  vec2 uv = floor(gl_FragCoord.xy/cell) * cell / size;
+  vec2 d = abs(uv - vec2(.5,.44));
+  float radial = length(d);
+  float metric = cut < .5 ? radial : cut < 1.5 ? (d.x+d.y)*.76 : max(d.x,d.y)*1.25;
+  float wave = ripple*.86 - metric;
+  if ((wave >= 0.) != (arriving > .5)) discard;
+  return 1. - smoothstep(.004,.032,abs(wave));
+}
+`;
+function environment(stage, arriving, size) {
+  const uniforms = {
+    size: { value: size },
+    arriving: { value: arriving ? 1 : 0 },
+    ripple: { value: 0 },
+    cut: { value: 0 },
+    edge: { value: new T.Color() },
+    city: { value: 0 },
+    deep: { value: 0 },
+    density: { value: 0 },
+    shade: { value: new T.Color() },
+    zenith: { value: new T.Color() },
+    horizon: { value: new T.Color() },
+    sun: { value: new T.Color() },
+  };
+  const sky = new T.Mesh(
     new T.SphereGeometry(190, 24, 18),
     new T.ShaderMaterial({
       side: T.BackSide,
       depthWrite: false,
-      uniforms: {
-        city: { value: 0 },
-        deep: { value: 0 },
-        shade: { value: new T.Color() },
-        zenith: { value: new T.Color() },
-        horizon: { value: new T.Color() },
-        sun: { value: new T.Color() },
-      },
+      uniforms,
       vertexShader: `varying vec3 ray;
   void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 ray;
+      fragmentShader:
+        crossing +
+        `varying vec3 ray;
   uniform vec3 zenith,horizon,sun,shade;uniform float deep,city;
   void main(){
+    float line=aperture();
     vec3 d=normalize(ray);
     float light=length(d-normalize(vec3(mix(-.32,-.03,city),.27,-1.)));
     vec3 color=mix(horizon,zenith,smoothstep(.0,.59,d.y));
@@ -54,14 +84,78 @@ function skyDome() {
       float ray=.65+.22*sin(angle*31.)+.13*cos(angle*59.);
       color=mix(shade,horizon,ray*smoothstep(-.56,.72,d.y));
     }else{
-    color=mix(color,sun,.52*exp(-light*5.4));
-    color=mix(color,sun,1.-smoothstep(.06+.038*city,.062+.038*city,light));
+      color=mix(color,sun,.52*exp(-light*5.4));
+      color=mix(color,sun,1.-smoothstep(.06+.038*city,.062+.038*city,light));
     }
-    gl_FragColor=vec4(color,1.);
+    gl_FragColor=vec4(mix(color,edge,line),1.);
     #include <colorspace_fragment>
   }`,
     }),
   );
+  sky.renderOrder = -1;
+  const land = new T.Mesh(
+    new T.BufferGeometry(),
+    new T.ShaderMaterial({
+      side: T.DoubleSide,
+      vertexColors: true,
+      uniforms,
+      vertexShader: `
+      varying vec3 tint;
+      varying float depth;
+      void main(){
+        vec4 pos=modelViewMatrix*vec4(position,1.);
+        depth=-pos.z;
+        tint=color;
+        gl_Position=projectionMatrix*pos;
+      }`,
+      fragmentShader:
+        crossing +
+        `
+      varying vec3 tint;
+      varying float depth;
+      uniform vec3 horizon;
+      uniform float density;
+      void main(){
+        float line=aperture();
+        float d=depth*density;
+        vec3 shade=mix(horizon,tint,exp(-d*d));
+        gl_FragColor=vec4(mix(shade,edge,line),1.);
+        #include <colorspace_fragment>
+      }`,
+    }),
+  );
+  stage.add(sky, land);
+  function prepare(plan) {
+    const world = route(plan, arriving);
+    const { theme } = world;
+    land.geometry.dispose();
+    land.geometry = landscape(T, world);
+    uniforms.deep.value = theme === 'reef' ? 1 : 0;
+    uniforms.city.value = theme === 'city' ? 1 : 0;
+    uniforms.shade.value.setHex(world.water);
+    uniforms.zenith.value.setHex(world.sky);
+    uniforms.horizon.value.setHex(world.horizon);
+    uniforms.sun.value.setHex(world.sun);
+    uniforms.edge.value.setHex(world.accent).lerp(new T.Color(0xfff9cf), 0.52);
+    uniforms.cut.value = plan.seed % 3;
+    uniforms.density.value =
+      {
+        orbit: 0.0038,
+        warp: 0.002,
+        cells: 0.016,
+        tunnel: 0.006,
+        reef: 0.028,
+        forest: 0.019,
+        city: 0.015,
+      }[theme] || 0.0138;
+    return world;
+  }
+  function draw(camera, ripple) {
+    uniforms.ripple.value = ripple;
+    land.visible = sky.visible = arriving ? ripple > 0 : ripple < 1;
+    sky.position.copy(camera.position);
+  }
+  return { prepare, draw };
 }
 function wake(scene) {
   const ribbons = [];
@@ -124,45 +218,37 @@ export function createFlight(canvas, gl) {
   renderer.setClearColor(0, 0);
   const stage = new T.Scene(),
     camera = new T.PerspectiveCamera(60, 1, 0.09, 220);
-  const sky = skyDome();
-  sky.renderOrder = -1;
-  const land = new T.Mesh(
-    new T.BufferGeometry(),
-    new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
-  );
+  const size = new T.Vector2();
+  const start = environment(stage, false, size);
+  const end = environment(stage, true, size);
   const light = new T.DirectionalLight(0xffedcc, 2.22);
   light.position.set(-6, 10, 4);
   const trail = wake(stage);
-  stage.add(sky, land, light, new T.HemisphereLight(0xfff5ec, 0xc5ddff, 1.84));
+  stage.add(light, new T.HemisphereLight(0xfff5ec, 0xc5ddff, 1.84));
   const star = starGeometry(),
     spark = new T.Object3D();
   const travelers = new Map(),
     gates = new Map();
   const particle = new T.InstancedMesh(new T.OctahedronGeometry(1), basic(0xffffff), 128);
-  const burst = new T.InstancedMesh(new T.OctahedronGeometry(1), basic(0xfff3a8), 60);
+  const burst = new T.InstancedMesh(new T.OctahedronGeometry(1), basic(0xfff3a8), 36);
   for (const mesh of [particle, burst]) {
     mesh.frustumCulled = false;
     stage.add(mesh);
   }
-  const prizeShapes = [
-    star,
-    new T.OctahedronGeometry(),
-    new T.IcosahedronGeometry(1, 1),
-    new T.TorusGeometry(0.9, 0.2, 5, 14),
-  ];
-  const prizePaint = new T.MeshStandardMaterial({ roughness: 0.35, flatShading: true });
-  const tokens = Array.from({ length: 4 }, () => {
-    const gem = new T.Mesh(star, prizePaint);
-    stage.add(gem);
-    return { at: 0, gem };
-  });
-  let world, key, aspect, oldSize, traveler, portal, dust;
-  function prepare(plan) {
-    world = route(plan);
-    const { vehicle, gate, theme } = world;
-    const rand = randomStream(world.seed ^ 0x1275);
-    if (traveler) stage.remove(traveler.model);
-    if (portal) stage.remove(portal.gate);
+  const charms = new Map();
+  const charm = new T.Mesh(
+    new T.BufferGeometry(),
+    new T.MeshBasicMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+    }),
+  );
+  const glints = new T.InstancedMesh(star, basic(0xffea73), 4);
+  glints.frustumCulled = false;
+  camera.add(charm, glints);
+  stage.add(camera);
+  let worlds, key, aspect, oldSize, portal, dust, traveler;
+  function rider(vehicle) {
     if (!travelers.has(vehicle)) {
       const obj =
         vehicle === 'plane'
@@ -173,33 +259,19 @@ export function createFlight(canvas, gl) {
       obj.base = -new T.Box3().setFromObject(obj.model, true).min.y;
       travelers.set(vehicle, obj);
     }
-    if (!gates.has(gate)) gates.set(gate, makeGate(T, gate, star));
-    traveler = travelers.get(vehicle);
-    portal = gates.get(gate);
-    stage.add(traveler.model, portal.gate);
-    land.geometry.dispose();
-    land.geometry = landscape(T, world);
-    stage.fog = new T.FogExp2(
-      world.horizon,
-      { orbit: 0.0038, tunnel: 0.006, reef: 0.028, forest: 0.019, city: 0.015 }[theme] || 0.0138,
-    );
-    const u = sky.material.uniforms;
-    u.deep.value = theme === 'reef' ? 1 : 0;
-    u.city.value = theme === 'city' ? 1 : 0;
-    u.shade.value.setHex(world.water);
-    u.zenith.value.setHex(world.sky);
-    u.horizon.value.setHex(world.horizon);
-    u.sun.value.setHex(world.sun);
-    const loot =
-      theme === 'reef' ? 2 : theme === 'lake' && vehicle === 'plane' ? 0 : Math.floor(rand() * 4);
-    const n = 2 + Math.floor(rand() * 3);
-    const hue = loot === 2 ? 0xffffff : loot === 0 ? 0xffda35 : plan.accent;
-    prizePaint.color.setHex(hue);
-    prizePaint.emissive.copy(prizePaint.color).multiplyScalar(0.45);
-    for (const [j, item] of tokens.entries()) {
-      item.gem.geometry = prizeShapes[loot];
-      item.at = j < n ? 17 + (j * 28) / (n - 1) + rand() * 3 : 0;
+    return travelers.get(vehicle);
+  }
+  function prepare(plan) {
+    worlds = [start.prepare(plan), end.prepare(plan)];
+    for (const id of [plan.from, plan.to]) {
+      if (!charms.has(id)) charms.set(id, charmGeometry(T, id));
     }
+    for (const world of worlds) world.rider = rider(world.vehicle);
+    if (portal) stage.remove(portal.gate);
+    if (!gates.has(plan.gate)) gates.set(plan.gate, makeGate(T, plan.gate, star));
+    portal = gates.get(plan.gate);
+    stage.add(portal.gate);
+    const rand = randomStream(plan.seed ^ 0x1275);
     dust = Array.from({ length: 128 }, () => ({
       x: (rand() - 0.5) * 36,
       y: rand() * 19,
@@ -207,18 +279,9 @@ export function createFlight(canvas, gl) {
       u: rand(),
       k: rand(),
     }));
-    particle.material.color.setHex(
-      {
-        night: 0xffca5a,
-        reef: 0x9cffff,
-        forest: 0xffcc36,
-        city: 0x8ceaef,
-        canyon: 0xffd595,
-        ruins: 0xffaaaa,
-      }[theme] || 0xfffeec,
-    );
     key = plan;
   }
+  const lightColor = new T.Color();
   function draw(plan, t, w, h) {
     if (!w || !h || gl.isContextLost()) return;
     if (plan !== key) prepare(plan);
@@ -227,9 +290,17 @@ export function createFlight(canvas, gl) {
       aspect = w / h;
       const dpr = min(window.devicePixelRatio || 1, 1.65, Math.sqrt(1050000 / (w * h)));
       renderer.setSize(Math.round(w * dpr), Math.round(h * dpr), false);
+      renderer.getDrawingBufferSize(size);
       camera.aspect = aspect;
       camera.fov = aspect < 1 ? 77 : 61;
       camera.updateProjectionMatrix();
+    }
+    const state = handoff(plan, t);
+    const world = worlds[state.first ? 0 : 1];
+    if (traveler !== world.rider) {
+      if (traveler) stage.remove(traveler.model);
+      traveler = world.rider;
+      stage.add(traveler.model);
     }
     const { model, spin } = traveler;
     const { path, vehicle, theme, move, phase, sign, speed } = world;
@@ -249,25 +320,27 @@ export function createFlight(canvas, gl) {
     const narrow = min(1, aspect * 1.65);
     const depth = s + 6.5;
     const zoom = move === 'chase' ? 1 + 0.21 * curve : move === 'coast' ? 1 - 0.11 * curve : 1;
-    const factor = stationary ? 0.77 : vehicle === 'orb' ? 0.84 : 1;
-    const scale =
-      min(1.13, (aspect < 1 ? 1.57 : 1.06) * aspect) *
-      (1 + (factor - 1) * min(1, aspect)) *
-      zoom *
-      (1 - 0.88 * depart);
-    function altitude(d) {
+    const base = min(1.13, (aspect < 1 ? 1.57 : 1.06) * aspect) * zoom * (1 - 0.88 * depart);
+    function riderScale(vehicle) {
+      const factor = vehicle === 'balloon' ? 0.77 : vehicle === 'orb' ? 0.84 : 1;
+      return base * (1 + (factor - 1) * min(1, aspect));
+    }
+    const scale = riderScale(vehicle) * state.change;
+    function altitude(d, { vehicle, rider }) {
       let level = 3.65 + 0.49 * cos(d * 0.219 + phase);
       if (move === 'climb') level += 2.65 * ease(10, 38, d) - 1;
       if (move === 'swoop') level += 1.76 * cos(d * 0.141);
       if (move === 'dive') level += 3.5 - 4.6 * ease(6, 31, d);
-      if (stationary) level += 1.2;
-      if (wing) level += 0.72 * sin(d * 0.5);
+      if (vehicle === 'balloon') level += 1.2;
+      if (vehicle === 'butterfly') level += 0.72 * sin(d * 0.5);
       if (vehicle === 'orb') level += 0.94 * Math.abs(sin(0.27 * d + phase));
-      if (boat) level = 0.33 * scale + 0.035 * sin(d * 1.3);
-      if (car) level = 0.015 + traveler.base * scale;
+      if (vehicle === 'boat') level = 0.33 * riderScale(vehicle) + 0.035 * sin(d * 1.3);
+      if (vehicle === 'car') level = 0.015 + rider.base * riderScale(vehicle);
       return level + (6.2 - level) * ease(36, 54, d);
     }
-    const y = altitude(depth);
+    const a = altitude(depth, worlds[0]),
+      b = altitude(depth, worlds[1]);
+    const y = a + (b - a) * ease(0.31, 0.5, t);
     const wide = move === 'coast' || move === 'dive';
     const shoulder =
       (wide ? 3.22 : move === 'slalom' ? 1.48 : 1.12) *
@@ -288,16 +361,15 @@ export function createFlight(canvas, gl) {
     const aim = path(depth) + 0.28 * (path(depth + 3) - path(depth)) * (1 - approach);
     const dx = aim - cameraX;
     camera.position.set(cameraX, y + height, -s);
-    const pitch =
-      -Math.atan2(height, Math.hypot(6.5, dx)) +
-      (theme === 'city' || theme === 'clouds' ? 0.125 : 0.155) * (1 - approach);
+    const pitch = -Math.atan2(height, Math.hypot(6.5, dx)) + 0.152 * (1 - approach);
     camera.rotation.set(
       pitch,
       -Math.atan2(dx, 6.5),
       roll * (move === 'slalom' ? 0.16 : move === 'chase' ? 0.09 : 0.033),
       'YXZ',
     );
-    sky.position.copy(camera.position);
+    start.draw(camera, state.ripple);
+    end.draw(camera, state.ripple);
     const lateral = enter * sign * min(2.28, aspect * 2.8);
     model.position.set(
       path(depth) + lateral,
@@ -309,13 +381,28 @@ export function createFlight(canvas, gl) {
       enter * (ground ? 0.04 : 0.34) * sign;
     const yaw = -Math.atan2(path(depth + 2) - path(depth - 2), 4);
     const bob = boat ? 0.033 * sin(depth * 0.99) : car ? 0 : 0.08 * sin(depth * 0.29 + phase);
-    model.rotation.set(bob + (wing ? 0.43 : 0) + 0.11 * depart, yaw + enter * 0.44 * sign, tilt, 'YXZ');
+    model.rotation.set(
+      bob + (wing ? 0.43 : 0) + 0.11 * depart,
+      yaw + enter * 0.44 * sign,
+      tilt,
+      'YXZ',
+    );
     model.scale.setScalar(scale);
     model.visible = depth < 55;
     spin(vehicle === 'plane' ? t * 5 : t);
     trail(model, tilt, vehicle);
-    portal.pose(plan, t, ease(0.25 + 0.045 * world.weather, 0.56, t));
-    const fast = theme === 'tunnel' || theme === 'orbit' || theme === 'city';
+    portal.pose(plan, t, ease(0.553, 0.686, t));
+    particle.material.color.setHex(
+      {
+        night: 0xffca5a,
+        reef: 0x9cffff,
+        forest: 0xffcc36,
+        city: 0x8ceaef,
+        canyon: 0xffd595,
+        ruins: 0xffaaaa,
+      }[theme] || 0xfffeec,
+    );
+    const fast = theme === 'warp' || theme === 'tunnel' || theme === 'orbit' || theme === 'city';
     const snow = theme === 'ice',
       bubble = theme === 'reef';
     let i = 0;
@@ -333,33 +420,57 @@ export function createFlight(canvas, gl) {
       particle.setMatrixAt(i++, spark.matrix);
     }
     particle.instanceMatrix.needsUpdate = true;
-    let count = 0;
-    for (const { at, gem } of tokens) {
-      const dx = depth - at;
-      gem.position.set(path(at), altitude(at), -at);
-      gem.visible = dx < 0;
-      if (at === 0) {
-        gem.visible = false;
-        continue;
-      }
-      gem.scale.setScalar((gem.geometry === star ? 0.65 : 0.48) * (1 - ease(-2, 0, dx)));
-      gem.rotation.set(0.08, sin(1.8 * PI * t + at) * 0.86, t * 0.9);
-      if (dx < -0.8 || dx > 6) continue;
-      const u = (dx + 0.8) / 6.8;
-      for (let i = 0; i < 15; i++) {
-        const angle = i * 2.4;
-        spark.position.copy(gem.position);
-        spark.position.x += (1.35 + u * (3.2 + (i % 3))) * cos(angle);
-        spark.position.y += (1.12 + u * (2.7 + (i % 3))) * sin(angle);
-        spark.position.z -= dx * 0.7;
-        spark.scale.set(0.058, 0.15, 0.055).multiplyScalar((1 - u) * 1.24);
-        spark.rotation.z = angle + t * 6;
+    // Give each catch a short arc through the upper part of the camera's
+    // frustum. Keep the silhouette clear of the rider on a narrow screen.
+    const z = 4.1 + (1 - state.size) * 2.1;
+    const heightAtCharm = 2 * z * Math.tan((camera.fov * PI) / 360);
+    const widthAtCharm = heightAtCharm * min(1, aspect);
+    charm.visible = glints.visible = state.size > 0.02;
+    if (charm.visible) {
+      charm.geometry = charms.get(state.id);
+      charm.scale.setScalar(state.size * min(0.164 * heightAtCharm, 0.236 * widthAtCharm));
+      charm.position.set(state.x * widthAtCharm * 0.57, (0.5 - state.y) * heightAtCharm, -z);
+      charm.rotation.set(0.06 * cos(24 * t), state.yaw, -state.tilt, 'YXZ');
+      for (let j = 0; j < 4; j++) {
+        const a = j * PI * 0.5 + t * 9 * sign;
+        const r = charm.scale.x * (0.68 + 0.07 * sin(t * 16 + j));
+        spark.position.copy(charm.position);
+        spark.position.x += r * cos(a);
+        spark.position.y += r * sin(a);
+        spark.position.z += 0.06;
+        const k = charm.scale.x * (0.045 + 0.029 * cos(j * 2.1 + t * 48));
+        spark.scale.set(k, k, 0.012);
+        spark.rotation.set(0, 0, t * 10 + j);
         spark.updateMatrix();
-        burst.setMatrixAt(count++, spark.matrix);
+        glints.setMatrixAt(j, spark.matrix);
       }
+      glints.instanceMatrix.needsUpdate = true;
     }
-    burst.count = count;
-    burst.instanceMatrix.needsUpdate = true;
+    const f = state.flare;
+    burst.visible = f > 0 && f < 1;
+    if (burst.visible) {
+      for (let j = 0; j < 36; j++) {
+        const angle = j * 2.4 + phase;
+        const r = 0.26 + (1 - (1 - f) ** 2) * (1.2 + (j % 7) * 0.46);
+        spark.position.set(
+          path(depth) + r * cos(angle),
+          y + 0.28 + r * sin(angle),
+          -depth + 1.3 * f,
+        );
+        spark.scale.set(0.11, 0.31, 0.11).multiplyScalar(1 - f);
+        spark.rotation.set(0, 0, angle - PI / 2);
+        spark.updateMatrix();
+        burst.setMatrixAt(j, spark.matrix);
+        burst.setColorAt(
+          j,
+          lightColor.setHex(
+            j % 3 === 0 ? 0xfffbe7 : j % 3 === 1 ? plan.accent : plan.departureAccent,
+          ),
+        );
+      }
+      burst.instanceMatrix.needsUpdate = true;
+      burst.instanceColor.needsUpdate = true;
+    }
     renderer.render(stage, camera);
   }
   return draw;

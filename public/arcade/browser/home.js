@@ -1,3 +1,4 @@
+import { drawCharms, handoff } from './charms.js';
 import { itinerary } from './routes.js';
 // Use the same game IDs, routes, groups and featured order as the cabinet hall.
 (() => {
@@ -20,7 +21,8 @@ import { itinerary } from './routes.js';
     moonwell: 'Your pinball is a pearl. Each moonlit island is another table.',
     primordia: 'You’re a speck in a petri dish. The cells glow and the red ones hunt.',
     'ahead-of-the-light': 'The stars bunch up and turn blue. You’re racing the light itself home.',
-    'light-years-home': 'You bank the little Tern around a galaxy. Home is a billion light-years away.',
+    'light-years-home':
+      'You bank the little Tern around a galaxy. Home is a billion light-years away.',
     'first-breath': 'Your tiny heart begins to beat. Somewhere outside, you hear a familiar voice.',
     frostwing: 'You skim a frozen moon, gathering energy from meteorites for your squadron.',
     'ember-drift': 'You’re the last glow of an ember. Each star you light keeps you burning.',
@@ -45,10 +47,14 @@ import { itinerary } from './routes.js';
     rules: 'You build a level under the cottage. Can a friend beat you at your own game?',
     afterlight: 'Strangers fall in behind you. A golden beacon glows across the dark.',
     'last-light': 'You set sail for home with a few sparks to keep alive across three crossings.',
-    'lighthouse-keeper': 'Your beam sweeps through the fog. Eight boats are looking for the way home.',
-    'echoes-under-ice': 'You slip under the ice. Six lost bells are ringing somewhere in the fjord.',
-    'last-train-home': 'Headlights streak across the wet street. You’re racing to catch the last train.',
-    'firefly-courier': 'You carry a little swarm of light through the mossy woods. Five lanterns wait.',
+    'lighthouse-keeper':
+      'Your beam sweeps through the fog. Eight boats are looking for the way home.',
+    'echoes-under-ice':
+      'You slip under the ice. Six lost bells are ringing somewhere in the fjord.',
+    'last-train-home':
+      'Headlights streak across the wet street. You’re racing to catch the last train.',
+    'firefly-courier':
+      'You carry a little swarm of light through the mossy woods. Five lanterns wait.',
     'mirage-runner': 'You sail the dunes under the stars. Only six lights are real.',
     'orbital-gardener': 'Earth rises over your garden. The seeds drift by, just out of reach.',
     'eleven-wells': 'You drop a block. In one well it’s a poker hand, in another it’s a crop.',
@@ -59,7 +65,8 @@ import { itinerary } from './routes.js';
     'neon-stack': 'Rain falls on the city block. You need to reach the terminal and slip away.',
     stacko: 'Your stack shrinks as the rows clear. The winnings buy you new abilities.',
     misdeal: 'A robot’s stacking blocks. You’re the crooked dealer picking its next piece.',
-    'flipside-duel': 'Your blocks build the floor. Your rival’s build the ceiling. The gap shrinks.',
+    'flipside-duel':
+      'Your blocks build the floor. Your rival’s build the ceiling. The gap shrinks.',
   };
   const covers = new Set(['fish', 'tidebreak', 'wild', 'vr', 'river-rush', 'plungerd', 'brawl']);
   const order = GROUPS.flatMap((g) => g.games);
@@ -271,7 +278,10 @@ import { itinerary } from './routes.js';
     const next = sequence[last ? 0 : index + 1];
     position.querySelector('b').textContent = pad(index + 1);
     position.querySelector('span span').textContent = pad(sequence.length);
-    position.setAttribute('aria-label', 'Browse covers, game ' + (index + 1) + ' of ' + sequence.length);
+    position.setAttribute(
+      'aria-label',
+      'Browse covers, game ' + (index + 1) + ' of ' + sequence.length,
+    );
     explore.classList.toggle('restart', last);
     explore.querySelector('span').textContent = last
       ? 'Start over'
@@ -321,7 +331,8 @@ import { itinerary } from './routes.js';
     clearTimeout(warm);
     const i = sequence.indexOf(g);
     for (const other of scenes.keys()) {
-      if (other !== g && other !== sequence[i + 1] && other !== sequence[i - 1]) scenes.delete(other);
+      if (other !== g && other !== sequence[i + 1] && other !== sequence[i - 1])
+        scenes.delete(other);
     }
     if (!navigator.connection?.saveData && sequence[i + 1])
       warm = setTimeout(() => scene(sequence[i + 1]), 320);
@@ -340,7 +351,11 @@ import { itinerary } from './routes.js';
     if (loading || still.matches || navigator.connection?.saveData) return;
     loading = true;
     const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true });
+    const gl = canvas.getContext('webgl2', {
+      alpha: true,
+      antialias: true,
+      premultipliedAlpha: true,
+    });
     if (!gl) return;
     const fallback = () => {
       draw = postcard;
@@ -377,7 +392,13 @@ import { itinerary } from './routes.js';
     }
     if (!activeDraw || flight.dataset.seed !== String(plan.seed)) {
       activeDraw = draw;
-      flight.dataset.route = [plan.theme, plan.vehicle, plan.move, plan.gate, plan.enter].join('/');
+      flight.dataset.route = [
+        plan.theme + '>' + plan.destination,
+        plan.vehicle + '>' + plan.arrive,
+        plan.move,
+        plan.gate,
+        plan.enter,
+      ].join('/');
       flight.dataset.seed = plan.seed;
       flight.dataset.mode = graphic;
       flight.replaceChildren(draw.canvas || fallbackCanvas);
@@ -564,11 +585,14 @@ import { itinerary } from './routes.js';
       const k = 0.12;
       const distance =
         x < k ? (x * x) / (2 * k) : x > 1 - k ? 1 - k - (1 - x) ** 2 / (2 * k) : x - k / 2;
-      if (x >= 1) {
+      const next = start + (span * distance) / (1 - k);
+      // scrollTop can round to a whole cover a frame early. Retire the
+      // destination then too, so a new gesture can immediately head back.
+      if (x >= 1 || Math.abs(next - target) < 0.003) {
         snap(g, true);
         return;
       }
-      place(start + (span * distance) / (1 - k));
+      place(next);
       motion = requestAnimationFrame(step);
     }
     motion = requestAnimationFrame(step);
@@ -889,7 +913,8 @@ import { itinerary } from './routes.js';
     }));
     const kinds = {
       lake: 'fish',
-      spray: 'river-rush tidebreak creek plunge splat-isle lighthouse-keeper silent-depth last-light',
+      spray:
+        'river-rush tidebreak creek plunge splat-isle lighthouse-keeper silent-depth last-light',
       frost: 'frostwing lake-brawl echoes-under-ice',
       rain: 'neon-revenant neon neon-stack riftwalk last-train-home',
       petals: 'wild crimson rootfall',
@@ -911,7 +936,9 @@ import { itinerary } from './routes.js';
     // Exclude the header, copy, and the row of covers with a soft falloff.
     function mask(x, y) {
       if (x < 0 || x > 1) return 0;
-      const clear = portrait ? fade((y - 0.42) * 16) : fade((x - 0.38) * 10) * fade((y - 0.085) * 18);
+      const clear = portrait
+        ? fade((y - 0.42) * 16)
+        : fade((x - 0.38) * 10) * fade((y - 0.085) * 18);
       return clear * fade((0.845 - y) * 15);
     }
 
@@ -1033,7 +1060,13 @@ import { itinerary } from './routes.js';
             y = p.y * 0.79;
           }
           if (embers) y = wrap(y - v * 0.041);
-          const color = stars ? '#e5f6ff' : embers ? '#ffad48' : mode === 'glow' ? '#88faff' : '#ffeab1';
+          const color = stars
+            ? '#e5f6ff'
+            : embers
+              ? '#ffad48'
+              : mode === 'glow'
+                ? '#88faff'
+                : '#ffeab1';
           const pulse = (0.5 + 0.5 * sin(phase * 1.58)) ** (stars ? 4 : 2);
           glint(x, y, mask(x, y) * pulse * (0.48 + z * 0.5), color, stars || z > 0.82);
         }
@@ -1283,7 +1316,17 @@ import { itinerary } from './routes.js';
             y = 50 + i * 9;
           disc(milk, x, y, 4);
           if (i % 3 === 0)
-            poly(i % 2 ? red : gold, x - 16, y - 10, x - 16, y + 10, x + 16, y - 10, x + 16, y + 10);
+            poly(
+              i % 2 ? red : gold,
+              x - 16,
+              y - 10,
+              x - 16,
+              y + 10,
+              x + 16,
+              y - 10,
+              x + 16,
+              y + 10,
+            );
         }
         poly(ink, 0, -108, 92, -36, 0, 84, -92, -36);
         poly(accent, 0, -101, 86, -36, 0, 77, -86, -36);
@@ -1321,7 +1364,13 @@ import { itinerary } from './routes.js';
     }
 
     // Stop positions run from high sky to horizon, then from far to near ground.
+    const charms = drawCharms();
     const worlds = {
+      cells: ['#041b39', '#092A55', '#083967', '#061937'],
+      warp: ['#06072a', '#151552', '#0e1b36'],
+      board: ['#080f38', '#045e78', '#63fdd8', '#0a6256', '#081236', '#17778a', '#172b4b'],
+      blocks: ['#140642', '#501869', '#f88d76', '#4e348d', '#131136', '#9156cf', '#482184'],
+      table: ['#3f0426', '#803434', '#ffb560', '#196744', '#0b3729', '#ab6c39', '#782235'],
       lake: ['#0566bf', '#72ceff', '#fff3c1', '#69ede8', '#0067ab', '#337596', '#1a505e'],
       reef: ['#83ffe9', '#027db4', '#063168', '#0e7491', '#071a47', '#154878', '#0e2858'],
       clouds: ['#584bcf', '#ffa5a3', '#fff395', '#fff6df', '#81b4ff', '#ffeccd', '#f699bd'],
@@ -1345,7 +1394,7 @@ import { itinerary } from './routes.js';
     }
     function portal(shape, t, half, accent) {
       const radius =
-        ease(0.215, 0.35, t) *
+        ease(0.54, 0.682, t) *
         (58 + 115 * ease(0.23, 0.68, t) + Math.hypot(half, 350) * 1.8 * ease(0.57, 0.855, t) ** 2);
       if (radius < 1) return;
       c.save();
@@ -1380,7 +1429,41 @@ import { itinerary } from './routes.js';
       }
     }
     function landmark(theme, lit, shade, accent, rand) {
-      if (theme === 'city') {
+      if (theme === 'board') {
+        box('#142342', -48, -76, 96, 76);
+        box('#334868', -48, -76, 73, 16);
+        for (let k = 0; k < 4; k++) {
+          box('#eead40', -42 + k * 23, -26, 9, 38);
+          box('#ffdf83', -42 + k * 23, -26, 4, 37);
+        }
+        box('#f84351', -10, -130, 20, 54);
+        disc('#ff7d58', 0, -130, 10);
+        disc(milk, -3, -133, 4);
+      } else if (theme === 'blocks') {
+        for (let i = 0; i < 3; i++)
+          for (let j = 0; j < Math.floor(rand * 3) + 2 + (i % 2); j++) {
+            const x = i * 33 - 49,
+              y = -33 - 33 * j;
+            box('#291553', x, y, 33, 33);
+            box([accent, '#7983f9', '#fa456d', '#28d7bc'][(j + i) % 4], x + 1, y + 1, 30, 30);
+            box('#fffdff85', x + 1, y + 1, 29, 5);
+            box('#3614547e', x + 1, y + 26, 29, 5);
+          }
+      } else if (theme === 'table') {
+        c.save();
+        c.rotate((rand - 0.5) * 0.7);
+        box('#edb44d', -56, -163, 112, 166);
+        box(milk, -52, -159, 104, 158);
+        const red = rand < 0.5 ? '#e51f4d' : ink;
+        poly(red, -31, -90, 0, -129, 31, -90, 0, -49);
+        disc(red, -7, -101, 15);
+        disc(red, 7, -101, 15);
+        c.restore();
+        for (let j = 0; j < 4; j++) {
+          oval('#d34d25', -26, 5 - j * 9, 41, 11);
+          oval(gold, -26, -j * 9, 41, 11);
+        }
+      } else if (theme === 'city') {
         box(shade, -31, -150, 62, 153);
         box(lit, -31, -150, 14, 151);
         box(accent, -32, -151, 64, 3);
@@ -1426,7 +1509,9 @@ import { itinerary } from './routes.js';
       }
     }
     return function draw(plan, t, w, h) {
-      const { seed, theme, move, vehicle, sign, gate } = plan;
+      const { seed, move, sign, gate } = plan;
+      const state = handoff(plan, t);
+      const { vehicle } = state;
       const accent = '#' + plan.accent.toString(16).padStart(6, '0');
       const res = min(window.devicePixelRatio || 1, 1.6, 1536 / max(w, h));
       const W = max(1, Math.round(w * res)),
@@ -1435,14 +1520,15 @@ import { itinerary } from './routes.js';
         canvas.width = W;
         canvas.height = H;
       }
-      const [top, mid, horizon, far, near, lit, shade] = worlds[theme];
+
       const half = (350 * W) / H,
         edge = Math.hypot(half, 350) + 5,
         unit = H / 700;
       const rand = (i) => noise(i + (seed % 65537));
       const travel = (t * 2 + t * t) * (move === 'chase' ? 1.48 : move === 'coast' ? 0.69 : 1);
       const turn = sign * sin(t * (move === 'slalom' ? 18 : move === 'coast' ? 5 : 9));
-      const swing = move === 'slalom' ? 0.95 : move === 'swoop' ? 0.82 : move === 'coast' ? 0.18 : 0.47;
+      const swing =
+        move === 'slalom' ? 0.95 : move === 'swoop' ? 0.82 : move === 'coast' ? 0.18 : 0.47;
       const lift =
         move === 'dive'
           ? -78 * sin(PI * t)
@@ -1453,159 +1539,213 @@ import { itinerary } from './routes.js';
               : 9 * sin(t * 11);
       const bank = turn * swing * 0.19;
       c.setTransform(unit, 0, 0, unit, W / 2, H / 2);
-      c.save();
-      c.rotate(bank);
-      c.translate(0, lift);
-      box(gradient(-350, 30, top, mid, horizon), -edge, -edge - 90, edge * 2, edge * 2 + 180);
-      if (theme === 'tunnel') {
-        for (let i = 0; i < 16; i++) {
-          const z = wrap(i / 16 + travel * 0.25);
-          polygon(6, edge * 1.39 * z * z);
-          c.lineWidth = 1 + z * 10;
-          c.strokeStyle = i % 4 ? accent : '#fcf8dd';
-          c.stroke();
-        }
-      } else if (theme === 'reef') {
-        for (let i = 0; i < 9; i++) {
-          const x = (rand(i) - 0.5) * edge * 2;
-          poly('#c4ffec22', x, -500, x + 90, -500, x + 330, 96, x + 120, 96);
-        }
-        for (let i = 0; i < 19; i++) {
-          const x = (wrap(rand(i) + travel * 0.25) * 2 - 1) * edge,
-            y = -rand(i + 30) * 285;
-          poly(
-            i % 2 ? gold : '#ff6886',
-            x,
-            y,
-            x - 29,
-            y - 10,
-            x - 50,
-            y + 11,
-            x - 50,
-            y - 10,
-            x - 29,
-            y + 10,
-          );
-          disc(ink, x - 9, y, 2);
-        }
-      } else {
-        const x = sign * min(half * 0.5, 290),
-          y = -188 + 21 * t;
-        const space = theme === 'orbit',
-          dark = space || theme === 'night' || theme === 'city';
-        if (dark)
-          for (let i = 0; i < 120; i++)
-            disc(milk, (rand(i) * 2 - 1) * edge, -rand(i + 120) * 414, rand(i + 63) * 1.9);
-        if (space) {
-          c.save();
-          c.translate(x, y);
-          c.rotate(-0.37);
-          oval('#f4a163', 0, 0, 132, 27);
-          disc(gradient(-72, 72, '#ffc062', '#e45787', '#662b8b'), 0, 0, 72);
-          poly('#ffd68b', -127, 7, 0, 18, 127, 7, 89, 20, 0, 27, -89, 20);
-          c.restore();
-        } else {
-          disc('#fdfade36', x, y, 62);
-          disc(theme === 'night' ? milk : '#fff394', x, y, 43);
-          if (!dark)
-            for (let i = 0; i < 12; i++) {
-              const a = (rand(i) * 2 - 1) * edge * (0.8 + 0.36 * t),
-                b = -rand(i + 23) * 275 - 66;
-              poly(
-                '#fff8e4c4',
-                a - 88,
-                b,
-                a - 37,
-                b - 16,
-                a - 15,
-                b - 39,
-                a + 18,
-                b - 41,
-                a + 54,
-                b - 10,
-                a + 89,
-                b,
-                a,
-                b + 5,
-              );
-            }
-        }
-      }
-      if (theme === 'orbit' || theme === 'tunnel') {
-        for (let i = 0; i < 108; i++) {
-          const a = rand(i) * PI * 2,
-            d = wrap(rand(i + 201) + travel * 0.42);
-          const x = cos(a) * edge * d * d,
-            y = sin(a) * edge * d * d;
-          poly(i % 2 ? milk : accent, x, y, x + 3 * d, y + 3 * d, x * 0.84, y * 0.84);
-        }
-      } else {
-        if (theme !== 'clouds')
-          for (let i = -12; i <= 12; i++) {
-            const a = (i + 0.4) * edge * 0.11 * (1 + 0.19 * t),
-              b = -21 - rand(i) * 108,
-              r = edge * 0.14;
-            if (theme === 'city' || theme === 'ruins') box(lit, a, b, r, 36 - b);
-            else {
-              poly(lit, a - r, 35, a, b, a + r, 35);
-              poly(shade, a, 35, a, b, a + r, 35);
-              if (theme === 'ice' || theme === 'lake')
-                poly(
-                  milk,
-                  a - r * 0.25,
-                  b + (35 - b) * 0.25,
-                  a,
-                  b,
-                  a + r * 0.25,
-                  b + (35 - b) * 0.25,
-                  a,
-                  b + 12,
-                );
-            }
+      function landscape(theme, accent) {
+        const [top, mid, horizon, far, near, lit, shade] = worlds[theme];
+        c.save();
+        c.rotate(bank);
+        c.translate(0, lift);
+        box(gradient(-350, 30, top, mid, horizon), -edge, -edge - 90, edge * 2, edge * 2 + 180);
+        if (theme === 'cells') {
+          for (let i = 0; i < 58; i++) {
+            const s = wrap(rand(i) + travel * 0.34);
+            const a = rand(i + 63) * 2 * PI;
+            const r = 6 + s * s * rand(i + 128) * 53;
+            const x = edge * cos(a) * s,
+              y = 520 * sin(a) * s;
+            const color = i % 3 ? accent : '#ff617e';
+            disc(color, x, y, r);
+            disc(far, x, y, r * 0.88);
+            disc(color, x, y, r * 0.41);
+            disc(milk, x - r * 0.22, y - r * 0.23, r * 0.1);
           }
-        box(gradient(15, 365, far, near), -edge, 15, edge * 2, edge + 90);
-        const road = theme === 'city' || vehicle === 'car';
-        if (road) {
-          poly('#212846', -32, 15, 32, 15, 840, 610, -840, 610);
-          for (const s of [-1, 1]) poly(accent, 32 * s, 15, 35 * s, 15, 866 * s, 610, 840 * s, 610);
-        }
-        for (let i = 0; i < 90; i++) {
-          const d = wrap(rand(i) + travel * 0.39) ** 3,
-            x = (rand(i + 90) * 2 - 1) * edge * (0.4 + d),
-            y = 17 + 470 * d,
-            r = 3 + d * 55;
-          if (road && Math.abs(x) < y * 1.39 + 15) continue;
-          poly(i % 3 ? '#fffde735' : '#16173126', x - r, y, x, y - r * 0.14, x + r, y, x, y + r * 0.14);
-        }
-        // Fixed depth slots keep the landmarks in paint order as they pass.
-        for (let i = 0; i < 19; i++) {
-          const z = ((i + wrap(travel * 4)) / 19) ** 2;
-          if (road) box(milk, -8 * z, 18 + 470 * z, 16 * z, 56 * z);
-          for (const s of [-1, 1]) {
-            const n = rand(i - Math.floor(travel * 4) + 37 * s);
-            const x = 37 + (min(half, 600) * (1.1 + n) + 140) * z;
-            const scale = (0.09 + z * 2.7) * (0.62 + n);
+        } else if (theme === 'tunnel') {
+          for (let i = 0; i < 16; i++) {
+            const z = wrap(i / 16 + travel * 0.25);
+            polygon(6, edge * 1.39 * z * z);
+            c.lineWidth = 1 + z * 10;
+            c.strokeStyle = i % 4 ? accent : '#fcf8dd';
+            c.stroke();
+          }
+        } else if (theme === 'reef') {
+          for (let i = 0; i < 9; i++) {
+            const x = (rand(i) - 0.5) * edge * 2;
+            poly('#c4ffec22', x, -500, x + 90, -500, x + 330, 96, x + 120, 96);
+          }
+          for (let i = 0; i < 19; i++) {
+            const x = (wrap(rand(i) + travel * 0.25) * 2 - 1) * edge,
+              y = -rand(i + 30) * 285;
+            poly(
+              i % 2 ? gold : '#ff6886',
+              x,
+              y,
+              x - 29,
+              y - 10,
+              x - 50,
+              y + 11,
+              x - 50,
+              y - 10,
+              x - 29,
+              y + 10,
+            );
+            disc(ink, x - 9, y, 2);
+          }
+        } else if (theme !== 'warp') {
+          const x = sign * min(half * 0.5, 290),
+            y = -188 + 21 * t;
+          const space = theme === 'orbit',
+            dark = space || ['night', 'city', 'blocks', 'table', 'board'].includes(theme);
+          if (dark)
+            for (let i = 0; i < 120; i++)
+              disc(milk, (rand(i) * 2 - 1) * edge, -rand(i + 120) * 414, rand(i + 63) * 1.9);
+          if (space) {
             c.save();
-            c.translate(s * x, 17 + z * 262);
-            c.scale(scale, scale);
-            landmark(theme, lit, shade, accent, n);
+            c.translate(x, y);
+            c.rotate(-0.37);
+            oval('#f4a163', 0, 0, 132, 27);
+            disc(gradient(-72, 72, '#ffc062', '#e45787', '#662b8b'), 0, 0, 72);
+            poly('#ffd68b', -127, 7, 0, 18, 127, 7, 89, 20, 0, 27, -89, 20);
             c.restore();
+          } else {
+            disc('#fdfade36', x, y, 62);
+            disc(theme === 'night' ? milk : '#fff394', x, y, 43);
+            if (!dark)
+              for (let i = 0; i < 12; i++) {
+                const a = (rand(i) * 2 - 1) * edge * (0.8 + 0.36 * t),
+                  b = -rand(i + 23) * 275 - 66;
+                poly(
+                  '#fff8e4c4',
+                  a - 88,
+                  b,
+                  a - 37,
+                  b - 16,
+                  a - 15,
+                  b - 39,
+                  a + 18,
+                  b - 41,
+                  a + 54,
+                  b - 10,
+                  a + 89,
+                  b,
+                  a,
+                  b + 5,
+                );
+              }
           }
         }
-        if (theme === 'night' || theme === 'reef' || theme === 'forest') {
-          for (let i = 0; i < 55; i++) {
-            const x = (rand(i) * 2 - 1) * edge,
-              y = 700 * (wrap(rand(i + 96) - t * 0.65) - 0.5),
-              r = rand(i + 88) * 6 + 1;
-            disc(theme === 'reef' ? '#b8faff72' : '#fff891a1', x, y, r);
-            disc(milk, x - r * 0.33, y - r * 0.33, r * 0.3);
+        if (theme === 'orbit' || theme === 'tunnel' || theme === 'warp') {
+          for (let i = 0; i < 108; i++) {
+            const a = rand(i) * PI * 2,
+              d = wrap(rand(i + 201) + travel * 0.42);
+            const x = cos(a) * edge * d * d,
+              y = sin(a) * edge * d * d;
+            poly(i % 2 ? milk : accent, x, y, x + 3 * d, y + 3 * d, x * 0.84, y * 0.84);
+          }
+        } else if (theme !== 'cells') {
+          if (theme !== 'clouds')
+            for (let i = -12; i <= 12; i++) {
+              const a = (i + 0.4) * edge * 0.11 * (1 + 0.19 * t),
+                b = -21 - rand(i) * 108,
+                r = edge * 0.14;
+              if (theme === 'city' || theme === 'ruins') box(lit, a, b, r, 36 - b);
+              else {
+                poly(lit, a - r, 35, a, b, a + r, 35);
+                poly(shade, a, 35, a, b, a + r, 35);
+                if (theme === 'ice' || theme === 'lake')
+                  poly(
+                    milk,
+                    a - r * 0.25,
+                    b + (35 - b) * 0.25,
+                    a,
+                    b,
+                    a + r * 0.25,
+                    b + (35 - b) * 0.25,
+                    a,
+                    b + 12,
+                  );
+              }
+            }
+          box(gradient(15, 365, far, near), -edge, 15, edge * 2, edge + 90);
+          const road = theme === 'city' || theme === 'board';
+          if (road) {
+            poly('#212846', -32, 15, 32, 15, 840, 610, -840, 610);
+            for (const s of [-1, 1])
+              poly(accent, 32 * s, 15, 35 * s, 15, 866 * s, 610, 840 * s, 610);
+          }
+          for (let i = 0; i < 90; i++) {
+            const d = wrap(rand(i) + travel * 0.39) ** 3,
+              x = (rand(i + 90) * 2 - 1) * edge * (0.4 + d),
+              y = 17 + 470 * d,
+              r = 3 + d * 55;
+            if (road && Math.abs(x) < y * 1.39 + 15) continue;
+            poly(
+              i % 3 ? '#fffde735' : '#16173126',
+              x - r,
+              y,
+              x,
+              y - r * 0.14,
+              x + r,
+              y,
+              x,
+              y + r * 0.14,
+            );
+          }
+          // Fixed depth slots keep the landmarks in paint order as they pass.
+          for (let i = 0; i < 19; i++) {
+            const z = ((i + wrap(travel * 4)) / 19) ** 2;
+            if (road) box(milk, -8 * z, 18 + 470 * z, 16 * z, 56 * z);
+            for (const s of [-1, 1]) {
+              const n = rand(i - Math.floor(travel * 4) + 37 * s);
+              const x = 37 + (min(half, 600) * (1.1 + n) + 140) * z;
+              const scale = (0.09 + z * 2.7) * (0.62 + n);
+              c.save();
+              c.translate(s * x, 17 + z * 262);
+              c.scale(scale, scale);
+              landmark(theme, lit, shade, accent, n);
+              c.restore();
+            }
+          }
+          if (theme === 'night' || theme === 'reef' || theme === 'forest') {
+            for (let i = 0; i < 55; i++) {
+              const x = (rand(i) * 2 - 1) * edge,
+                y = 700 * (wrap(rand(i + 96) - t * 0.65) - 0.5),
+                r = rand(i + 88) * 6 + 1;
+              disc(theme === 'reef' ? '#b8faff72' : '#fff891a1', x, y, r);
+              disc(milk, x - r * 0.33, y - r * 0.33, r * 0.3);
+            }
           }
         }
+        c.restore();
       }
-      c.restore();
+      const before = '#' + plan.departureAccent.toString(16).padStart(6, '0');
+      const { ripple } = state;
+      if (ripple < 1) landscape(plan.theme, before);
+      if (ripple > 0) {
+        c.save();
+        if (ripple < 1) {
+          // Build the same outward wave with one clip path on Canvas.
+          const radius = ripple * 0.86,
+            cut = seed % 3;
+          const widthAt = (y) =>
+            cut === 0
+              ? Math.sqrt(max(0, radius * radius - y * y))
+              : cut === 1
+                ? max(0, radius / 0.76 - y)
+                : y < radius / 1.25
+                  ? radius / 1.25
+                  : 0;
+          c.beginPath();
+          for (let row = -45; row <= 45; row++) {
+            const x = widthAt(Math.abs(row / 80 - 0.06)) * half * 2;
+            if (x > 0) c.rect(-x, row * 8.75, 2 * x, 8.78);
+          }
+          c.clip();
+        }
+        landscape(plan.destination, accent);
+        c.restore();
+      }
       portal(gate, t, half, accent);
       const fly = 1 - ease(0.5, 0.78, t),
-        scale = min(1.14, half / (vehicle === 'plane' ? 245 : 183)) * fly;
+        scale = min(1.14, half / (vehicle === 'plane' ? 245 : 183)) * fly * state.change;
       if (scale > 0) {
         c.save();
         c.translate(
@@ -1614,9 +1754,10 @@ import { itinerary } from './routes.js';
         );
         c.rotate(-bank * (vehicle === 'car' ? 1 : 2.2));
         c.scale(scale, scale);
-        passenger(vehicle, accent, t);
+        passenger(vehicle, state.first ? before : accent, t);
         c.restore();
       }
+      charms(c, state, half, accent);
     };
   }
 

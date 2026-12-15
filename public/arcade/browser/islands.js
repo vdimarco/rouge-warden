@@ -1,3 +1,6 @@
+import { board, blocks } from './electronics.js';
+import { table } from './cardroom.js';
+import { cells, warp } from './microcosms.js';
 import { landmarks } from './landmarks.js';
 import { randomStream } from './routes.js';
 import { scenery } from './scenery.js';
@@ -5,6 +8,11 @@ import { space, arcade, forest, temple } from './worlds.js';
 
 // Sky, horizon, light, water, rock, ground, dark and light foliage.
 const palettes = {
+  board: '081335 096b7b ff9339 022925 263956 d19932 15e3f3 ffac45',
+  blocks: '131039 6b418f ffbd50 24123d 6948ac 17c6eb fc4285 ff993c',
+  table: '320e30 965538 ffce58 096252 772540 309467 af7152 ffb751',
+  cells: '034055 022035 0296be 012135 213a7a 13ada0 37f7d2 e01540',
+  warp: '020522 10103e 9292ff 100b26 0e1b52 2953df 1069fe c27aff',
   lake: '147ac4 b3edff ffedab 118ec6 516781 90c544 076545 42a948',
   reef: '0386b5 55e8dd c2ffff 055998 46398a 199d94 fa476e ffa447',
   city: '271d79 ff8369 ffeab0 443b73 263657 262253 10ebee fb5097',
@@ -18,6 +26,10 @@ const palettes = {
   tunnel: '150927 120e33 00ecfc 16366b 273858 b93792 19dde8 f041bc',
 };
 const moods = {
+  board: ['210e42 5e39a0', '051d2b 19766e'],
+  blocks: ['142446 306b76', '09192a a24b58'],
+  table: ['152849 815f54', '220e1e 74473b'],
+  cells: ['611938 b13952', '301247 8a1777'],
   lake: ['0359cd 87dfff', '5095e5 ffe890'],
   reef: ['064384 189bbc', '134fbe 69eed7'],
   city: ['0b0933 7e3fa3', '4434ac ff7dce'],
@@ -31,14 +43,29 @@ const moods = {
   tunnel: ['050f35 192f65', '250b44 3f104b'],
 };
 const num = (s) => parseInt(s, 16);
-export function route(plan) {
+export function route(plan, arriving = false) {
+  plan = arriving
+    ? {
+        ...plan,
+        id: plan.to,
+        theme: plan.destination,
+        weather: plan.arrivalWeather,
+        seed: (plan.seed ^ 0x38dec1f7) >>> 0,
+        vehicle: plan.arrive,
+      }
+    : { ...plan, id: plan.from, accent: plan.departureAccent };
   const { theme, phase, move, sign, bend, weather } = plan;
   const colors = palettes[theme].split(' ').map(num);
   if (weather) colors.splice(0, 2, ...moods[theme][weather - 1].split(' ').map(num));
   const [sky, horizon, sun, water, stone, turf, pine, leaf] = colors;
-  const freq = { swoop: 0.092, slalom: 0.153, chase: 0.106, dive: 0.082, coast: 0.072, climb: 0.128 }[
-    move
-  ];
+  const freq = {
+    swoop: 0.092,
+    slalom: 0.153,
+    chase: 0.106,
+    dive: 0.082,
+    coast: 0.072,
+    climb: 0.128,
+  }[move];
   const amplitude = bend * sign * (move === 'slalom' ? 0.75 : 1);
   return {
     ...plan,
@@ -131,9 +158,19 @@ export function landscape(T, r) {
     }
   }
   const tools = { T, rand, tri, strip, box, cone, add, buildings, tree };
-  if (['city', 'reef', 'clouds'].includes(r.theme)) scenery(r, tools);
-  else if (r.theme === 'orbit') space(r, tools);
-  else if (r.theme === 'tunnel') arcade(r, tools);
+  const build = {
+    city: scenery,
+    reef: scenery,
+    clouds: scenery,
+    orbit: space,
+    tunnel: arcade,
+    cells,
+    warp,
+    board,
+    blocks,
+    table,
+  }[r.theme];
+  if (build) build(r, tools);
   else {
     // Water cut into irregular triangles with sharp streaks of reflected sky.
     for (let s = -6; s < 105; s += 2.4)
@@ -203,13 +240,19 @@ export function landscape(T, r) {
               : ice
                 ? ['cabin', 'mill']
                 : ['cabin', 'beacon', 'mill'];
-            const kind = desert ? 'arch' : options[Math.floor(rand() * options.length)];
+            const coastal = r.id === 'lighthouse-keeper' || r.id === 'splat-isle';
+            const kind = coastal
+              ? 'beacon'
+              : desert
+                ? 'arch'
+                : options[Math.floor(rand() * options.length)];
             const x = center + out(Math.max(8.75, edge + 2.2));
             cone(x, 0.7, -s, 4.1, 3.5, 1.4, r.turf, 8);
             buildings[kind](x, 1.4, -s);
             if (!ice && (kind === 'cabin' || kind === 'beacon')) {
               box(x - out(3.35), 0.47, -s, 1.9, 0.17, 1.4, 0xbd7441);
-              for (const m of [-1, 1]) box(x - out(4.2), 0.4, -s + m * 0.65, 0.19, 1.1, 0.18, 0x775041);
+              for (const m of [-1, 1])
+                box(x - out(4.2), 0.4, -s + m * 0.65, 0.19, 1.1, 0.18, 0x775041);
             }
           }
           for (let j = 0; j < 3; j++) {
