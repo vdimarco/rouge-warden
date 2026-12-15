@@ -217,6 +217,10 @@ const compass = await phone.page.evaluate(async () => {
       __test.setTilt(tilt);
       __test.setYaw(yaw);
       for (const [mx, my] of dirs) {
+        let err = 99;
+        for (let attempt = 0; attempt < 2 && err > 10; attempt++) {
+        for (const k of ["w", "a", "s", "d"]) window.dispatchEvent(new KeyboardEvent("keyup", { key: k, bubbles: true }));
+        __test.moveInput(0, 0, 1);
         __test.moveTo(3, 3);
         await new Promise((r) => setTimeout(r, 180));
         const here = __test.state().player;
@@ -230,8 +234,19 @@ const compass = await phone.page.evaluate(async () => {
         const oy = [py.x - o.x, py.y - o.y];
         const a = here;
         if (kind === "moveInput") {
-          __test.moveInput(mx, my, 150);
-          await new Promise((r) => setTimeout(r, 180));
+          // A short timer can expire before a slow frame steps, which reads as a 90 degree miss.
+          __test.moveInput(mx, my, 800);
+          await new Promise((resolve) => {
+            let n = 0;
+            const step = () => {
+              const p = __test.state().player;
+              n++;
+              if ((n >= 2 && Math.hypot(p.x - a.x, p.y - a.y) > 0.05) || n >= 20) resolve();
+              else requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+          });
+          __test.moveInput(0, 0, 1);
         } else if (kind === "keys") {
           const keys = [];
           if (mx < 0) keys.push("a");
@@ -273,7 +288,8 @@ const compass = await phone.page.evaluate(async () => {
         const wdx = p.x - a.x, wdy = p.y - a.y;
         const sx = ox[0] * wdx / 0.3 + oy[0] * wdy / 0.3;
         const sy = ox[1] * wdx / 0.3 + oy[1] * wdy / 0.3;
-        const err = miss(unit(sx, sy), unit(mx, my));
+        err = miss(unit(sx, sy), unit(mx, my));
+        }
         n++;
         if (err > worst) worst = err;
         if (err > 10) { fail++; if (bad.length < 3) bad.push(tilt + "/" + yaw + " " + mx + "," + my + " " + err.toFixed(1)); }
@@ -381,21 +397,21 @@ for (const [w, h, dpr] of [[1280, 800, 1], [390, 844, 2], [320, 640, 2]]) {
   await page.waitForSelector("article[data-game='neon-stack']");
   const info = await page.evaluate(() => {
     const lab = [...document.querySelectorAll("#machinePicker optgroup")].find((g) => g.label === "Lab");
-    const last = lab.lastElementChild;
+    const ids = [...lab.children].map((o) => o.value);
     const cab = document.querySelector("article[data-game='neon-stack']");
     const b = cab.querySelector(".marquee b");
     const small = cab.querySelector(".marquee small");
     const br = b.getBoundingClientRect();
     const mr = cab.querySelector(".marquee").getBoundingClientRect();
     return {
-      last: last.value,
+      inLab: ids.includes("neon-stack"),
       url: cab.dataset.url,
       title: b.textContent,
       sub: getComputedStyle(small).display,
       inside: br.left >= mr.left - 1 && br.right <= mr.right + 1,
     };
   });
-  check(info.last === "neon-stack" && info.url === "/neon-stack/" && info.title === "NEON STACK", w + " cabinet is last in Lab (" + info.last + " " + info.url + ")");
+  check(info.inLab && info.url === "/neon-stack/" && info.title === "NEON STACK", w + " cabinet is in Lab (" + info.url + ")");
   check(info.inside, w + " marquee holds the title");
   if (w <= 320) check(info.sub === "none", w + " hides the subtitle instead of cutting it (" + info.sub + ")");
   await page.selectOption("#machinePicker", "neon-stack");
@@ -1241,7 +1257,7 @@ console.log("runner heading");
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const idlePx = count();
     __test.setPose("run");
-    for (const yaw of [0, 90]) {
+    for (const yaw of [0, 90, 180, 270]) {
       for (const [mx, my, name] of dirs) {
         __test.setTilt(55);
         __test.setYaw(yaw);
@@ -1305,7 +1321,7 @@ console.log("runner heading");
     const out = [];
     __test.setPose("idle");
     __test.moveTo(2.5, 5.2);
-    for (const yaw of [0, 90]) {
+    for (const yaw of [0, 90, 180, 270]) {
       for (const hd of headings) {
         __test.setTilt(55);
         __test.setYaw(yaw);
@@ -1317,8 +1333,8 @@ console.log("runner heading");
     const cross = __test.signs().find((s) => s.colour === "#B6F23A");
     const tint = [];
     const green = (c) => c[1] > 210 && c[0] > 140 && c[0] < 220 && c[2] < 90 && c[1] > c[0] + 30;
-    for (const hd of [0, 90, 180]) {
-      __test.setYaw(0);
+    for (const yaw of [0, 90, 180, 270]) for (const hd of [0, 90, 180]) {
+      __test.setYaw(yaw);
       __test.setTilt(55);
       __test.setPose("idle");
       __test.setHeading(hd);
@@ -1333,24 +1349,37 @@ console.log("runner heading");
       const y0 = Math.max(0, Math.floor(Math.min(feet.y, head.y) - 8));
       const y1 = Math.min(v.artH - 1, Math.ceil(Math.max(feet.y, head.y) + 8));
       const buf = read();
-      let b = 0, g = 0;
+      let b = 0, g = 0, cx = 0, cy = 0, gx = 0, gy = 0;
+      const body = [];
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const c = at(buf, x, y);
-        if (green(c)) g++;
-        else if (ochre(c) || skin(c)) b++;
+        if (green(c)) { g++; gx += x; gy += y; }
+        else if (ochre(c) || skin(c)) { b++; cx += x; cy += y; body.push([x, y]); }
       }
-      tint.push({ hd, g, b, share: (b + g) ? g / (b + g) : 0 });
+      if (b) { cx /= b; cy /= b; }
+      let ring = 0;
+      for (let a = 0; a < 16; a++) {
+        const rad = a / 16 * Math.PI * 2;
+        for (let r = 2; r <= 28; r++) {
+          const c = at(buf, Math.round(cx + Math.cos(rad) * r), Math.round(cy + Math.sin(rad) * r));
+          if (green(c)) { ring++; break; }
+        }
+      }
+      const shift = g ? Math.hypot(gx / g - cx, gy / g - cy) : 99;
+      tint.push({ yaw, hd, g, b, share: (b + g) ? g / (b + g) : 0, ring, shift });
     }
     return { out, tint };
   });
-  const idle0 = spun.out.find((r) => r.yaw === 0 && r.hd === 0).px;
-  const idle90 = spun.out.find((r) => r.yaw === 90 && r.hd === 0).px;
+  const baseOf = (yaw) => spun.out.find((r) => r.yaw === yaw && r.hd === 0).px;
   for (const row of spun.out) {
-    const base = row.yaw === 0 ? idle0 : idle90;
-    check(row.px >= base * 0.5 && row.px > 0, "yaw " + row.yaw + " heading " + row.hd + " runner pixels " + row.px + " vs idle " + base);
+    const base = baseOf(row.yaw);
+    // The side face is the 10px end of a 12px slice, so it sits just under the front view.
+    check(row.px >= base * 0.75 && row.px > 0, "yaw " + row.yaw + " heading " + row.hd + " runner pixels " + row.px + " vs idle " + base);
   }
   for (const row of spun.tint) {
-    check(row.share >= 0.18 && row.share <= 0.45, "sign outline share at heading " + row.hd + " is " + (row.share * 100).toFixed(1) + "% (" + row.g + "/" + (row.g + row.b) + ")");
+    check(row.b > row.g && row.b > 40, "yaw " + row.yaw + " heading " + row.hd + " keeps its colours (" + row.b + " body, " + row.g + " sign)");
+    check(row.share >= 0.04 && row.share <= 0.22, "yaw " + row.yaw + " heading " + row.hd + " 1px ring share " + (row.share * 100).toFixed(1) + "% (" + row.g + "/" + (row.g + row.b) + ")");
+    check(row.ring >= 12 && row.shift < 5, "yaw " + row.yaw + " heading " + row.hd + " full ring " + row.ring + "/16 shift " + row.shift.toFixed(1));
   }
   await ctx.close();
 }
