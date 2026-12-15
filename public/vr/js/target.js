@@ -258,9 +258,9 @@ export function createTarget(city, cfg = TARGET) {
 
   /* ---- tier 2: the wide search, the old phone assist ---- */
   const CD = { x: 0, y: 0, z: 0 };
-  function tier2(ctx, allowSame) {
+  function tier2(ctx, allowSame, bearing) {
     const T = cfg.tier2, head = ctx.head, v = ctx.vel;
-    const yaw0 = Math.sqrt(v.x * v.x + v.z * v.z) > T.minSpeed ? Math.atan2(-v.x, -v.z) : ctx.yaw;
+    const yaw0 = bearing ?? (Math.sqrt(v.x * v.x + v.z * v.z) > T.minSpeed ? Math.atan2(-v.x, -v.z) : ctx.yaw);
     const s0 = -Math.sin(yaw0), c0 = -Math.cos(yaw0), cone = T.cone * DEG;
     for (let yi = 0; yi < T.yaw.length; yi++) for (let pi = 0; pi < T.pitch.length; pi++) {
       const yaw = yaw0 + T.yaw[yi] * DEG, pitch = T.pitch[pi] * DEG, cp = Math.cos(pitch);
@@ -288,6 +288,13 @@ export function createTarget(city, cfg = TARGET) {
       if (bs > 0) return T2;
     }
     return null;
+  }
+  // A neutral press near the waterfront can catch the last high wall.
+  // North is inland. Keep the usual range, clear sight and held-building rules.
+  function shoreCatch(ctx) {
+    if (ctx.first || ctx.wall || ctx.onGround || ctx.vel.z <= 0 ||
+        ctx.head.z < city.shoreZ - 45 || ctx.head.z > city.shoreZ + RANGE) return null;
+    return tier2(ctx, false, 0);
   }
   // the test of tier 2: reach, and more than 2 m ahead of the body along the heading
   function ok2(ctx, h, dist, T, s0, c0, allowSame) {
@@ -461,6 +468,7 @@ export function createTarget(city, cfg = TARGET) {
       if (d < -cfg.side) return 1;
       return 1 - S.lastHand;
     },
+    shoreCatch,
     fired(i) { S.lastHand = i; },
     // true when the next update searches: main fills the specials only then
     due(time) { return !S.has || time - S.tFan >= cfg.rate; },
@@ -504,7 +512,7 @@ export function createTarget(city, cfg = TARGET) {
     if (cur && cur.valid && (relaxed || (!cur.same && !avoids(cur.bid, ctx)))) return copy(TR, cur);
     let bias = null;
     if (ray_ && Math.hypot(ray_.dx, ray_.dz) >= cfg.bias.steepHoriz) bias = Math.atan2(-ray_.dx, -ray_.dz); // a steep ray gives no bearing
-    const r = run(ctx, true, bias);
+    const r = run(ctx, true, bias) || (!ray_ && !relaxed && shoreCatch(ctx));
     return r ? copy(TR, r) : null;
   }
   return T;

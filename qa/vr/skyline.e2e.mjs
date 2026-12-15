@@ -1,10 +1,7 @@
-// Run against the public directory served on :8765.
-import { chromium } from "playwright";
+// VR_GPU=1 node qa/vr/skyline.e2e.mjs
+import { launch, serve, close } from "./lib.mjs";
 import assert from "node:assert/strict";
-const browser = await chromium.launch({
-  channel: "chromium",
-  args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-gl=angle", "--use-angle=gl"],
-});
+const browser = await launch();
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const errors = [];
@@ -21,11 +18,30 @@ try {
  for(let i=0;i<frames;i++){step(1/120); if(i%2===1 && i+1<frames) hero.update(1/60,player,null,input);}
  render(1/60);
  return {angle:arc?.angle,perfect:gold(),boost,maneuver,x:pos.x,y:pos.y,vy:vel.y,attached:!!arc,launches,model:hero.model,pose:hero.pose,coil:player.coil};
+ };
+ // Follow the streamed district for several catches, including the bridge.
+ // Probe the rendered instances directly, independently of city.anchor's lookup.
+ window.track=(steps)=>{
+   const catches=[];
+   for(let i=0;i<steps;i++){
+     if(i%2===0) city.scroll(pos.z, clock);
+     const z=pos.z, previous=arc;
+     step(1/120);
+     if(previous || !arc) continue;
+     const endpoint=ropes[side].anchor;
+     const direction=new T.Vector3(side ? 1 : -1, 0, 0);
+     const probe=new T.Raycaster(endpoint.clone().addScaledVector(direction,-.05),direction,0,.1);
+     const blocks=scene.children.filter(m=>m.visible && m.userData.anchors);
+     scene.updateMatrixWorld();
+     const solid=probe.intersectObjects(blocks,false).some(hit=>hit.point.distanceTo(endpoint)<1e-4);
+     catches.push({held,forward:z-pos.z,expected:-vel.z/120,solid,anchor:endpoint.toArray()});
+   }
+   return catches;
  };`;
     await route.fulfill({ response, body });
   });
   // Keep the deterministic route above in control across reloads.
-  await page.goto(new URL("skyline.html?nosw", process.env.SKYLINE_BASE || "http://localhost:8765/vr/").href);
+  await page.goto(new URL("skyline.html?nosw", process.env.SKYLINE_BASE || await serve()).href);
   await page.waitForFunction(() => typeof window.tick === "function");
   const tick = (n) => page.evaluate((frames) => window.tick(frames), n);
   assert.equal((await tick(330)).attached, true);
@@ -106,10 +122,25 @@ try {
   await page.locator("#pause").tap();
   assert.equal(await page.locator("#sound").getAttribute("aria-pressed"), "false");
   assert.match(await page.locator("#stats").innerText(), /streak 0.*best 2/i);
+  await page.locator("#resume").tap();
+  for (const held of [false, true]) {
+    if (held) await page.keyboard.down("Space");
+    const catches = await page.evaluate(() => window.track(4800));
+    assert.ok(catches.length >= 5, "at least five consecutive catches");
+    for (const c of catches) {
+      assert.equal(c.held, held);
+      assert.ok(c.forward > 0 && Math.abs(c.forward - c.expected) < .01,
+        "catch must follow the incoming tangent, moved " + c.forward + " m in one step");
+      assert.ok(c.solid, "the strand must touch a facade or pier at " + c.anchor);
+    }
+    console.log("PASS " + catches.length + (held ? " held" : " automatic") +
+      " continuous catches on structures, first step " + catches[0].forward.toFixed(4) + " m forward");
+  }
+  await page.keyboard.up("Space");
   assert.deepEqual(errors, []);
   console.log(
     "PASS: Skyline automatic catch, climb, steering, manual release, pause and successive aerial poses",
   );
 } finally {
-  await browser.close();
+  await close();
 }

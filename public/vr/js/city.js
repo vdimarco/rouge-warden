@@ -587,14 +587,17 @@ function makeQueries(cols) {
   }
 
   // Distance from a point to the nearest collider within R (Infinity if none). filter(c) can skip colliders.
-  function nearestSurface(x, y, z, R, filter) {
-    let best = Infinity;
+  // An optional output lets swing targeting reuse this grid query to identify the face.
+  function nearestSurface(x, y, z, R, filter, out) {
+    let best = Infinity, nearest = null;
     const n = gather(x, z, R);
     for (let j = 0; j < n; j++) {
       const c = cols[NEAR[j]];
       if (filter && !filter(c)) continue;
-      best = Math.min(best, surfaceDist(c, x, y, z));
+      const d = surfaceDist(c, x, y, z);
+      if (d < best || (d === best && nearest && c.id < nearest.id)) { best = d; nearest = c; }
     }
+    if (out) out.collider = best <= R ? nearest : null;
     return best <= R ? best : Infinity;
   }
 

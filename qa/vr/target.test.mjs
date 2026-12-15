@@ -525,6 +525,16 @@ section("A phone tap: the tap rules");
   const st = sampleStates(300, 72).find((s) => s.onGround), c = ctxAt(st), pk = createTarget(city), m = pk.update(c);
   const sw = pk.tap(c, null, null);
   check(!m || (sw && Math.hypot(sw.x - m.x, sw.y - m.y, sw.z - m.z) < 1e-6), "the SWING button (no tapped ray) goes to the marked target");
+  // A cast on the outward leg of the 0.8 s touch chain. No building
+  // ahead, but a high wall is still reachable on the inland side.
+  const outward = { x: -67.7, y: 37, z: 273.4, yaw: Math.PI, onGround: false, vel: {x:0, y:2, z:32} };
+  const from = ctxAt(outward), coast = createTarget(city).tap(from, null);
+  const wall = coast && city.raycast(from.head.x, from.head.y, from.head.z, coast.x-from.head.x,
+    coast.y-from.head.y, coast.z-from.head.z, SWING.ropeRange * SWING.rangeGrace, {});
+  check(coast?.valid && coast.z < from.head.z && wall?.collider.id === coast.id && dist3(coast, wall) < .01,
+    "a neutral tap catches the visible side of an inland tower before leaving shore");
+  check(!createTarget(city).tap(ctxAt({...outward, z:425}), null), "the inland search cannot create a line beyond reach");
+  check(!createTarget(city).tap(ctxAt({...outward, first:true}), null), "first person keeps the aimed direction at the shore");
   // a miss with nothing in reach
   const dark = { ...city, raycast: () => null }, pd = createTarget(dark);
   check(pd.tap(ctxAt(start()), { x: 0, y: 50, z: 0, dx: 0, dy: 0, dz: -1 }, null) === null && pd.update(ctxAt(start())) === null, "a city that answers no ray gives no target, and a tap is a miss");

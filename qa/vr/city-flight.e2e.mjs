@@ -1,13 +1,10 @@
 // Exercise the actual touch pad in the opening mission, with the renderer
 // paused so that the timing test is independent of machine and display speed.
-// Serve public/ on port 8765, as for skyline.e2e.mjs.
-import { chromium } from "playwright";
+// VR_GPU=1 node qa/vr/city-flight.e2e.mjs
+import { launch, serve, close } from "./lib.mjs";
 import assert from "node:assert/strict";
 
-const browser = await chromium.launch({
-  channel: "chromium",
-  args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-gl=angle", "--use-angle=gl"],
-});
+const browser = await launch();
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const errors = [];
@@ -19,7 +16,7 @@ try {
       if (C) C.requestPermission = async () => { window.motionPrompted = true; return "granted"; };
     }
   });
-  await page.goto(new URL("?nosw", process.env.SKYLINE_BASE || "http://localhost:8765/vr/").href);
+  await page.goto(new URL("?nosw", process.env.SKYLINE_BASE || await serve()).href);
   await page.waitForFunction(() => window.G?.viewDone && G.hero.model === "glb");
   await page.locator("#playFlat").tap();
   await page.waitForFunction(() => G.state === "play");
@@ -35,6 +32,8 @@ try {
   const box = await page.locator(".phone-swing").boundingBox();
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
   await touch("touchStart", { x, y });
+  await advance(5);
+  assert.match(await page.locator("#launchCue span").innerText(), /crane/i, "the meter identifies the opening hoist");
   const windowFrames = await page.evaluate(() => {
     for (let i = 0; i < 165; i++) {
       G.test.step(1/60, 1);
@@ -78,7 +77,14 @@ try {
   const thumb = { x: compact.x + compact.width / 2, y: compact.y + compact.height * .9 };
   await touch("touchStart", thumb);
   await advance(24);
-  assert(await page.evaluate(() => G.P.ropes.some(r => r.state === "attached")), "catch before diving");
+  const catchBeforeDive = await page.evaluate(() => {
+    const r = G.P.ropes.find(r => r.state === "attached");
+    if (!r) return false;
+    const a = r.anchor, c = G.city.colliders[r.target.id];
+    return c?.type === "box" && a.y < G.P.pos.y && Math.abs(a.y - c.maxY) < .01 &&
+      a.x >= c.minX && a.x <= c.maxX && a.z >= c.minZ && a.z <= c.maxZ;
+  });
+  assert(catchBeforeDive, "a high corkscrew can catch a real lower roof before diving");
   await touch("touchMove", { x: thumb.x + 3, y: thumb.y + 34 });
   await touch("touchEnd");
   await advance(18);
@@ -91,5 +97,5 @@ try {
   assert.deepEqual(errors, []);
   console.log("PASS: mission, hold, release cue, launch boost, flip, steering, corkscrew, recovery and dive");
 } finally {
-  await browser.close();
+  await close();
 }

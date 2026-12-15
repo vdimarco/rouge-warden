@@ -1,9 +1,9 @@
-// Four mid-swing frames: the rope against a building and against the sky, at 1280 and at 390.
-// The verse pass stays on, so a rope drawn under the red/blue fringe would come out tinted.
-// NODE_PATH=qa/browser/node_modules node qa/vr/rope-read.e2e.mjs
+// Four mid-swing frames with the Verse pass on. Both lines end on the same
+// tower. Looking past its near corner puts the line against open sky.
 import { mkdir } from "node:fs/promises";
-import { newPage, open, close, watchdog } from "./lib.mjs";
+import { newPage, open, close, watchdog, checker, resize } from "./lib.mjs";
 
+const { check, done } = checker("rope-read");
 watchdog(300000, "rope-read");
 const out = process.env.SHOTS || "/tmp/rope-read";
 await mkdir(out, { recursive: true });
@@ -18,82 +18,70 @@ try {
   await page.waitForFunction(() => window.G && G.viewDone, null, { timeout: 300000 });
   await page.locator("#playFlat").click();
   await page.waitForFunction(() => G.state === "play", null, { timeout: 120000 });
-  await page.evaluate(() => { G.renderer.setAnimationLoop(null); G.test.hold(true); });
+  await page.evaluate(() => {
+    G.renderer.setAnimationLoop(null);
+    G.test.hold(true);
+    G.game.skipTutorial();
+    G.test.step(1 / 60, 20);
+  });
 
   for (const [w, h] of [[1280, 800], [390, 844]]) {
-    await page.setViewportSize({ width: w, height: h });
-    const building = await page.evaluate(() => {
-      dispatchEvent(new Event("resize"));
-      const canvas = document.querySelector("canvas");
-      const up = () => document.dispatchEvent(new MouseEvent("mouseup", { button: 0, bubbles: true }));
-      const down = () => canvas.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true, cancelable: true }));
-      if (G.game && G.game.progress) G.game.progress.tutorial = 9;
-      const b = G.city.colliders.find((c) => c.type === "box" && c.tag === "building" && c.maxY > 80);
-      const x = b.minX - 18, z = (b.minZ + b.maxZ) / 2, y = b.maxY - 12;
-      up();
-      G.test.teleport(x, y, z);
-      G.P.onGround = false;
-      G.P.vel.set ? G.P.vel.set(6, 1, 0) : (G.P.vel.x = 6, G.P.vel.y = 1, G.P.vel.z = 0);
-      G.test.face(b.minX, z);
-      if (G.flatcam) { G.flatcam.bankOn = false; G.flatcam.shakeOn = false; G.flatcam.reset(G.rigYaw, -0.05); }
-      for (let i = 0; i < 6; i++) G.test.step(1 / 60, 1);
-      down();
-      let rope = null;
-      for (let n = 0; n < 40; n++) {
+    await resize(page, { width: w, height: h });
+    // Resizing the drawing buffer clears it. Wait for onResize before the single manual render.
+    await page.waitForFunction(() => G.camera.aspect === innerWidth / innerHeight);
+    for (const background of ["building", "sky"]) {
+      const shot = await page.evaluate((background) => {
+        const R = G.city.goldRing;
+        const tower = G.city.colliders.find(c => c.type === "box" && c.tag === "building" &&
+          c.minX === R.x && R.z > c.minZ && R.z < c.maxZ && R.y < c.maxY);
+        const z = background === "sky" ? tower.minZ - 1 : (tower.minZ + tower.maxZ) / 2;
+        document.dispatchEvent(new MouseEvent("mouseup", { button: 0, bubbles: true }));
+        G.test.step(1 / 60, 15);
+        G.test.teleport(tower.minX - 26, R.y - 7, z);
+        G.P.vel.x = 8; G.P.vel.y = -4;
+        G.test.face(tower.minX, z);
+        G.flatcam.bankOn = false; G.flatcam.shakeOn = false; G.flatcam.reset(G.rigYaw);
+        G.test.step(1 / 60, 6);
+        G.renderer.domElement.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true, cancelable: true }));
+        G.test.step(1 / 60, 19);
+        // Frame the contact below the score strip and beside the portrait hint.
+        G.rigYaw += 0.34;
+        G.flatcam.reset(G.rigYaw, 0.38);
         G.test.step(1 / 60, 1);
-        const live = G.P.ropes.find((r) => r.state === "attached");
-        if (live) { rope = { tag: live.target && live.target.tag, id: live.target && live.target.id }; break; }
-      }
-      for (let n = 0; n < 12; n++) G.test.step(1 / 60, 1);
-      const live = G.P.ropes.find((r) => r.state === "attached") || G.P.ropes[0];
-      if (G.flatcam && live) {
-        const dx = live.anchor.x - G.P.pos.x, dz = live.anchor.z - G.P.pos.z;
-        G.flatcam.reset(Math.atan2(-dx, -dz), -0.05);
-      }
-      G.test.render(0);
-      return { rope, w: innerWidth, h: innerHeight };
-    });
-    console.log(w + " building", JSON.stringify(building));
-    await page.screenshot({ path: out + "/rope-building-" + w + ".png" });
+        G.test.render(0);
 
-    const sky = await page.evaluate(() => {
-      const canvas = document.querySelector("canvas");
-      const up = () => document.dispatchEvent(new MouseEvent("mouseup", { button: 0, bubbles: true }));
-      const down = () => canvas.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true, cancelable: true }));
-      if (G.game && G.game.progress) G.game.progress.tutorial = 9;
-      up();
-      G.test.teleport(0, 70, 420);
-      G.P.onGround = false;
-      G.P.vel.x = 0; G.P.vel.y = 2; G.P.vel.z = -14;
-      G.rigYaw = 0;
-      if (G.flatcam) { G.flatcam.bankOn = false; G.flatcam.shakeOn = false; G.flatcam.reset(0, -0.35); }
-      for (let i = 0; i < 6; i++) G.test.step(1 / 60, 1);
-      down();
-      let rope = null;
-      for (let n = 0; n < 40; n++) {
-        G.test.step(1 / 60, 1);
-        const live = G.P.ropes.find((r) => r.state === "attached");
-        if (live) { rope = { tag: live.target && live.target.tag, id: live.target && live.target.id, y: +live.anchor.y.toFixed(1) }; break; }
-      }
-      for (let n = 0; n < 18; n++) G.test.step(1 / 60, 1);
-      const live = G.P.ropes.find((r) => r.state === "attached") || G.P.ropes[0];
-      let framed = null;
-      if (G.flatcam && live) {
-        const yaw = Math.atan2(-(live.anchor.x - G.P.pos.x), -(live.anchor.z - G.P.pos.z));
-        G.flatcam.bankOn = false; G.flatcam.shakeOn = false;
-        G.flatcam.reset(yaw, 0.35);
-        G.test.step(1 / 60, 1);
-      }
-      G.test.render(0);
-      const hand = G.hero.hand(0);
-      const proj = (x, y, z) => {
-        const v = G.camera.position.clone().set(x, y, z).project(G.camera);
-        return { x: +((v.x * 0.5 + 0.5) * innerWidth).toFixed(0), y: +((0.5 - v.y * 0.5) * innerHeight).toFixed(0), z: +v.z.toFixed(2) };
-      };
-      framed = { hand: proj(hand.x, hand.y, hand.z), anchor: live ? proj(live.anchor.x, live.anchor.y, live.anchor.z) : null };
-      return { rope, framed };
-    });
-    console.log(w + " sky", JSON.stringify(sky));
-    await page.screenshot({ path: out + "/rope-sky-" + w + ".png" });
+        const r = G.P.ropes.find(q => q.state === "attached"), mesh = G.scene.getObjectByName("easyWeb");
+        if (!r || !mesh?.visible || !mesh.count) return { target: r?.target, segments: mesh?.count };
+        const a = r.anchor;
+        // The signed gap is zero on a face, negative inside and positive outside.
+        const gap = Math.max(tower.minX - a.x, a.x - tower.maxX, tower.minY - a.y,
+          a.y - tower.maxY, tower.minZ - a.z, a.z - tower.maxZ);
+        const supported = r.target.tag === "building" && r.target.id === tower.id && Math.abs(gap) < 0.01;
+        const eye = G.camera.position, v = eye.clone(), m = mesh.matrix.clone();
+        const inFrame = p => {
+          v.copy(p).project(G.camera);
+          return Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && Math.abs(v.z) < 1;
+        };
+        // Check the rendered strip, including the background behind each visible segment.
+        let matching = 0, reach = Infinity;
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, m);
+          const e = m.elements;
+          const end = Math.hypot(e[12] + e[4] - a.x, e[13] + e[5] - a.y, e[14] + e[6] - a.z);
+          reach = Math.min(reach, end);
+          const p = { x: e[12] + e[4] / 2, y: e[13] + e[5] / 2, z: e[14] + e[6] / 2 };
+          if (!inFrame(p)) continue;
+          const hit = G.city.raycast(eye.x, eye.y, eye.z, p.x - eye.x, p.y - eye.y, p.z - eye.z, 1400, {});
+          if (background === "sky" ? !hit && p.y > eye.y : hit?.collider.id === tower.id) matching++;
+        }
+        return { supported, reach, matching, framed: inFrame(a) && inFrame(G.hero.hand(r.side)),
+          anchor: a, target: r.target, segments: mesh.count, w: innerWidth, h: innerHeight };
+      }, background);
+      await page.screenshot({ path: out + "/rope-" + background + "-" + w + ".png" });
+      check(shot.supported && shot.reach < 0.1, w + " " + background + " line reaches the actual tower face", shot);
+      check(shot.w === w && shot.h === h && shot.framed && shot.matching >= 3,
+        w + " shows the hand, the attachment and a visible stretch against " + background, shot);
+    }
   }
-} finally { await close(); }
+  check(page.errors.length === 0, "no page errors", page.errors);
+} finally { await close(); done(); }

@@ -2,7 +2,7 @@
 // Keep a known cohort, explore a new seed after a clean pass, and replay
 // that same seed after failure. No player data or network service required.
 import { spawnSync } from "node:child_process";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -64,15 +64,28 @@ async function run() {
   const cases = matrix(generate(), extraSeed);
   const report = {at:new Date().toISOString(), version:VERSION, extraSeed, ok:false, cases, changes:[], failures:[]};
   const env = {...process.env, SHOTS:out};
-  // Read a report only from a successful child, never from an earlier pass.
-  for (const suite of ["gauntlet","avenue","gauntlet-retry"]) {
+  // The anchor suite also writes its individual failed attempts. Clear its
+  // previous output first so a crash cannot count yesterday's results.
+  const anchors = join(out,"building-anchor-report.json");
+  await rm(anchors, {force:true});
+  for (const suite of ["gauntlet","avenue","gauntlet-retry","building-anchor","city-flight","skyline"]) {
     const script = fileURLToPath(new URL("./" + suite + ".e2e.mjs",import.meta.url));
     const proc = spawnSync(process.execPath,[script],{env, stdio:"inherit",timeout:1500000});
-    if (proc.status !== 0) {
-      report.failures.push(suite + ": " + (proc.error?.message || proc.signal || "failed"));
+    if (suite === "city-flight" || suite === "skyline") {
+      cases.push({id:"flight/" + suite, issues:proc.status === 0 ? [] :
+        [proc.error?.message || proc.signal || "failed"]});
       continue;
     }
-    if (suite === "gauntlet") {
+    if (proc.status !== 0) {
+      report.failures.push(suite + ": " + (proc.error?.message || proc.signal || "failed"));
+      if (suite !== "building-anchor") continue;
+    }
+    if (suite === "building-anchor") {
+      const rows = (await load(anchors))?.cases || [];
+      for (const a of rows) cases.push({id:a.id, issues:a.ok === true ? [] : [a.error || "rope attachment"],
+        frames:a.activeFrames, target:a.contact?.id, point:a.contact?.point, drift:a.drift, events:a.events});
+      if (rows.length !== 10) report.failures.push("missing anchor checks");
+    } else if (suite === "gauntlet") {
       const g = await load(join(out,"gauntlet-report.json"));
       for (const tag of ["desktop","phone"]) {
         const a = g?.layouts?.[tag];
@@ -94,7 +107,8 @@ async function run() {
         hits:a.start.hits, losses:a.end.losses});
     }
   }
-  if (cases.length !== 69 || new Set(cases.map(c => c.id)).size !== 69) report.failures.push("missing or duplicate playthroughs");
+  // 51 seeded fights, 4 browser fights, 12 pursuits, 2 retries, 10 casts and both flight modes.
+  if (cases.length !== 81 || new Set(cases.map(c => c.id)).size !== 81) report.failures.push("missing or duplicate playthroughs");
   const baseline = new Map(prior?.cases.map(c => [c.id,c]));
   for (const row of cases) {
     if (row.issues.length) report.failures.push(row.id + ": " + row.issues.join(", "));

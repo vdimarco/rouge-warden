@@ -1948,16 +1948,15 @@ function couple(inp) {
 
 // 9. Every connected hand with an idle rope aims (that drives its reticle). In flat play the picker (target.js) has marked one
 // target and both hands aim at it: a mouse or pad press fires at it, and a phone tap goes through the tap rules. A held press
-// still fires if a target shows up within SWING.fireHold; with none it is a dry fire along the view. A test aim override on a hand
+// still fires if a target shows up within SWING.fireHold; otherwise it gives one miss cue. A test aim override on a hand
 // wins: for that hand ropes.aim decides, as before.
 const latch = [false, false], realWait = [false, false], swingCool = [0, 0], otherHeld = [false, false];
 let easyAvoid = -1;
 let noneAt = -99;
 const PICK_OPTS = { avoidBid: -1 }; // reused: the options of the second pick when both swing inputs go down in one frame
 const PHONE_DIR = new THREE.Vector3(), PROJ = { x: 0, y: 0, depth: 0, behind: false, inView: false };
-// Flat play never aims the web. Holding swing takes a point 10 body-heights ahead and 12 up, clamped to 16;
-// a building within 6 snaps; with none, the rope takes that sky point. A test aim (G.test.aimAt) and a headset
-// still use the old ray. A new web waits 150 ms after the last one let go.
+// Flat controls look for a structure in the direction of travel on the press.
+// Aimed shots and headset controls still use their own ray.
 let easyDx = 0, easyDz = -1;
 const CAM = { cam: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, fov: 70, aspect: 1 };
 function fillCam() {
@@ -1983,7 +1982,7 @@ function goalNear(res, limit) {
   return Math.hypot(res.x - goal.x, res.y - (goal.y == null ? res.y : goal.y), res.z - goal.z) < 15;
 }
 // A tutorial or mission target within 16h, or the gold ring while the picker still has it in range.
-// Those shots fly the aimed cup. An easy web would land at once and cap the rope at 16h.
+// Those shots keep their original flight time instead of attaching instantly.
 function markedCup() {
   if (!pickerOn) return false;
   const res = picker.result();
@@ -1993,11 +1992,11 @@ function markedCup() {
   return res.dist <= cap && (res.special || res.prio || goalNear(res, cap));
 }
 function aimCopy(a) {
-  return { x: a.x, y: a.y, z: a.z, nx: a.nx, ny: a.ny, nz: a.nz, tag: a.tag, id: a.id, bid: a.bid, easy: true, easyH: a.easyH, sky: !!a.sky, valid: true, same: false, special: false };
+  return { x: a.x, y: a.y, z: a.z, nx: a.nx, ny: a.ny, nz: a.nz, tag: a.tag, id: a.id, bid: a.bid, easy: true, easyH: a.easyH, valid: true, same: false, special: false };
 }
 // A building the hero can hang under: the rope is the real distance, and the bottom of that arc stays 1.5 body-heights up.
 function canHang(a) {
-  if (!a || a.sky || a.tag !== "building") return false;
+  if (!a || a.tag !== "building") return false;
   const H = a.easyH || SWING.bodyH;
   const d = Math.hypot(a.x - P.pos.x, a.y - (P.pos.y + P.chest), a.z - P.pos.z);
   const gy = city.isWater(P.pos.x, P.pos.z) ? 0 : city.groundY(P.pos.x, P.pos.z);
@@ -2005,28 +2004,24 @@ function canHang(a) {
 }
 function playerEasy(avoid, pick) {
   easyDir();
-  // mission or ring within 16h is the aimed cup (markedCup). A building within 6h is the first
-  // sky alternative. The wider samples still prefer a real building over sky. Sky is last, and
-  // easyAnchor keeps that point inside 16h of the chest.
+  // Widen the search along the trajectory, then try the camera's city picker.
   const tries = [{}, { up: 8, ahead: 20, reach: 10 }, { up: 4, ahead: 34, reach: 16 }];
-  let sky = null;
   for (let t = 0; t < tries.length; t++) {
     const opt = avoid != null && avoid >= 0 ? { ...tries[t], avoid } : (t ? tries[t] : undefined);
     const a = easyAnchor(P, easyDx, easyDz, opt);
     if (!a) continue;
-    if (a.sky) { if (!sky) sky = aimCopy(a); continue; }
     if (!(avoid != null && a.bid === avoid)) return { ...aimCopy(a), easy: canHang(a) };
   }
   if (pick !== false && pickerOn) {
     const res = picker.pick(TCTX, { avoidBid: avoid ?? -1 });
-    if (res && res.valid && res.tag === "building" && res.bid !== avoid) {
+    if (res && res.valid && !res.same && (res.tag === "building" || res.tag === "antenna") && res.bid !== avoid) {
       const copy = aimCopy(res);
       if (copy.easyH == null) copy.easyH = (P.cfg && P.cfg.bodyH) || SWING.bodyH;
       copy.easy = canHang(copy);
       return copy;
     }
   }
-  return sky ? { ...sky, easy: true } : null;
+  return null;
 }
 // On the swing pad, pick a high anchor close enough to complete the arc
 // before reaching the next block. A low face drags the rider across a roof.
@@ -2053,15 +2048,20 @@ function hoistAhead(avoid) {
 function padAnchor(avoid, hook = hoistAhead(avoid)) {
   if (hook) return { ...hook, valid:true, pad:true, tag:"building", nx:0, ny:-1, nz:0 };
   easyDir();
-  const H = bodyH(), ahead = onDeck ? 12 : P.onGround ? 7 : 10, up = onDeck ? 12 : 13;
-  const a = aimCopy(easyAnchor(P, easyDx, easyDz, { ahead, up, reach: 5, avoid }));
-  const h = a.y - P.pos.y - P.chest;
-  const span = Math.hypot(a.x - P.pos.x, a.z - P.pos.z);
-  if (h < 8 * H || span > 1.1 * h) {
-    const scale = H / Math.max(.01, Math.hypot(easyDx, easyDz));
-    Object.assign(a, { x: P.pos.x + easyDx * ahead * scale, y: P.pos.y + up * H, z: P.pos.z + easyDz * ahead * scale,
-      nx: 0, ny: -1, nz: 0, tag: "sky", id: "sky", bid: -1, sky: true });
+  const ahead = onDeck ? 12 : P.onGround ? 7 : 10, up = onDeck ? 12 : 13;
+  const face = easyAnchor(P, easyDx, easyDz, { ahead, up, reach: 5, avoid });
+  let a = face ? aimCopy(face) : playerEasy(avoid);
+  // After a high trick the next roof can be below and off to one side.
+  // Search down the flight path, without turning a miss into a backward pull.
+  if (!a && !P.onGround) {
+    const roof = easyAnchor(P, easyDx, easyDz, { ahead: 18, up: -8, reach: 32, avoid });
+    if (roof && (roof.x - P.pos.x) * easyDx + (roof.z - P.pos.z) * easyDz > 0) a = aimCopy(roof);
   }
+  if (!a && pickerOn) {
+    const shore = picker.shoreCatch(TCTX);
+    if (shore && shore.bid !== avoid) a = aimCopy(shore);
+  }
+  if (!a) return null;
   // Use the real distance and reel in smoothly on takeoff. armEasy would
   // snap the initial length to the roof clearance in a single substep.
   a.easy = false;
@@ -2136,22 +2136,9 @@ function aimAndFire(dt, inp) {
       && !(pickerOn && picker.result()?.special)
       && !(flatcam && flatcam.firstPerson)
       && (!inp.easySwing || inp.phonePad === i || inp.phoneHeld?.[i]);
-    // Mouse and pad: a tutorial or mission target within 16h, and the gold ring while it is in range, keep the aimed cup.
-    // A 6h building still takes the easy web. Over open water an empty 6h ball stays sky, even when the aim can still
-    // see a building across the shore. Over the city, that same empty ball uses the aimed building, and on the ground
-    // with nothing aimed the cup dry-fires.
+    // Keep the aimed mission target. Only search for a structure on a press or a buffered cast.
     const hook = useEasy && !inp.easySwing && (h.triggerDown || fireWait[i] > 0) && hoistAhead(otherWeb(i));
-    if (useEasy && !inp.easySwing && !onDeck && !hook) {
-      if (markedCup()) useEasy = false;
-      else {
-        const found = playerEasy(undefined, false);
-        if (!found || found.sky) {
-          const res = pickerOn ? picker.result() : null;
-          const openWater = !P.onGround && P.city.isWater(P.pos.x, P.pos.z);
-          if (!openWater && ((res && res.valid && !res.same) || P.onGround)) useEasy = false;
-        }
-      }
-    }
+    if (useEasy && !inp.easySwing && !onDeck && !hook && markedCup()) useEasy = false;
     // phone: a tap on a side with that side's rope out moves it to the tapped building, or the next one ahead: one tap, one swing,
     // with no let-go between. With nothing new in reach the rope stays. A tap while the cup still flies (0.3 s at most) does
     // nothing: a new shot would cancel the cup before it lands.
@@ -2208,7 +2195,6 @@ function aimAndFire(dt, inp) {
       else if (ok && h.holding) { shoot(i, h, a); fireWait[i] = 0; }
       else if (!h.holding || (fireWait[i] -= dt) <= 0) {
         dryFire(i, h, pk ? flatcam.forward : null);
-        if (pk && !inp.easySwing) noBuilding();
         fireWait[i] = 0; realWait[i] = false;
       }
     }
@@ -2220,11 +2206,11 @@ const tapped = (inp, i) => !!(inp.easySwing && inp.phoneFire && inp.phoneFire[i]
 function noBuilding() {
   if (G.time - noneAt < TARGET.noneLine) return;
   noneAt = G.time;
-  ui.say("No building to swing from here. Face the city, or step off the edge.", 4);
+  ui.say("No anchor in reach. Face a nearby building.", 4);
 }
 // A phone shot: the tap rules of the picker (a clog or pipe near the tapped ray, the exact point, the marked target, a search that
 // leans toward the tap). A test aim override on the hand acts as a tap at that point. The result says same when only the building
-// that holds the rope qualifies: the rope stays. PHONE_DIR is the way a dry fire flies.
+// that holds the rope qualifies: the rope stays. PHONE_DIR stores the aim ray.
 function phoneAim(i, h, inp) {
   const o = ov.aim[i], ray = o ? pointRay(o, h.aimPos) : inp.phoneAim && inp.phoneAim[i] ? tapRay(inp.phoneAim[i].x, inp.phoneAim[i].y) : null;
   if (ray) PHONE_DIR.set(ray.dx, ray.dy, ray.dz); else PHONE_DIR.copy(flatcam.forward);
@@ -2249,7 +2235,7 @@ function ringFace() {
   const g = city.goldRing;
   const hit = city.raycast(g.x + (g.nx || 0) * 0.6, g.y + (g.ny || 0) * 0.6, g.z + (g.nz || 0) * 0.6, -(g.nx || 0), -(g.ny || 0), -(g.nz || 0), 2, LINE);
   if (!hit || !hit.collider) return null;
-  return { x: hit.x, y: hit.y, z: hit.z, nx: hit.nx, ny: hit.ny, nz: hit.nz, tag: hit.collider.tag || "building", id: hit.collider.id, bid: bidOf(hit.collider), easy: false, easyH: bodyH(), sky: false, valid: true, same: false, special: false };
+  return { x: hit.x, y: hit.y, z: hit.z, nx: hit.nx, ny: hit.ny, nz: hit.nz, tag: hit.collider.tag || "building", id: hit.collider.id, bid: bidOf(hit.collider), easy: false, easyH: bodyH(), valid: true, same: false, special: false };
 }
 function otherAnchor(i) {
   const o = P.ropes[1 - i];
@@ -2259,49 +2245,37 @@ function otherAnchor(i) {
 function sameSpot(a, b) {
   return !!(b && Math.abs(a.x - b.x) < 1.5 && Math.abs(a.y - b.y) < 1.5 && Math.abs(a.z - b.z) < 1.5);
 }
-// Fire-time order: the ring face within 16 body-heights, then the aimed point, then a building, then sky.
-// A blocked line is skipped. While the lesson is on, the ring tower past 16 body-heights is skipped. Sky is capped there.
-// Any other clear building, including the one the aim already chose, keeps its real distance. The other hand does not copy the same point.
+// Prioritize a clear, close lesson face. Keep the other wrist on its own structure.
 function clearAnchor(i, h, proposed) {
   const from = handOrigin(i, h), cap = 16 * bodyH(), held = otherAnchor(i);
-  const ring = ringFace();
-  if (ring) {
+  const ring = ringFace(), avoid = otherWeb(i);
+  if (ring && ring.bid !== avoid) {
     const dx = ring.x - from.x, dy = ring.y - from.y, dz = ring.z - from.z, d = Math.hypot(dx, dy, dz);
     const blocked = d > 1.2 && d <= cap + 1e-3 && city.raycast(from.x, from.y, from.z, dx, dy, dz, d - 0.6, LINE);
     if (d <= cap + 1e-3 && d > 0.05 && !blocked && !sameSpot(ring, held)) return ring;
   }
-  const list = [];
-  // The far ring face is not a candidate. The loop below also skips any other point on the ring tower past 16 body-heights.
-  const farRing = ring && proposed && proposed.id === ring.id && Math.abs(proposed.x - ring.x) < 1 && Math.abs(proposed.y - ring.y) < 2;
-  if (proposed && proposed.valid && !farRing) list.push(proposed);
-  const near = playerEasy(otherWeb(i), false);
-  if (near && !near.sky) list.push(near);
-  easyDir();
-  // easyDir can be a velocity. Normalize it before measuring in body
-  // heights, then reserve room for the trailing wrist during an aerial pose.
-  const H = bodyH(), forward = 10 * H / Math.max(.01, Math.hypot(easyDx, easyDz));
-  const cx = P.pos.x, cy = P.pos.y + P.chest, cz = P.pos.z;
-  const vx = easyDx * forward, vy = 12 * H - P.chest, vz = easyDz * forward;
-  const reach = cap - Math.hypot(from.x - cx, from.y - cy, from.z - cz);
-  const k = clamp(reach / Math.hypot(vx, vy, vz), 0, 1);
-  const sx = cx + vx * k, sy = cy + vy * k, sz = cz + vz * k;
-  list.push({ x: sx, y: sy, z: sz, nx: 0, ny: -1, nz: 0, tag: "sky", id: "sky", bid: -1, easy: true, easyH: H, sky: true, valid: true, same: false, special: false });
-  const seen = new Set();
-  let clipped = null;
-  for (const a of list) {
-    if (sameSpot(a, held)) continue;
-    const key = (a.tag || "") + ":" + a.id + ":" + Math.round(a.x * 2) + ":" + Math.round(a.y * 2) + ":" + Math.round(a.z * 2);
-    if (seen.has(key)) continue;
-    seen.add(key);
+  // Only do a second search if the aimed point fails. Check from the animated
+  // wrist too, since it can pass a corner before the player's chest does.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const a = attempt ? playerEasy(avoid, false) : proposed;
+    if (!a?.valid || sameSpot(a, held) || (avoid != null && a.bid === avoid)) continue;
     const dx = a.x - from.x, dy = a.y - from.y, dz = a.z - from.z, d = Math.hypot(dx, dy, dz);
-    if ((a.sky || (ring && a.id === ring.id)) && d > cap + 1e-3) continue;
-    const blocked = d > 1.2 && city.raycast(from.x, from.y, from.z, dx, dy, dz, d - 0.6, LINE);
-    if (!blocked) return a;
-    if (!clipped) clipped = a;
+    if (ring && a.id === ring.id && d > cap + 1e-3) continue;
+    const hit = city.raycast(from.x, from.y, from.z, dx, dy, dz, d - .05, LINE);
+    if (!hit) return a;
+    if (hit.t > 1.2 && bidOf(hit.collider) !== avoid && !sameSpot(hit, held)) {
+      const face = aimCopy(hit);
+      face.id = hit.collider.id;
+      face.bid = bidOf(hit.collider);
+      face.tag = hit.collider.tag;
+      face.easy = canHang(face);
+      return face;
+    }
   }
-  return clipped;
+  return null;
 }
 function shoot(i, h, a) {
+  if (!a) { dryFire(i, h, h.aimDir); return; }
   // Phone taps keep the picker's own aim. The fire-time line check is the mouse and pad swing.
   if (flatOn && !isXR() && !ov.aim[i] && !G.input.easySwing && !a.pad && !a.special) {
     const pick = clearAnchor(i, h, a);
@@ -2313,7 +2287,7 @@ function shoot(i, h, a) {
   if (flatOn && !isXR() && pickerOn && P.wall && flatcam.opacity > 0.5 && (phone || real)) turnToSwing(a); // before fire: it lets go of the wall. A headset does not turn the view.
   firePerch[i] = heroFight().perch; // a rope fired from a roof or a wall: the takedown is judged from here, not where the cup lands
   otherHeld[i] = P.ropes[1 - i].state === "attached";
-  fire(P, i, h.aimPos, a);
+  if (!fire(P, i, h.aimPos, a)) { dryFire(i, h, h.aimDir); return; }
   if (a.easy) armEasy(P.ropes[i], a.easyH);
   if (a.pad) P.ropes[i].flyDur = 0;
   toggled[i] = true;
@@ -2338,8 +2312,18 @@ function shoot(i, h, a) {
   if (!G.input.easySwing && !a.pad) wordAtHand("THWIP", i);
 }
 function dryFire(i, h, dir) {
-  if (G.input.easySwing) D.mobile.miss(i);
-  ropes.dryFire(i, h.aimPos, dir || h.aimDir);
+  if (G.input.easySwing) {
+    const kept = P.ropes.some(r => r.state !== "idle");
+    D.mobile.miss(i, P.ropes[i].state !== "idle", kept);
+    // Mission subtitles can hide the phone hint. Reuse the trick slot for
+    // one short cue without covering the flight path or an active meter.
+    if (!kept && settings.cue !== false && !P.onGround && !P.wall) {
+      praise.textContent = "Out of reach";
+      praiseUntil = G.time + .7;
+      praise.hidden = false;
+    }
+  } else if (flatOn && !isXR()) noBuilding();
+  if (!flatOn || isXR()) ropes.dryFire(i, h.aimPos, dir || h.aimDir);
   audio.sfx("dry", { pos: h.aimPos });
   haptic(i, 0.15, 30);
   pushRing({ type: "dry", side: i });
@@ -2427,6 +2411,13 @@ let showingLaunch = false, chain = 0, praiseUntil = 0;
 const launchCue = $("#launchCue"), praise = $("#launchPraise");
 const trickNames = { flip: "Flip", dive: "Dive", twist: "Corkscrew", stretch: "Boost" };
 const launchNeedle = $("#launchNeedle"), launchLabel = launchCue.querySelector("span");
+// Name the catch on the existing meter, including anchors above the camera.
+function holdLabel(r) {
+  if (r.target.tag === "antenna") return "Hold · Antenna";
+  if (city.cranes.some(c => c.id === r.target.id)) return "Hold · Crane";
+  if (r.target.tag === "expressway") return "Hold · Bridge";
+  return r.normal.y > .7 ? "Hold · Roof" : "Hold · Tower";
+}
 function showLaunch(on, rope) {
   const meter = rope?.state === "attached" && !P.onGround && !rope.sticky && !SPECIAL_TAGS[rope.target.tag];
   const visible = on || !!meter;
@@ -2439,10 +2430,11 @@ function showLaunch(on, rope) {
     const progress = arcProgress(away ? angle : -angle, TARGET.cue.from * DEG, TARGET.cue.to * DEG);
     drawNeedle(launchNeedle, progress);
   } else if (on) drawNeedle(launchNeedle, .82);
+  const label = on ? "Release!" : meter ? holdLabel(rope) : "Hold";
+  if (launchLabel.textContent !== label) launchLabel.textContent = label;
   if (on !== showingLaunch) {
     showingLaunch = on;
     launchCue.classList.toggle("ready", on);
-    launchLabel.textContent = on ? "Release!" : "Hold";
     $("#phoneControls")?.classList.toggle("gold", on);
   }
   if (!praise.hidden && (visible || !flatOn || G.state !== "play" || G.time > praiseUntil)) praise.hidden = true;
@@ -2859,7 +2851,7 @@ function markGoldInk(dt) {
   const chase = flatOn && !isXR() && !(flatcam && flatcam.firstPerson);
   const g = city && city.goldRing;
   for (const r of P.ropes) {
-    const on = !!(chase && r.state==="attached" && !r.sticky && r.target && (r.target.tag==="building" || r.target.tag==="sky")) ||
+    const on = !!(chase && r.state==="attached" && !r.sticky && r.target && (r.target.tag==="building" || r.target.tag==="antenna")) ||
       !!(chase && g && r.state === "attached"
       && Math.abs(r.anchor.x - g.x) < 2
       && Math.abs(r.anchor.y - g.y) < 6
@@ -2876,7 +2868,7 @@ function markGoldInk(dt) {
 // about 2 CSS px wide at every distance (so a far anchor does not thin away). At the start, the middle
 // of the part you can see sits about 16 px off that chord, toward the bottom of the screen, and
 // tension pulls it straight. The bow is unprojected, and the line keeps going to the anchor past the
-// edge. A hang at the middle of the whole rope does not show: on a sky web that point is off the
+// edge. A hang at the middle of the whole rope does not show: on a high line that point is off the
 // screen. It fades over 150 ms on the let-go. The paper speed lines stay a 2D overlay. A scene that
 // is not the perspective view keeps the old screen stroke, clipped to the edge.
 let webCv = null, webCx = null, webW = 0, webH = 0, peakSp = 0;
@@ -3015,7 +3007,7 @@ function putWeb(hand, anchor, sagPx, alpha, age) {
   if (WEB_DIR.length() < 1e-3) return;
   const w = innerWidth || 1, h = innerHeight || 1;
   const inv = camera.matrixWorldInverse;
-  // Where the straight rope crosses the view. The belly of a sky web is often off the screen, so the
+  // Where the straight rope crosses the view. The belly of a high line is often off the screen, so the
   // sag is measured on the part you can see, then the line still runs out to the anchor.
   let ua = 1, ub = 0, saw = false;
   let ax = 0, ay = 0, bx = 0, by = 0;
@@ -3249,7 +3241,7 @@ function publishSwing() {
   if (r) {
     SWING_VIEW.anchor.x = r.anchor.x; SWING_VIEW.anchor.y = r.anchor.y; SWING_VIEW.anchor.z = r.anchor.z;
     if (flatOn && !isXR()) { fillCam(); project(CAM, r.anchor.x, r.anchor.y, r.anchor.z, WEB_B); SWING_VIEW.anchor.offscreen = !WEB_B.inView; }
-    else SWING_VIEW.anchor.offscreen = !!(r.target && r.target.tag === "sky");
+    else SWING_VIEW.anchor.offscreen = false;
   } else { SWING_VIEW.anchor.x = SWING_VIEW.anchor.y = SWING_VIEW.anchor.z = 0; SWING_VIEW.anchor.offscreen = false; }
 }
 

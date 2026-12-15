@@ -28,7 +28,7 @@ function makeRope(i) {
     rate: 0, // when above 0, the length moves toward lenTarget this fast instead of cfg.lenRate (a phone rope that pulls you up)
     // internal: the catch, the stretch it leaves, how fast the rope pulls in, last step's state
     stretch: 0, catchT: 0, catchV: 0, catchLen: 0, pull: 0, L0: 0, wasTaut: false, acc: 0, _t: { tag: "", id: null },
-    // easy swing: the player did not aim. The rope lands at once, stays at most 16 body-heights, and pumps once at the bottom.
+    // easy swing: the line catches immediately, respects street clearance and pumps once at the bottom.
     easy: false, easyH: 0, pumped: false, prevY: 0,
   };
 }
@@ -84,6 +84,10 @@ function settle(P) {
 
 // Shoot a cup from `from` at a target { x, y, z, nx, ny, nz, tag, id } (from ropes.aim). It lands after flyDur.
 export function fire(P, side, from, target) {
+  // A miss must not release the other grip, dismount a wall or arm a kick.
+  if (!target || target.valid === false || target.sky || target.tag === "sky" || target.id === "sky" ||
+      !Number.isFinite(target.x) || !Number.isFinite(target.y) || !Number.isFinite(target.z)) return null;
+  if ((target.easy != null || target.pad) && !onStructure(P, target)) return null;
   const i = sideIndex(side), r = P.ropes[i], c = P.cfg;
   if (P.wall) leaveWall(P, c.climb.ropeOff, "rope");
   if (r.state !== "idle") release(P, i);
@@ -99,21 +103,15 @@ export function fire(P, side, from, target) {
   return r;
 }
 
-// Easy swing lands on this step. hgt is the hero's height, the unit of the rope cap and the ground clearance.
+// Easy swing lands on this step. hgt is the hero's height, the unit of ground clearance.
 export function armEasy(r, hgt) {
   r.easy = true; r.easyH = hgt > 0 ? hgt : SWING.bodyH; r.pumped = false; r.prevY = 0; r.flyDur = 0;
   return r;
 }
 
-// The point a held swing takes: 10h ahead along (dx, dz) and 12h above the feet, and that sky point is
-// pulled in so it never sits past 16h from the chest. Order: a marked tutorial or mission point within 16h,
-// else the nearest building within 6h (including a point inside the solid; a ray from inside a box does not
-// hit it), else sky. opt.avoid is the building just left: another tier or its antenna is not a new anchor.
-// opt.lesson is the gold-ring tower and wins over sky even past 16h.
-// One reused result, so a caller copies it.
-const EASY_OUT = { x: 0, y: 0, z: 0, nx: 0, ny: -1, nz: 0, tag: "sky", id: "sky", bid: -1, easy: true, easyH: 1.8, sky: true, valid: true, same: false, special: false };
-const EASY_DIRS = [];
-for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) for (let z = -1; z <= 1; z++) if (x || y || z) EASY_DIRS.push(x, y, z);
+// A point ahead of the rider guides the search, but only a surface or
+// an explicit mission target can be returned. Callers copy this scratch result.
+const EASY_OUT = { x: 0, y: 0, z: 0, nx: 0, ny: -1, nz: 0, tag: "building", id: -1, bid: -1, easy: true, easyH: 1.8, valid: true, same: false, special: false };
 // Closest point on a collider, and the outward normal. d is 0 when the query is inside. Null when farther than R.
 function faceOf(c, x, y, z, R) {
   if (c.type === "box") {
@@ -155,10 +153,24 @@ function faceOf(c, x, y, z, R) {
   if (up <= down) return { d: 0, x, y: c.y1, z, nx: 0, ny: 1, nz: 0 };
   return { d: 0, x, y: c.y0, z, nx: 0, ny: -1, nz: 0 };
 }
+// Merely naming a building does not make an air point a valid catch.
+// Compare to the surface itself, including points inside the solid.
+function onStructure(P, p) {
+  const c = P.city.colliders[p.id];
+  if (!c || p.sky || p.tag === "sky") return false;
+  const f = faceOf(c, p.x, p.y, p.z, .01);
+  return !!f && len3(f.x - p.x, f.y - p.y, f.z - p.z) <= .01;
+}
+function reachableMark(P, p, limit, avoid) {
+  if (!p || !onStructure(P, p) || bidOf(P.city.colliders[p.id]) === avoid) return false;
+  const x = P.pos.x, y = P.pos.y + P.chest, z = P.pos.z;
+  const dx = p.x - x, dy = p.y - y, dz = p.z - z, d = len3(dx, dy, dz);
+  return d <= limit && !P.city.raycast(x, y, z, dx, dy, dz, d - .01, HIT);
+}
 function takeFace(o, p) {
   o.x = p.x; o.y = p.y; o.z = p.z;
   o.nx = p.nx || 0; o.ny = p.ny || 0; o.nz = p.nz || 0;
-  o.tag = p.tag || "building"; o.id = p.id; o.bid = p.bid != null ? p.bid : -1; o.sky = false;
+  o.tag = p.tag || "building"; o.id = p.id; o.bid = p.bid != null ? p.bid : -1;
 }
 export function easyAnchor(P, dx, dz, opt) {
   const H = (P.cfg && P.cfg.bodyH) || SWING.bodyH;
@@ -168,46 +180,35 @@ export function easyAnchor(P, dx, dz, opt) {
   const avoid = opt && opt.avoid != null ? opt.avoid : undefined;
   const ax = P.pos.x + dx * ahead * H, ay = P.pos.y + up * H, az = P.pos.z + dz * ahead * H, R = reach * H;
   const o = EASY_OUT;
-  o.easy = true; o.easyH = H; o.valid = true; o.same = false; o.special = false; o.sky = true;
-  o.x = ax; o.y = ay; o.z = az; o.nx = 0; o.ny = -1; o.nz = 0; o.tag = "sky"; o.id = "sky"; o.bid = -1;
-  // 1. A tutorial or mission point within 16h of the chest wins over the building search and over sky.
+  o.easyH = H;
+  // A nearby mission marker takes priority.
   const marked = opt && opt.marked;
-  if (marked && marked.x != null) {
-    const cx = P.pos.x, cy = P.pos.y + (P.chest || 0), cz = P.pos.z;
-    const md = Math.hypot(marked.x - cx, marked.y - cy, marked.z - cz);
-    if (md <= 16 * H) { takeFace(o, marked); return o; }
-  }
-  // 2. The nearest building face within 6h of the auto point, including a point inside the solid.
+  if (reachableMark(P, marked, 16 * H, avoid)) { takeFace(o, marked); return o; }
+  const range = P.cfg.ropeRange * P.cfg.rangeGrace;
+  // The search centre may lie inside a building, behind it or above its roof.
+  // Trace from the rider to the candidate so the line stops at the near wall.
   const city = P.city;
-  if (city.nearestSurface(ax, ay, az, R) <= R) {
-    let best = null;
-    const cols = city.colliders;
-    if (cols) for (let i = 0; i < cols.length; i++) {
-      const c = cols[i];
-      const piece = bidOf(c);
-      if (avoid != null && piece === avoid) continue;
-      const f = faceOf(c, ax, ay, az, R);
-      if (f && (!best || f.d < best.d)) { f.id = c.id; f.bid = piece; f.tag = c.tag || "building"; best = f; }
-    }
-    let bt = best ? best.d : R + 1, bx = 0, by = 0, bz = 0, bnx = 0, bny = 1, bnz = 0, cid = 0, bld = -1, btag = "building", hit = !!best;
-    if (best) { bx = best.x; by = best.y; bz = best.z; bnx = best.nx; bny = best.ny; bnz = best.nz; cid = best.id; bld = best.bid; btag = best.tag; }
-    for (let i = 0; i < EASY_DIRS.length; i += 3) {
-      const h = city.raycast(ax, ay, az, EASY_DIRS[i], EASY_DIRS[i + 1], EASY_DIRS[i + 2], R, HIT);
-      const piece = h && h.collider ? bidOf(h.collider) : -1;
-      if (h && h.t <= R && h.t < bt && h.collider && piece !== avoid) {
-        bt = h.t; bx = h.x; by = h.y; bz = h.z; bnx = h.nx; bny = h.ny; bnz = h.nz; cid = h.collider.id; bld = piece; btag = "building"; hit = true;
+  const eligible = avoid == null ? null : c => bidOf(c) !== avoid;
+  if (city.nearestSurface(ax, ay, az, R, eligible, HIT) <= R) {
+    const c = HIT.collider;
+    const face = faceOf(c, ax, ay, az, R);
+    if (face) {
+      const x = P.pos.x, y = P.pos.y + P.chest, z = P.pos.z;
+      const vx = face.x - x, vy = face.y - y, vz = face.z - z;
+      const d = len3(vx, vy, vz);
+      const hit = city.raycast(x, y, z, vx, vy, vz, d, HIT);
+      const piece = hit ? hit.collider : c;
+      const t = hit ? hit.t : d;
+      if (t > 1.2 && t <= range && bidOf(piece) !== avoid) {
+        takeFace(o, hit || face);
+        o.id = piece.id; o.bid = bidOf(piece); o.tag = piece.tag || "building";
+        return o;
       }
     }
-    if (hit) { o.x = bx; o.y = by; o.z = bz; o.nx = bnx; o.ny = bny; o.nz = bnz; o.tag = btag; o.id = cid; o.bid = bld; o.sky = false; }
   }
-  // 3. Sky, unless the gold-ring lesson names its tower. That face wins even past 16h, so the tower is never sky while it is in range.
-  const lesson = o.sky && opt && opt.lesson;
-  if (lesson && lesson.x != null) takeFace(o, lesson);
-  else if (o.sky) {
-    const cx = P.pos.x, cy = P.pos.y + (P.chest || 0), cz = P.pos.z;
-    let sx = o.x - cx, sy = o.y - cy, sz = o.z - cz, sd = Math.hypot(sx, sy, sz), cap = 16 * H;
-    if (sd > cap) { const k = cap / sd; o.x = cx + sx * k; o.y = cy + sy * k; o.z = cz + sz * k; }
-  }
+  const lesson = opt?.lesson;
+  if (!reachableMark(P, lesson, range, avoid)) return null;
+  takeFace(o, lesson);
   return o;
 }
 
@@ -354,19 +355,14 @@ function attach(P, r) {
   const c = P.cfg, d = len3(r.anchor.x - C.x, r.anchor.y - C.y, r.anchor.z - C.z);
   r.state = "attached";
   // the rope starts at the distance and settles 3 % shorter: a small tug, never a pop.
-  // An easy swing stays at that distance, and never longer than 16 body-heights. If the bottom of the
+  // An easy swing starts at the actual distance. If the bottom of the
   // arc would put the feet under 1.5 body-heights, the rope shortens until the bottom sits on that line.
   let L = Math.max(c.minRopeLen, d), target = Math.max(c.minRopeLen, d * c.attachLengthFactor);
   if (r.easy) {
     const H = r.easyH || c.bodyH || SWING.bodyH;
     const gy = P.city.isWater(P.pos.x, P.pos.z) ? 0 : P.city.groundY(P.pos.x, P.pos.z);
     const maxL = r.anchor.y - P.chest - (gy + 1.5 * H);
-    // A sky rope stays inside 16 body-heights. A building rope is the real distance, so the hero starts
-    // on the sphere instead of flying past a short rope into the wall. The ground line still caps both.
-    const sky = r.target && r.target.tag === "sky";
-    L = sky ? Math.min(d, 16 * H) : d;
-    if (L > maxL) L = maxL;
-    L = Math.max(c.minRopeLen, L);
+    L = Math.max(c.minRopeLen, Math.min(d, maxL));
     target = L;
     r.pumped = false;
   }
@@ -438,8 +434,7 @@ function keepClear(P, r) {
   if (!r.easy) return;
   const H = r.easyH || SWING.bodyH;
   const gy = P.city.isWater(P.pos.x, P.pos.z) ? 0 : P.city.groundY(P.pos.x, P.pos.z);
-  const span = r.target && r.target.tag === "sky" ? 16 * H : Infinity;
-  const cap = Math.min(r.len, span, r.anchor.y - P.chest - (gy + 1.5 * H));
+  const cap = Math.min(r.len, r.anchor.y - P.chest - (gy + 1.5 * H));
   const L = Math.max(P.cfg.minRopeLen, cap);
   if (r.len > L) { r.len = L; r.lenTarget = Math.min(r.lenTarget, L); r.stretch = 0; }
 }

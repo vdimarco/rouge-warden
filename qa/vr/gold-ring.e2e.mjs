@@ -90,15 +90,16 @@ try {
   check(leftOk, "the left button fires the left rope 20 of 20 at 1280", run.left.map((s) => s.fires));
   check(rightOk, "the right button fires the right rope 20 of 20 at 1280", run.right.map((s) => s.fires));
 
-  const holdSky = async (tag) => page.evaluate((tag) => {
+  const holdAndMiss = async (tag) => page.evaluate((tag) => {
     const canvas = document.querySelector("canvas");
     const down = (button) => canvas.dispatchEvent(new MouseEvent("mousedown", { button, bubbles: true, cancelable: true }));
     const up = (button) => document.dispatchEvent(new MouseEvent("mouseup", { button, bubbles: true }));
-    const H = 1.8, cap = 16 * H;
+    const R = G.city.goldRing;
+    const onRing = (r) => r.state === "attached" && r.target?.tag === "building" &&
+      r.target.id === 952 && Math.hypot(r.anchor.x - R.x, r.anchor.y - R.y, r.anchor.z - R.z) < 0.05;
     let held = 0;
     for (let i = 0; i < 20; i++) {
       up(0);
-      const S = G.city.start, R = G.city.goldRing;
       if (G.game && G.game.progress) G.game.progress.tutorial = 0;
       G.test.teleport(R.x + (R.nx || 0) * 14, R.y - 1.5, R.z + (R.nz || 0) * 14);
       G.test.face(R.x, R.z);
@@ -110,43 +111,41 @@ try {
       let on = false;
       for (let n = 0; n < 30; n++) {
         G.test.step(1 / 60, 1);
-        if (G.P.ropes.some((r) => r.state === "attached" && r.target && r.target.tag === "building")) on = true;
+        if (onRing(G.P.ropes[0])) on = true;
       }
       if (!on) continue;
       for (let n = 0; n < 300; n++) G.test.step(1 / 60, 1);
-      if (G.P.ropes.some((r) => r.state === "attached")) held++;
+      if (onRing(G.P.ropes[0])) held++;
       up(0);
       for (let n = 0; n < 4; n++) G.test.step(1 / 60, 1);
     }
-    let sky = 0, over = 0, far = 0;
+    let misses = 0;
     for (let i = 0; i < 10; i++) {
       up(0);
       if (G.game && G.game.progress) G.game.progress.tutorial = 9;
-      G.test.teleport(0, 40, 400);
+      G.test.teleport(i * 5 - 22.5, 40, 440);
       G.rigYaw = 0;
       if (G.flatcam) { G.flatcam.bankOn = false; G.flatcam.shakeOn = false; G.flatcam.reset(0, -0.2); }
       G.P.onGround = false; G.P.wall = null; G.P.vel.x = 0; G.P.vel.y = 0; G.P.vel.z = 16;
       for (let k = 0; k < 3; k++) G.test.step(1 / 60, 1);
+      const mark = G.frame;
       down(0);
-      let rope = null;
-      for (let n = 0; n < 20; n++) {
+      let clear = true;
+      for (let n = 0; n < 30; n++) {
         G.test.step(1 / 60, 1);
-        rope = G.P.ropes.find((r) => r.state !== "idle") || rope;
+        if (G.P.ropes.some((r) => r.state !== "idle")) clear = false;
       }
-      if (rope && rope.target && rope.target.tag === "sky") {
-        sky++;
-        const d = Math.hypot(rope.anchor.x - G.P.pos.x, rope.anchor.y - (G.P.pos.y + G.P.chest), rope.anchor.z - G.P.pos.z);
-        if (d > far) far = d;
-        if (d > cap + 1e-3) over++;
-      }
+      const events = G.test.events().filter((e) => e.frame > mark);
+      if (clear && !G.P.dead && events.filter((e) => e.type === "dry").length === 1 &&
+          !events.some((e) => e.type === "fire" || e.type === "attach")) misses++;
       up(0);
     }
-    return { tag, held, sky, over, far: +far.toFixed(2), cap };
+    return { tag, held, misses };
   }, tag);
-  const hold1280 = await holdSky("1280");
-  console.log("hold-sky 1280", JSON.stringify(hold1280));
+  const hold1280 = await holdAndMiss("1280");
+  console.log("hold and miss 1280", JSON.stringify(hold1280));
   check(hold1280.held === 20, "at 1280 a held building rope is still on at 5 s, 20 of 20", hold1280);
-  check(hold1280.sky === 10 && hold1280.over === 0, "at 1280 no sky rope is over 28.8 m", hold1280);
+  check(hold1280.misses === 10, "at 1280 all ten open-water presses miss once without firing a rope", hold1280);
 
   await page.evaluate(() => {
     const canvas = document.querySelector("canvas");
@@ -401,10 +400,10 @@ try {
   check(run390.w === 390 && run390.h === 844 && run390.tower === 30 && run390.ids[952] === 30, "at 390, 30 of 30 ropes from the gold-ring lesson attach to tower 952", { tower: run390.tower, ids: run390.ids, w: run390.w, h: run390.h });
   check(left390, "the left button fires the left rope 20 of 20 at 390", run390.left);
   check(right390, "the right button fires the right rope 20 of 20 at 390", run390.right);
-  const hold390 = await holdSky("390");
-  console.log("hold-sky 390", JSON.stringify(hold390));
+  const hold390 = await holdAndMiss("390");
+  console.log("hold and miss 390", JSON.stringify(hold390));
   check(hold390.held === 20, "at 390 a held building rope is still on at 5 s, 20 of 20", hold390);
-  check(hold390.sky === 10 && hold390.over === 0, "at 390 no sky rope is over 28.8 m", hold390);
+  check(hold390.misses === 10, "at 390 all ten open-water presses miss once without firing a rope", hold390);
 
   const ink390 = await page.evaluate(() => window.__goldInk.swing());
   await page.screenshot({ path: out + "/gold-ink-390-swing.png" });

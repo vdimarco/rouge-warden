@@ -18,13 +18,18 @@ try {
   await enterXR(page, "desktop");
   await page.evaluate(() => { G.renderer.setAnimationLoop(null); G.test.hold(true); G.test.step(1 / 60, 20); });
 
-  const held = await page.evaluate(() => {
-    const S = G.city.start, yaw = S.yaw;
-    G.test.teleport(S.x, S.y + 30, S.z);
-    G.rigYaw = yaw; G.desktop.level(0); G.flatcam.reset(yaw);
+  // Run along the avenue, just west of the lesson tower. Use ordinary auto-aim.
+  await page.evaluate(() => G.game.skipTutorial());
+  const approach = () => page.evaluate(() => {
+    const R = G.city.goldRing;
+    G.test.teleport(R.x - 8, R.y - 6, R.z - 19);
+    G.rigYaw = Math.PI; G.desktop.level(0); G.flatcam.reset(G.rigYaw);
     G.P.onGround = false;
-    G.P.vel.x = -Math.sin(yaw) * 8; G.P.vel.z = -Math.cos(yaw) * 8; G.P.vel.y = -4;
+    G.P.vel.z = 8; G.P.vel.y = -4;
     G.test.step(1 / 60, 15);
+  });
+  await approach();
+  const held = await page.evaluate(() => {
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
     const mark = G.frame;
     const log = [], seen = new Set();
@@ -41,10 +46,19 @@ try {
         log.push({ t: e.type, tag: e.target && e.target.tag, id, bid, frame: e.frame });
       }
     };
-    let frames = 0, cue = 0, wallAt = -1;
+    let frames = 0, cue = 0, wallAt = -1, contact = null, lostAt = -1;
     for (; frames < 300; frames++) {
       G.test.step(1 / 60, 1);
       take();
+      const rope = G.P.ropes.find((r) => r.state === "attached");
+      if (rope && !contact) {
+        const c = G.city.colliders[rope.target.id], a = rope.anchor;
+        const onFace = c?.type === "box" && c.tag === "building" && Math.abs(a.x - c.minX) < 0.01 &&
+          a.y >= c.minY && a.y <= c.maxY && a.z >= c.minZ && a.z <= c.maxZ;
+        contact = { id: rope.target.id, ...a, onFace };
+      }
+      if (contact && lostAt < 0 && (!rope || rope.target.id !== contact.id ||
+          Math.hypot(rope.anchor.x - contact.x, rope.anchor.y - contact.y, rope.anchor.z - contact.z) > 0.01)) lostAt = frames;
       const act = G.test.action();
       if (act.cueAir[0] || act.cueAir[1]) cue++;
       if (G.P.wall && wallAt < 0) wallAt = frames;
@@ -55,7 +69,7 @@ try {
     const attaches = log.filter((e) => e.t === "attach");
     const first = attaches[0] || null;
     return {
-      frames, cue, wallAt, first, still,
+      frames, cue, wallAt, first, still, contact, lostAt,
       detaches: log.filter((e) => e.t === "detach").length,
       buildings: new Set(attaches.filter((e) => e.tag === "building").map((e) => e.id)).size,
       ups: log.filter((e) => e.t === "input").length,
@@ -68,18 +82,12 @@ try {
   });
   await page.screenshot({ path: out + "/chain.png" });
   console.log("chain", JSON.stringify({ frames: held.frames, cue: held.cue, wallAt: held.wallAt, first: held.first, still: held.still, fires: held.fires, y: held.y, log: held.log }));
-  check(held.first && (held.first.tag === "building" || held.first.tag === "sky") && held.still && held.detaches === 0 && held.fires === 1 && held.wallAt < 0, "holding E keeps that rope on until the button comes up", held);
+  check(held.first?.tag === "building" && held.contact?.onFace && held.lostAt < 0 && held.still && held.detaches === 0 && held.fires === 1 && held.wallAt < 0, "holding E keeps one rope fixed to the building face for five seconds", held);
   check(held.ups === 0 && held.drys === 0, "a held rope does not dry-fire and does not take a second press", held);
 
   await page.keyboard.up("KeyE");
-  await page.evaluate(() => {
-    G.test.step(1 / 60, 5);
-    const S = G.city.start, yaw = S.yaw;
-    G.test.teleport(S.x, S.y + 30, S.z);
-    G.rigYaw = yaw; G.desktop.level(0); G.flatcam.reset(yaw);
-    G.P.vel.x = -Math.sin(yaw) * 8; G.P.vel.z = -Math.cos(yaw) * 8; G.P.vel.y = -4; G.P.onGround = false;
-    G.test.step(1 / 60, 5);
-  });
+  await page.evaluate(() => G.test.step(1 / 60, 5));
+  await approach();
   await page.keyboard.down("KeyE");
   const letGo = await page.evaluate(() => {
     let n = 0;
@@ -104,29 +112,29 @@ try {
   await page.mouse.move(640, 400);
   await page.keyboard.up("KeyE");
   const water = await page.evaluate(() => {
-    G.test.teleport(0, 40, 400);
-    G.rigYaw = 0; G.desktop.level(0); G.flatcam.reset(0);
+    // Start high enough to remain airborne for all four seconds, beyond the shore's reach.
+    G.test.teleport(0, 180, 400);
+    G.rigYaw = Math.PI; G.desktop.level(0); G.flatcam.reset(G.rigYaw);
     G.P.onGround = false; G.P.wall = null;
     G.P.vel.x = 0; G.P.vel.y = 0; G.P.vel.z = 16;
     G.test.step(1 / 60, 5);
     window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyE" }));
     const mark = G.frame;
-    let sky = false, dropped = false, frames = 0;
-    for (; frames < 240; frames++) {
+    let active = 0;
+    for (let n = 0; n < 240; n++) {
       G.test.step(1 / 60, 1);
-      const r = G.P.ropes.find((q) => q.state === "attached" && q.target && q.target.tag === "sky");
-      if (r) sky = true;
-      if (sky && !G.P.ropes.some((q) => q.state === "attached")) { dropped = true; break; }
+      if (G.P.ropes.some((r) => r.state !== "idle")) active++;
     }
-    const live = G.P.ropes.find((q) => q.state === "attached" && q.target && q.target.tag === "sky");
-    const still = !!live;
-    const dist = live ? Math.hypot(live.anchor.x - G.P.pos.x, live.anchor.y - (G.P.pos.y + G.P.chest), live.anchor.z - G.P.pos.z) : 0;
-    const detaches = G.test.events().filter((e) => e.frame > mark && e.type === "detach").length;
-    return { frames, sky, dropped, still, detaches, dist: +dist.toFixed(2), y: +G.P.pos.y.toFixed(1) };
+    const events = G.test.events().filter((e) => e.frame > mark);
+    window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyE" }));
+    G.test.render(0);
+    return { active, dead: G.P.dead, dry: events.filter((e) => e.type === "dry").length,
+      fires: events.filter((e) => e.type === "fire" || e.type === "attach").length, y: G.P.pos.y };
   });
   await page.screenshot({ path: out + "/water.png" });
   console.log("water", JSON.stringify(water));
-  check(water.sky && water.still && !water.dropped && water.dist > 0 && water.dist <= 28.8, "holding over open water keeps a sky rope inside 16 body-heights", water);
+  check(!water.dead && water.y > 0 && water.y < 150 && !water.active && !water.fires && water.dry === 1,
+    "one held press over open water misses once and leaves both hands free as the player falls", water);
   check(page.errors.length === 0, "no page errors", page.errors);
 } catch (e) {
   check(false, "the hold-chain run threw", e.stack || String(e));

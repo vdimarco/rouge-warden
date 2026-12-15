@@ -70,7 +70,8 @@ function catchLine() {
   // Choose the radius from the incoming tangent and clearance at the nadir.
   const radius = clamp((pos.y - 8) / Math.max(0.001, 1 - Math.cos(angle)), 8, held ? 108 : 75);
   const centerY = pos.y + radius * Math.cos(angle);
-  const centerZ = pos.z - radius * Math.sin(angle);
+  // Invert the arc's position equations so the catch starts here, on the incoming tangent.
+  const centerZ = pos.z + radius * Math.sin(angle);
   arc = { angle, radius, centerY, centerZ, speed: Math.hypot(vel.y, vel.z) };
   const rope = ropes[side];
   rope.state = "attached";

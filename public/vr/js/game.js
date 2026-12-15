@@ -1928,7 +1928,7 @@ export function createGame({ scene, city, view, ropes, hands, ui, audio, P, save
     if (ev.type === "attach") {
       // A working swing line counts on a descending route too. Flat play
       // can start above the hook, unlike the headset's gold-ring lesson.
-      if (ev.target && (ev.target.tag === "building" || ev.target.tag === "sky")) trainTick("rope");
+      if (ev.target && (ev.target.tag === "building" || ev.target.tag === "antenna")) trainTick("rope");
       if (!P.onGround && trainDone("rope") && trainDone("swing")) trainTick("again");
     } else if (ev.type === "detach") {
       if (ev.speed >= 8) trainTick("swing");
