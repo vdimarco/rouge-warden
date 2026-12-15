@@ -967,8 +967,10 @@ export function createHero(scene, renderer, skyline = false) {
       l.pos.x += nx * out + nz * side; l.pos.y += (i < 2 ? 0.04 : 0.05) * arc; l.pos.z += nz * out - nx * side;
       if (l.t >= 1) { l.moving = l.grab = false; l.hold.copy(l.to); l.pos.copy(l.hold); }
     }
-    if (running) {
-      runOnWall(dt, pos, vu, vv, sp);
+    // The catch carries the hands and feet with the braking body. Counting
+    // that distance as a climb queues a slow step before the feet land.
+    if (running || L.some(l => l.grab)) {
+      if (running) runOnWall(dt, pos, vu, vv, sp);
       CL.last.copy(pos);
       return;
     }

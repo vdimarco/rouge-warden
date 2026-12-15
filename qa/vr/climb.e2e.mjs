@@ -160,6 +160,14 @@ try {
     // the limbs on the wall: hands and feet on holds on the wall's surface, all four planted while the hero holds still.
     // (The loop stops drawing for these: they only step the game, and the software renderer is slow.)
     await page.evaluate(() => G.renderer.setAnimationLoop(null));
+    const early = await page.evaluate(() => {
+      QA.flyIn(); G.test.step(1 / 60, 10);
+      QA.key('KeyW', true); const F = QA.record(60); QA.key('KeyW', false);
+      return F;
+    });
+    assert(early.every((f, i) => f.wall && (!i || f.grab >= early[i - 1].grab)), 'no second grab when climbing just after braking');
+    gaitOk(gait(early), 'early climb after a catch', 3);
+    console.log('PASS climb straight out of a catch without resetting the grip');
     const hold = await page.evaluate(() => {
       QA.flyIn(); const F = QA.record(40), last = F[F.length - 1];
       return { F, faceX: QA.B.maxX, moving: last.limbs.filter((l) => l[0]).length, holds: last.limbs.map((l) => l[1]) };

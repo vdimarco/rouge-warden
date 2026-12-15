@@ -15,3 +15,7 @@
 - The 12 animation cases sample 524 frames. The camera cleared the wall in all samples. Portrait vertical drift during a direct run measured 1.8%. In climb.e2e.mjs the roof pull-up moved the camera at most 0.144 m per frame at 60 Hz, down from 1.703 m.
 - climb, phone-swing, phone-controls, spider-world, holdchain, continuity and pwa passed locally. The tap-only phone run averaged 26.7 m/s. Continuity checks include pause while attached and regrip.
 - Browser checks use desktop Chromium and emulated touch. No physical phone or headset was exercised.
+
+## Catch timing in 2.3.1
+
+The fallback model check caught a queued climbing step during the initial brake. The regular model reproduced it too. Wait for the catch to finish before measuring stride distance. Starting a climb ten frames after the test approach now keeps a continuous grip. Both climb.e2e.mjs and hero.mjs pass, including the fallback, the model file and emulated headset checks. The release camera test also passed at 30, 60 and 120 Hz.
