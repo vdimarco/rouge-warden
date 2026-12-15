@@ -4,7 +4,7 @@
 
 ### The stacked runner stays visible and keeps its colours
 
-At tilt 55, yaw 0, 90, 180 and 270, the idle runner is visible in all eight headings. Within two tiles of a lit sign the figure keeps its own colours and gains a 1 px ring in that sign's colour. The ring goes around the figure. Crouch, hack and spotted, with the heist off, cover the same screen height as the stack at that yaw.
+At tilt 55, yaw 0, 90, 180 and 270, the idle runner is visible in all eight headings. Within two tiles of a lit sign the figure keeps its own colours and gains a 1 px ring in that sign's colour. The ring goes around the figure. Crouch, hack and spotted stay the flat cards from main.
 
 #### Scenario: Eight headings
 
@@ -21,9 +21,3 @@ At tilt 55, yaw 0, 90, 180 and 270, the idle runner is visible in all eight head
 - AND sign-green is between 4% and 22% of body plus green
 - AND at least 12 of 16 bearings from the body centre hit the ring
 - AND the green centroid sits within 5 art pixels of the body centre
-
-#### Scenario: Flat cards match the stack's screen span
-
-- GIVEN the heist is off, tilt 55, yaw 90, pose hack or spotted
-- WHEN the card is placed
-- THEN its opaque box projects to the same screen top and bottom as the stack's corners

@@ -1,10 +1,10 @@
-# Runner ring and card height
+# Runner ring
 
-The stacked runner on the scene-check path draws a partial sign-coloured halo within two tiles of a lit sign, and the flat crouch, hack and spotted cards do not share the stack's screen height at yaw 90.
+The stacked runner on the scene-check path draws a partial sign-coloured halo within two tiles of a lit sign. Crouch, hack and spotted stay on main's flat cards. The hack pop is parked for a separate change.
 
 ## Scope
 
-- The runner outline in `public/neon-stack/render.mjs` and the flat-card placement in `public/neon-stack/game.mjs`.
+- The runner outline in `public/neon-stack/render.mjs`. The flat-card function in `public/neon-stack/game.mjs` stays as it is on main; only the old outline card is removed.
 - The heading and sign checks in `qa/neon/stack.e2e.mjs`.
 
 ## Out of scope

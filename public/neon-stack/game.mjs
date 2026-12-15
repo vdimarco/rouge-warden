@@ -774,54 +774,18 @@ const shadowSlot = {
   x: 0, z: 0, y: 0, hx: 0, hz: 0, uv: [0, 0, 0, 0],
   kind: 1, sign: -1, bid: -1, low: true, orient: 0,
 };
-// Heist passes a boost under 1 so the camera-facing card stays the size the jobs were tuned to.
+// Flat cards share the stack's ground slice and its crown height.
 function placeCard(s, fr, name, boost) {
   const px = (TILE / 16) * RUNNER_SCALE;
   const box = RUNNER_BOX[name];
   const ground = 0.5 * STACK_STEP * px;
   const span = (STACK_N - 1) * STACK_STEP * px;
+  // A flat card foreshortens; the stack's top face does not. Standing poses use 1.5.
   const scale = span / (24 * px) * boost;
+  const foot = ground - (boost > 1.2 ? 8 * px : 0);
   s.hx = fr.w * px / 2 * scale;
   s.hz = fr.h * px / 2 * scale;
-  s.y = ground + s.hz - box.bottom * px * scale;
-}
-function ndcY(vp, x, y, z) {
-  const cy = vp[1] * x + vp[5] * y + vp[9] * z + vp[13];
-  const cw = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
-  return cy / cw;
-}
-function yForNdc(vp, x, z, ndc) {
-  const a = vp[1] * x + vp[9] * z + vp[13];
-  const b = vp[5];
-  const c = vp[3] * x + vp[11] * z + vp[15];
-  const d = vp[7];
-  const den = b - ndc * d;
-  return Math.abs(den) < 1e-8 ? 0 : (ndc * c - a) / den;
-}
-// Scene cards: the opaque box covers the same screen span as the stack's corners, at this yaw.
-// A fixed boost leaves the feet short at yaw 90, because the footprint's far edge sits higher than its centre.
-function placeCardToStack(s, fr, name, vp) {
-  const px = (TILE / 16) * RUNNER_SCALE;
-  const box = RUNNER_BOX[name];
-  const hx = 6 * px, hz = 5 * px;
-  const c = -Math.cos(head), sn = Math.sin(head);
-  const x = player.x * TILE, z = player.y * TILE;
-  const y0 = 0.5 * STACK_STEP * px;
-  const y1 = (STACK_N - 0.5) * STACK_STEP * px;
-  let lo = Infinity, hi = -Infinity;
-  for (const sy of [-1, 1]) for (const sz of [-1, 1]) for (const y of [y0, y1]) {
-    const lx = sy * hx, lz = sz * hz;
-    const ndc = ndcY(vp, x + lx * c - lz * sn, y, z + lx * sn + lz * c);
-    if (ndc < lo) lo = ndc;
-    if (ndc > hi) hi = ndc;
-  }
-  const top = yForNdc(vp, x, z, hi);
-  const bot = yForNdc(vp, x, z, lo);
-  const opaque = fr.h - box.top - box.bottom;
-  const scale = Math.max(0.2, (top - bot) / (opaque * px));
-  s.hx = fr.w * px / 2 * scale;
-  s.hz = fr.h * px / 2 * scale;
-  s.y = bot + s.hz - box.bottom * px * scale;
+  s.y = foot + s.hz - box.bottom * px * scale;
 }
 function stackKey() {
   if (pose === "run" || (pose !== "idle" && moving)) return "runner_stack_run_" + (Math.floor(time * 8) % 2);
@@ -914,8 +878,7 @@ function scene() {
       if (!flatPose()) continue;
       s.x = player.x * TILE;
       s.z = player.y * TILE;
-      if (heist.on) placeCard(s, runFr, runName, 0.85);
-      else placeCardToStack(s, runFr, runName, mul(proj, view));
+      placeCard(s, runFr, runName, heist.on ? 0.85 : 1.5);
       // The frames face right; in play they flip by which way the runner moves across the screen.
       s.uv = frameUV(runName, heist.on ? screenFace < 0 : facing < 0);
       s.sign = 0;
