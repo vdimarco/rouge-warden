@@ -6,15 +6,16 @@ In Full Swing flat play, how the hero holds on to walls, climbs, tops out and cl
 ## Requirements
 
 ### Requirement: Hold on to walls in flat play
-In flat play (mouse or phone), the player SHALL hold on to a wall when the chest touches it in the air, or when the player walks into it. Holding a wall SHALL let go of the ropes and stop the body. Headset play SHALL NOT climb.
+In flat play, the rider SHALL grip a wall when walking into it or making a slow direct approach. Airborne contacts SHALL preserve useful motion along the wall. A held line in flight or attached SHALL continue through contact. Headset play SHALL NOT climb.
 
 #### Scenario: Fly into a wall
-- **WHEN** the player flies into a wall
-- **THEN** the player holds on in the air with no gravity, and the first time a mouse player does this a line says "W and S climb, A and D go along it, Space jumps off"
+- **WHEN** the player flies directly into a wall at speed with free hands
+- **THEN** the rider converts part of the approach into a wall run or controlled downward slide, without a frame of zero velocity
+- **AND** the player can jump off or cast immediately
 
 #### Scenario: Walk into a wall
 - **WHEN** the player walks into a wall from a roof or the street
-- **THEN** the player holds on to it
+- **THEN** the player holds on and can climb, jump or swing away
 
 #### Scenario: Headset
 - **WHEN** a headset player flies into a wall
@@ -62,16 +63,20 @@ Every tower over 60 m SHALL carry one to three roof antennas that a rope catches
 - **THEN** the player stands on its top
 
 ### Requirement: A brushed wall does not stop a swing
-In the air, a wall SHALL hold the player only when the player comes at it slowly (under 8 m/s) or fairly head-on (at least 40% of the speed goes into the wall, not counting a fall). A wall the player only brushes during a fast swing SHALL let the swing go on. A fall steered into a wall SHALL still catch it.
+A glancing hit SHALL preserve lateral speed. During a direct fast impact the character and chase camera SHALL ease into the new movement and give one impact response. A line already in use SHALL remain usable until released. The player SHALL be able to continue across the wall or leave it on the original controls.
 
 #### Scenario: Brush a wall mid-swing
-- **WHEN** the player swings past a wall at 20 m/s and touches it at 2 m/s
-- **THEN** the player does not hold on, and keeps the swing's speed
+- **WHEN** the rider travels along a wall at 20 m/s and approaches it at 10 m/s without steering into it
+- **THEN** the rider keeps at least 90 percent of the sideways speed on contact without sticking or turning straight up
 
 #### Scenario: Fall into a wall
 - **WHEN** the player falls at 14 m/s while steering into a wall at 3 m/s
-- **THEN** the player holds on to the wall in the air
+- **THEN** the wall catches the rider and slows the descent
+
+#### Scenario: Catch while holding a swing
+- **WHEN** a held cast is in flight or attached as the rider reaches the facade
+- **THEN** contact preserves the line and a high attachment can guide the rider up without adding impact energy
 
 #### Scenario: Tap-only phone play
 - **WHEN** the player plays 12 s from the start roof with taps only
-- **THEN** the average speed is at least 15 m/s (measured 20.9 m/s with this rule, 18.9 m/s without)
+- **THEN** the average speed is at least 15 m/s

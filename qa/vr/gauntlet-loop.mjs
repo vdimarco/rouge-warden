@@ -64,23 +64,28 @@ async function run() {
   const cases = matrix(generate(), extraSeed);
   const report = {at:new Date().toISOString(), version:VERSION, extraSeed, ok:false, cases, changes:[], failures:[]};
   const env = {...process.env, SHOTS:out};
-  // The anchor suite also writes its individual failed attempts. Clear its
-  // previous output first so a crash cannot count yesterday's results.
+  // Clear previous reports so a crash cannot count yesterday's results.
   const anchors = join(out,"building-anchor-report.json");
-  await rm(anchors, {force:true});
-  for (const suite of ["gauntlet","avenue","gauntlet-retry","building-anchor","city-flight","skyline"]) {
+  const walls = join(out,"wall-flow-report.json");
+  await Promise.all([anchors,walls].map(path => rm(path, {force:true})));
+  for (const suite of ["gauntlet","avenue","gauntlet-retry","building-anchor","city-flight","skyline","wall-flow","wall-pose"]) {
     const script = fileURLToPath(new URL("./" + suite + ".e2e.mjs",import.meta.url));
     const proc = spawnSync(process.execPath,[script],{env, stdio:"inherit",timeout:1500000});
-    if (suite === "city-flight" || suite === "skyline") {
-      cases.push({id:"flight/" + suite, issues:proc.status === 0 ? [] :
+    if (suite === "city-flight" || suite === "skyline" || suite === "wall-pose") {
+      cases.push({id:(suite === "wall-pose" ? "wall/" : "flight/") + suite, issues:proc.status === 0 ? [] :
         [proc.error?.message || proc.signal || "failed"]});
       continue;
     }
     if (proc.status !== 0) {
       report.failures.push(suite + ": " + (proc.error?.message || proc.signal || "failed"));
-      if (suite !== "building-anchor") continue;
+      if (suite !== "building-anchor" && suite !== "wall-flow") continue;
     }
-    if (suite === "building-anchor") {
+    if (suite === "wall-flow") {
+      const rows = (await load(walls))?.cases || [];
+      for (const a of rows) cases.push({id:a.id, issues:a.ok ? [] : [a.error || "wall contact"],
+        grips:a.grips, runs:a.runs, retained:a.retained, up:a.upAtContact, jump:a.jump});
+      if (rows.length !== 12) report.failures.push("missing wall checks");
+    } else if (suite === "building-anchor") {
       const rows = (await load(anchors))?.cases || [];
       for (const a of rows) cases.push({id:a.id, issues:a.ok === true ? [] : [a.error || "rope attachment"],
         frames:a.activeFrames, target:a.contact?.id, point:a.contact?.point, drift:a.drift, events:a.events});
@@ -107,8 +112,8 @@ async function run() {
         hits:a.start.hits, losses:a.end.losses});
     }
   }
-  // 51 seeded fights, 4 browser fights, 12 pursuits, 2 retries, 10 casts and both flight modes.
-  if (cases.length !== 81 || new Set(cases.map(c => c.id)).size !== 81) report.failures.push("missing or duplicate playthroughs");
+  // 51 seeded fights, 4 browser fights, 12 pursuits, 2 retries, 10 casts, 2 flight modes, 12 wall contacts and the wall animation suite.
+  if (cases.length !== 94 || new Set(cases.map(c => c.id)).size !== 94) report.failures.push("missing or duplicate playthroughs");
   const baseline = new Map(prior?.cases.map(c => [c.id,c]));
   for (const row of cases) {
     if (row.issues.length) report.failures.push(row.id + ": " + row.issues.join(", "));

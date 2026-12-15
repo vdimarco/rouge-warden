@@ -2696,16 +2696,26 @@ function feedback(ev) {
       if (lakeDrop) { ui.say("KASPLOOSH! Fished out of the lake. Port Loon. Go get him.", 3); endLakeDrop(); }
       break;
     case "oob": respawn(); break;
-    case "bump": audio.sfx("bump", { vol: clamp(ev.speed / 10, 0.3, 1.5) }); haptic(0, Math.min(1, ev.speed / 10), 50); haptic(1, Math.min(1, ev.speed / 10), 50); wordAtBump(ev); break;
+    case "bump": {
+      // A glancing contact is a quick foot plant. Keep the hard comic
+      // hit for a direct collision and play just one impact per contact.
+      const skim = ev.skim;
+      const strength = Math.min(1, ev.speed / 10) * (skim ? .18 : 1);
+      audio.sfx(skim ? "land" : "bump", { vol: skim ? .24 : clamp(ev.speed / 10, .3, 1.5) });
+      for (const side of [0, 1]) haptic(side, strength, skim ? 18 : 50);
+      if (!skim && !P.wallRun) wordAtBump(ev);
+      break;
+    }
     case "snap": if (G.input.easySwing) D.mobile.miss(i); audio.sfx("snap", { pos: r.anchor }); break;
     case "cling":
-      audio.sfx("land", { vol: 0.5 }); haptic(0, 0.3, 30); haptic(1, 0.3, 30);
+      if (!ev.impact) {
+        audio.sfx("land", { vol: 0.45 }); haptic(0, 0.25, 28); haptic(1, 0.25, 28);
+      }
       if (G.input.easySwing) D.mobile.released();
       else if (!climbTold) { climbTold = true; ui.sayLine("wall", 0); } // the first wall line, in the words of the device in use
       break;
     case "mantle": audio.sfx("land", { vol: 0.6 }); break;
     case "unclimb": if (ev.why === "jump" || ev.why === "leap") audio.sfx("release", { pos: G.input.head.pos }); if (ev.why === "leap") { fovKick = 6; hero.flip(0.6); } break;
-    case "wallrun": audio.sfx("land", { vol: 0.4 }); if (G.time - whooshAt >= 2) { whooshAt = G.time; wordAhead("WHOOSH", P.pos, 3, 1.5, 1); } break;
     case "leap": audio.sfx("release", { vol: 1 }); fovKick = 8; hero.flip(0.6); wordAhead("WHOOSH", P.pos, 3, 2.5, 1.3); break;
   }
 }

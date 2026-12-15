@@ -54,7 +54,7 @@ export function createPlayer(city, cfg = SWING) {
     pullVel: v3(), quietT: 0, airT: 0, bumpCool: 0, stepSpeed: 0,
     // wall climbing (only with cfg.climb): the wall you hold { nx, nz } or null, the time before you can grab again,
     // and this step's chest contact with a wall
-    wall: null, wallCool: 0, wallRun: null, gliding: false, touch: { on: false, nx: 0, nz: 0, into: 0, speed: 0 },
+    wall: null, wallCool: 0, wallRun: null, wallHit: null, gliding: false, touch: { on: false, impact: false, nx: 0, nz: 0, into: 0, speed: 0 },
   };
   settle(P);
   return P;
@@ -66,7 +66,7 @@ export function teleport(P, x, y, z) {
   P.vel.x = P.vel.y = P.vel.z = 0;
   P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
   for (const r of P.ropes) idle(r);
-  P.dead = null; P.quietT = 0; P.airT = 0; P.stepSpeed = 0; P.wall = null; P.wallCool = 0; P.roll = 0; P.wallRun = null; P.gliding = false;
+  P.dead = null; P.quietT = 0; P.airT = 0; P.stepSpeed = 0; P.wall = null; P.wallCool = 0; P.wallHit = null; P.bumpCool = 0; P.roll = 0; P.wallRun = null; P.gliding = false;
   settle(P);
   P.events.push({ type: "respawn" });
 }
@@ -229,23 +229,39 @@ export function release(P, side) {
 }
 
 /* ---------------- wall climbing ---------------- */
-// Hold on to the wall the chest touched: the ropes let go and the body stops.
-function grab(P) {
-  const t = P.touch, l = len2(t.nx, t.nz);
+// Wall coordinates are outward, up and along (-nz, nx). Only the inward
+// component is lost to the collision. Keep the other two on the contact step.
+const approach = (v, target, delta) => v + clamp(target - v, -delta, delta);
+function grab(P, vx, vy, vz) {
+  const t = P.touch, cc = P.cfg.climb, rn = cc.run, l = len2(t.nx, t.nz);
   if (l < 1e-6) return;
   for (const r of P.ropes) if (r.state !== "idle") release(P, r.side);
-  P.wall = { nx: t.nx / l, nz: t.nz / l };
-  P.wallRun = null; P.gliding = false;
-  P.vel.x = P.vel.y = P.vel.z = 0; P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
+  const w = P.wall = { nx: t.nx / l, nz: t.nz / l, into: t.into, settle: 0 };
+  const side = (-w.nz * vx + w.nx * vz) * cc.slideKeep;
+  const slide = rn && vy < -rn.down;
+  // Do not turn sideways speed into vertical thrust. A descending catch
+  // brakes against the wall instead of redirecting the fall straight up.
+  const speed = !rn ? 0 : Math.min(rn.max, slide ? -vy * .85 : len2(t.into, Math.max(0, vy)) * rn.keep);
+  const moving = !P.onGround && rn && (slide || len2(t.into, Math.max(0, vy)) >= rn.min);
+  P.wallRun = moving ? { speed, dir: slide ? -1 : 1, side } : null;
+  if (!moving && !P.onGround) w.settle = .10;
+  const carry = P.onGround ? 0 : side;
+  P.vel.x = -w.nz * carry; P.vel.z = w.nx * carry;
+  P.vel.y = moving ? P.wallRun.dir * speed : P.onGround ? 0 : vy;
+  P.gliding = false;
+  P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
   P.onGround = false; P.ground = null; P.airT = 0;
-  P.events.push({ type: "cling", nx: P.wall.nx, nz: P.wall.nz });
+  P.events.push({ type: "cling", nx: w.nx, nz: w.nz, impact: t.impact });
+  if (moving) P.events.push({ type: "wallrun", speed, dir: P.wallRun.dir, side });
 }
 // Let go of the wall with a push out from it and up (m/s).
 function leaveWall(P, push, why) {
-  const w = P.wall;
+  const w = P.wall, run = P.wallRun;
+  const side = run ? run.side : 0;
   P.wall = null; P.wallRun = null;
   P.wallCool = P.cfg.climb.regrab;
-  P.vel.x = w.nx * push.out; P.vel.y = push.up; P.vel.z = w.nz * push.out;
+  P.vel.x = w.nx * push.out - w.nz * side; P.vel.z = w.nz * push.out + w.nx * side;
+  P.vel.y = why === "rope" && run ? Math.max(push.up, P.vel.y * .8) : push.up;
   P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
   P.events.push({ type: "unclimb", why });
 }
@@ -257,23 +273,42 @@ function climb(P, h, inp) {
   const run = P.wallRun, RN = cc.run;
   if (inp && inp.jump) {
     // off a wall run: a big leap, more the faster the run
-    if (run) { const sp = run.speed; leaveWall(P, { out: RN.jump.out, up: Math.min(RN.jump.max, 6 + RN.jump.k * sp) }, "leap"); }
+    if (run) {
+      const lift = run.dir > 0 ? RN.jump.k * run.speed : 0;
+      leaveWall(P, { out: RN.jump.out, up: Math.min(RN.jump.max, cc.jump.up + lift) }, "leap");
+    }
     else leaveWall(P, cc.jump, "jump");
     P.stepSpeed = 0; return;
   }
   const cl = inp && inp.climb;
   let up = cl ? clamp(cl.up || 0, -1, 1) : 0, side = cl ? clamp((cl.x || 0) * -w.nz + (cl.z || 0) * w.nx, -1, 1) : 0;
-  let spd = cc.speed;
-  if (run) {
-    // the run keeps its way (up or down) and slows to the climb speed; the move input the other way stops it
-    run.speed -= RN.decay * h;
-    if (run.speed <= cc.speed || up * run.dir < -0.5) P.wallRun = null;
-    else { up = run.dir; side = 0; spd = run.speed; }
-  }
   const l = len2(up, side);
-  if (l > 1) { up /= l; side /= l; }
+  const scale = cc.speed / Math.max(1, l);
+  up *= scale; side *= scale;
+  if (run) {
+    // Gradually hand control to the climb input. Opposing input plants
+    // the feet early. A downward slide is much shorter than a run up.
+    const brake = up * run.dir < -2 ? RN.brake * 2 : run.dir < 0 ? RN.brake : RN.decay;
+    run.speed = Math.max(0, run.speed - brake * h);
+    run.side = approach(run.side, side, RN.steer * h);
+    if (run.speed > cc.speed || Math.abs(run.side) > cc.speed) {
+      side = run.side;
+      up = run.dir * run.speed;
+    } else {
+      P.wallRun = null;
+      w.settle = .14;
+    }
+  }
+  if (w.settle > 0) {
+    const mix = Math.min(1, h / w.settle);
+    const along = -w.nz * P.vel.x + w.nx * P.vel.z;
+    up = P.vel.y + (up - P.vel.y) * mix;
+    side = along + (side - along) * mix;
+    w.settle = Math.max(0, w.settle - h);
+    if (w.settle < 1e-6) w.settle = 0;
+  }
   const x0 = pos.x, y0 = pos.y, z0 = pos.z;
-  let nx = x0 + -w.nz * side * spd * h, ny = y0 + up * spd * h, nz = z0 + w.nx * side * spd * h;
+  let nx = x0 - w.nz * side * h, ny = y0 + up * h, nz = z0 + w.nx * side * h;
   // a ceiling over the head on the way up (a deck, a ledge, a collar): swing out on to its outer face and climb on
   if (up > 0 && city.collideSphere(nx, ny + cc.head, nz, cc.headR, SPH) && SPH.ny < -0.5) {
     if (!aroundLip(P, nx, ny, nz)) { ny = y0; nx = x0; nz = z0; } else { P.stepSpeed = len3(pos.x - x0, pos.y - y0, pos.z - z0) / h; return; }
@@ -281,10 +316,30 @@ function climb(P, h, inp) {
   // the wall at the new chest height, straight in
   const hit = city.raycast(nx, ny + P.chest, nz, -w.nx, 0, -w.nz, rad + cc.reach, HIT);
   if (hit && Math.abs(hit.ny) < cc.wallY) {
-    // follow the surface (a round tower turns the normal), and keep the gap
-    const hl = len2(hit.nx, hit.nz);
-    w.nx = hit.nx / hl; w.nz = hit.nz / hl;
-    nx = hit.x + w.nx * (rad + cc.gap); nz = hit.z + w.nz * (rad + cc.gap);
+    // At a corner the inward ray can hit either adjoining plane. Follow
+    // the closest point of the rounded body instead of snapping by one radius.
+    const radius = rad + cc.gap, probe = radius + .02;
+    let distance = hit.t;
+    if (hit.nx * w.nx + hit.nz * w.nz < .999 &&
+        city.collideSphere(nx, ny + P.chest, nz, probe, SPH) && Math.abs(SPH.ny) < cc.wallY) {
+      distance = probe - len2(SPH.x - nx, SPH.z - nz);
+      const hl = len2(SPH.nx, SPH.nz);
+      w.nx = SPH.nx / hl; w.nz = SPH.nz / hl;
+    } else {
+      const hl = len2(hit.nx, hit.nz);
+      w.nx = hit.nx / hl; w.nz = hit.nz / hl;
+      distance *= hl;
+    }
+    const adjust = Math.max(rad - distance, clamp(radius - distance, -.8 * h, .8 * h));
+    nx += w.nx * adjust; nz += w.nz * adjust;
+  } else if (P.wallRun && Math.abs(side) > cc.speed &&
+      city.raycast(x0, ny + P.chest, z0, -w.nx, 0, -w.nz, rad + cc.reach, HIT)) {
+    // The face ends beside us. Run clear of its edge instead of pinning
+    // the rider to the last centimetre of an imaginary continuing wall.
+    leaveWall(P, { out: 0, up }, "edge");
+    pos.x = nx; pos.y = ny; pos.z = nz;
+    P.stepSpeed = len2(side, up);
+    return;
   } else if (up > 0) {
     // past the top edge: step on to the roof if there is one close over the chest
     const fx = nx - w.nx * (rad + cc.inset), fz = nz - w.nz * (rad + cc.inset);
@@ -294,7 +349,7 @@ function climb(P, h, inp) {
       const sp = P.wallRun.speed;
       P.wall = null; P.wallRun = null; P.wallCool = cc.regrab;
       pos.x = x0; pos.y = y0; pos.z = z0; // (no step this frame: the leap starts from where the run reached)
-      P.vel.x = -w.nx * 2.5; P.vel.y = sp * RN.leap; P.vel.z = -w.nz * 2.5;
+      P.vel.x = -w.nx * 2.5 - w.nz * side; P.vel.y = sp * RN.leap; P.vel.z = -w.nz * 2.5 + w.nx * side;
       P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
       P.stepSpeed = sp; P.airT = 0;
       P.events.push({ type: "leap", speed: P.vel.y });
@@ -500,7 +555,8 @@ export function step(P, h, inp) {
   P.yankCool[1] = Math.max(0, P.yankCool[1] - h);
   P.bumpCool = Math.max(0, P.bumpCool - h);
   P.wallCool = Math.max(0, P.wallCool - h);
-  P.touch.on = false;
+  P.touch.on = P.touch.impact = false;
+  if (P.wallHit && (P.wallHit.age += h) >= .25) P.wallHit = null;
   P.quietT += h;
   const mv = inp && inp.move, mx = mv ? mv.x || 0 : 0, mz = mv ? mv.z || 0 : 0, ml = len2(mx, mz);
   if (ml > 0.15) P.quietT = 0;
@@ -636,22 +692,17 @@ export function step(P, h, inp) {
   wall(P, P.chest, c.chestRadius, vy);
   wall(P, 0.5, c.kneeRadius, vy);
 
-  /* ---- climbing: a wall the chest touched in the air, or walked into, holds you ---- */
-  // a rope the player is still holding is not a timer: the wall does not take it
-  const ropeHeld = inp && inp.hands && P.ropes.some((r, i) => r.state === "attached" && inp.hands[i] && inp.hands[i].holding);
-  if (!ropeHeld && c.climb && P.touch.on && P.wallCool <= 0 && !P.dead) {
-    const t = P.touch, into = -(mx * t.nx + mz * t.nz), cc = c.climb;
-    // in the air: a wall you fly at holds you, a wall you only brush at speed does not stop the swing
-    const air = t.speed < cc.brushSpeed || t.into >= cc.headOn * t.speed;
-    // a fast wall met with the move input toward it, or head-on, and no rope holding: a wall run
-    const RN = cc.run, full = len3(vx, vy, vz), runIt = RN && !P.onGround && !attached && full >= RN.min && (into > 0.3 || (t.speed >= RN.min && t.into >= cc.headOn * t.speed));
-    if (runIt) {
-      const dir = vy < -RN.down ? -1 : 1, sp = clamp(full * RN.keep, RN.min, RN.max);
-      grab(P);
-      if (P.wall) { P.wallRun = { speed: sp, dir }; P.events.push({ type: "wallrun", speed: sp, dir }); }
+  /* ---- wall contact in flat play ---- */
+  if (c.climb && P.touch.on && !P.dead) {
+    const t = P.touch, cc = c.climb;
+    const direct = t.into >= cc.headOn * t.speed;
+    const steer = -(mx * t.nx + mz * t.nz);
+    const live = P.ropes.some((r, i) => r.state !== "idle" && hands?.[i]?.holding);
+    if (t.into > 2 && !P.wallHit) P.wallHit = { nx:t.nx, nz:t.nz, into:t.into, age:0 };
+    if (!live && P.wallCool <= 0 && (P.onGround ? steer > .5 : t.speed < cc.brushSpeed || direct || steer > .6)) {
+      grab(P, vx, vy, vz);
       return;
     }
-    if (P.onGround ? into > 0.5 : air) { grab(P); return; }
   }
 
   /* ---- a rope that runs through a wall snaps only after the hand has let go ---- */
@@ -707,7 +758,7 @@ function land(P, top, col, speed) {
   if (P.airT > 0.15 || speed > 2) P.events.push({ type: "land", speed, roll: P.roll > 0 });
 }
 
-// Push one body sphere out of the city and take away the speed into the wall (10 % comes back).
+// Resolve the body spheres against the city. Flat wall hits slide along the plane.
 function wall(P, off, rad, vyMove) {
   const pos = P.pos;
   if (!P.city.collideSphere(pos.x, pos.y + off, pos.z, rad, SPH)) return;
@@ -721,11 +772,25 @@ function wall(P, off, rad, vyMove) {
   }
   const into = -((V.x + W.x) * nx + (V.y + W.y) * ny + (V.z + W.z) * nz);
   if (into > 0) {
+    const flatWall = P.cfg.climb && Math.abs(ny) < P.cfg.climb.wallY;
     const vm = V.x * nx + V.y * ny + V.z * nz;
-    if (vm < 0) { const k = vm * (1 + P.cfg.bounce); V.x -= nx * k; V.y -= ny * k; V.z -= nz * k; }
+    if (vm < 0) { const k = vm * (flatWall ? 1 : 1 + P.cfg.bounce); V.x -= nx * k; V.y -= ny * k; V.z -= nz * k; }
     const wm = W.x * nx + W.y * ny + W.z * nz;
     if (wm < 0) { W.x -= nx * wm; W.y -= ny * wm; W.z -= nz * wm; }
-    if (into > 4 && P.bumpCool <= 0) { P.events.push({ type: "bump", speed: into, nx, ny, nz }); P.bumpCool = 0.3; }
+    if (into > 4 && P.bumpCool <= 0) {
+      const skim = flatWall && P.touch.on && P.touch.into < P.cfg.climb.headOn * P.touch.speed;
+      // A high line lets the rider plant and push up the facade. Use only
+      // the incoming momentum lost to the wall, never the reel's speed.
+      if (flatWall && !skim && !P.onGround && off === P.chest && vm < -P.cfg.climb.run.min &&
+          V.y > -P.cfg.climb.run.down && P.ropes.some(r => r.state === "attached" && !r.sticky &&
+            !SPECIAL[r.target.tag] && r.anchor.y > pos.y + P.chest + 2)) {
+        const lift = -vm * P.cfg.climb.lineLift;
+        V.y = Math.max(V.y, Math.min(lift, len2(vm, V.y + W.y) - W.y));
+      }
+      P.touch.impact = true;
+      P.events.push({ type: "bump", speed: into, nx, ny, nz, skim: !!skim });
+      P.bumpCool = 0.3;
+    }
   }
   // the knee caught the lip of a roof on the way down: stand on it
   if (ny > 0.7 && !P.onGround && vyMove <= 0) {

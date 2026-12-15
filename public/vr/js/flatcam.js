@@ -148,7 +148,7 @@ export function createFlatCam(camera, city) {
       // the streets until the chase comes back between the buildings.
       const overhead = flags?.skyline ? smooth(65, 155, P.pos.y) : 0;
       const aim = FLATCAM.lift - .55 * overhead;
-      FC.lifting = !!(flags && flags.lift) && !fp && S.hold > FLATCAM.liftHold && (rope || (!P.onGround && speed > 6)) && S.pitch < aim;
+      FC.lifting = !!(flags && flags.lift) && !fp && S.hold > FLATCAM.liftHold && (rope || (!P.onGround && !P.wall && speed > 6)) && S.pitch < aim;
       if (FC.lifting) S.pitch += (aim - S.pitch) * ease(dt, FLATCAM.liftRate);
       // while you swing and move fast, the view turns slowly toward where you go (never right after you moved it yourself)
       FC.following = !!(flags && flags.swinging) && !fp && speed > 6 && hs > 3 && S.hold > HOLD_LOOK && !S.turn;
@@ -161,7 +161,7 @@ export function createFlatCam(camera, city) {
         const ax = (vx - VX.pvx) / dt, az = (vz - VX.pvz) / dt, lat = ax * Math.cos(S.yaw) - az * Math.sin(S.yaw);
         VX.pvx = vx; VX.pvz = vz;
         VX.lat += (clamp(lat, -60, 60) - VX.lat) * ease(dt, 6);
-        const air = !fp && !P.onGround && (rope || speed > 10) && !(flags && flags.drive != null);
+        const air = !fp && !P.onGround && !P.wall && (rope || speed > 10) && !(flags && flags.drive != null);
         VX.bank += ((air ? clamp(-VX.lat * BANK_K, -BANK_MAX, BANK_MAX) : 0) - VX.bank) * ease(dt, BANK_RATE);
       }
       const cp = Math.cos(S.pitch);
@@ -171,11 +171,17 @@ export function createFlatCam(camera, city) {
       // the blend between the eye (0) and the chase position (1)
       S.blend += ((fp ? 0 : 1) - S.blend) * ease(dt, 7);
       if (Math.abs(S.blend - (fp ? 0 : 1)) < 0.003) S.blend = fp ? 0 : 1;
-      const px = P.pos.x, py = P.pos.y, pz = P.pos.z;
+      // Physics has already cleared the lip. Follow the hands and body
+      // over it, including in the obstruction probe, until they catch up.
+      const subject = hero?.mantling ? hero.root.position : P.pos;
+      const px = subject.x, py = subject.y, pz = subject.z;
       EYE.set(px, py + COMFORT.standingHead, pz);
       // A continuous blend leaves shoulder room on foot and centers the
       // body while flying. Keep the collision probe on the same pivot.
-      const flight = center.step(flags?.skyline && !fp && !P.wall ? (P.onGround && !flags.deck ? .26 : 1) : 0, dt);
+      // Stay centered on a runner. A slow cling leaves some shoulder
+      // room for aiming, without a second camera move at the next leap.
+      const framing = P.wall ? .74 + .26 * smooth(3, 10, speed) : P.onGround && !flags?.deck ? .26 : 1;
+      const flight = center.step(flags?.skyline && !fp ? framing : 0, dt);
       // Rise into the aiming position when looking high on foot, while
       // allowing a low tracking angle during a free aerial launch.
       const track = flight * (1 - smooth(.0, .25, S.pitch) * (1 - smooth(.26, 1, flight)));

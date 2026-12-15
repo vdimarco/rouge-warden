@@ -35,7 +35,7 @@ const SETUP = () => {
         G.test.step(1 / 60, 1);
         const h = G.hero.info(), c = h.climb;
         out.push({ wall: !!G.P.wall, pos: [G.P.pos.x, G.P.pos.y, G.P.pos.z], grab: c.grab, n: c.wall, hands: h.hands, feet: h.feet, head: h.head,
-          limbs: c.limbs.map((l) => [l.moving ? 1 : 0, ...l.hold, l.t]), root: G.hero.root.position.toArray(), cling: h.weights.cling, mantle: c.mantle });
+          limbs: c.limbs.map((l) => [l.moving ? 1 : 0, ...l.hold, l.t]), camera: G.camera.position.toArray(), root: G.hero.root.position.toArray(), cling: h.weights.cling, mantle: c.mantle });
       }
       return out;
     },
@@ -219,16 +219,17 @@ try {
       let F = [];
       for (let i = 0; i < 120 && !F.some((f) => f.mantle > 0); i++) F = F.concat(QA.record(1));
       F = F.concat(QA.record(40)); QA.key('KeyW', false);
-      let posJump = 0, rootJump = 0, edge = 9;
+      let posJump = 0, rootJump = 0, camJump = 0, edge = 9;
       for (let i = 1; i < F.length; i++) {
         posJump = Math.max(posJump, Math.hypot(F[i].pos[0] - F[i - 1].pos[0], F[i].pos[1] - F[i - 1].pos[1], F[i].pos[2] - F[i - 1].pos[2]));
+        camJump = Math.max(camJump, Math.hypot(...F[i].camera.map((v, j) => v - F[i - 1].camera[j])));
         rootJump = Math.max(rootJump, Math.hypot(F[i].root[0] - F[i - 1].root[0], F[i].root[1] - F[i - 1].root[1], F[i].root[2] - F[i - 1].root[2]));
         if (F[i].mantle > 0.5) for (const h of F[i].hands) edge = Math.min(edge, Math.abs(h[1] - QA.B.maxY) + Math.max(0, h[0] - QA.B.maxX - 0.1));
       }
       const end = F[F.length - 1];
-      return { posJump, rootJump, edge, ground: G.P.onGround, settled: Math.hypot(end.root[0] - end.pos[0], end.root[1] - end.pos[1], end.root[2] - end.pos[2]) };
+      return { posJump, rootJump, camJump, edge, ground: G.P.onGround, settled: Math.hypot(end.root[0] - end.pos[0], end.root[1] - end.pos[1], end.root[2] - end.pos[2]) };
     });
-    assert(top2.ground && top2.posJump > 0.8 && top2.rootJump < 0.25 && top2.settled < 1e-6, 'over the top the hero is drawn up and over the edge smoothly: ' + JSON.stringify(top2));
+    assert(top2.ground && top2.posJump > 0.8 && top2.rootJump < 0.25 && top2.camJump < 0.25 && top2.settled < 1e-6, 'over the top the hero is drawn up and over the edge smoothly: ' + JSON.stringify(top2));
     assert(top2.edge < 0.12, 'going over the top the hands press on the roof edge: ' + JSON.stringify(top2));
     console.log('PASS over the top the hero goes up and over the edge, hands on it', JSON.stringify(top2));
     await page.evaluate(() => { QA.flyIn(); G.test.step(1 / 60, 30); G.renderer.render(G.scene, G.camera); });
@@ -270,14 +271,15 @@ try {
       window.dispatchEvent(new PointerEvent('pointermove', { pointerId: id, clientX: 100, clientY: 600 + dy }));
     }, [id, dy]);
     const lift = (id) => page.evaluate((id) => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: id, clientX: 100, clientY: 600 })), id);
-    const pad = page.locator('.phone-climb');
+    // The wrapper has no layout box. Check the actual thumb target.
+    const pad = page.locator('.phone-climb [data-action=hop]');
     assert(await pad.isHidden(), 'no JUMP button off the wall');
     assert(await page.evaluate(() => QA.flyIn()), 'a phone holds the wall too');
     await page.evaluate(() => G.test.step(1 / 60, 1));
     assert(await pad.isVisible(), 'the JUMP button shows on the wall');
     const wallHint = await hintOf();
     assert(/^On the wall\. Left thumb climbs/.test(wallHint), 'on the wall the hint says how to climb: ' + wallHint);
-    const box = await page.locator('.phone-climb [data-action=hop]').boundingBox();
+    const box = await pad.boundingBox();
     const y0 = await page.evaluate(() => G.P.pos.y);
     await stick(7, -60);
     await page.evaluate(() => G.test.step(1 / 60, 30));
@@ -287,7 +289,7 @@ try {
     assert(Math.abs(y1 - y0 - 3) < 0.3, 'the left thumb pushed up climbs, and lifting it stops: ' + (y1 - y0));
     console.log('PASS on a wall the left thumb climbs', (y1 - y0).toFixed(2) + ' m');
     assert(box.x > 195, 'the JUMP button sits on the right, clear of the left thumb');
-    await page.locator('.phone-climb [data-action=hop]').click();
+    await pad.click();
     const off = await page.evaluate(() => { G.test.step(1 / 60, 2); return { wall: !!G.P.wall, vx: G.P.vel.x }; });
     assert(!off.wall && off.vx > 3, 'JUMP leaves the wall: ' + JSON.stringify(off));
     await page.evaluate(() => G.test.step(1 / 60, 2));
@@ -297,14 +299,21 @@ try {
     // a tap swings you off the wall
     const swing = await page.evaluate(() => {
       QA.flyIn(); G.test.step(1 / 60, 1);
-      G.desktop.mobile.tap(1); G.test.step(1 / 60, 30);
+      G.desktop.mobile.tap(1);
+      // An assisted tap can release again before the half-second sample.
+      let atCatch = null;
+      for (let i = 0; i < 30; i++) {
+        G.test.step(1 / 60, 1);
+        if (atCatch === null && G.P.ropes[1].state === 'attached') atCatch = document.querySelector('.phone-hint').textContent;
+      }
       const ev = G.test.events().slice(-12).filter((e) => e.type !== 'input').map((e) => e.type);
-      return { wall: !!G.P.wall, rope: G.P.ropes[1].state, ev, fired: ev.includes('fire') && ev.includes('attach'), hint: document.querySelector('.phone-hint').textContent };
+      return { wall: !!G.P.wall, rope: G.P.ropes[1].state, atCatch, ev, fired: ev.includes('fire') && ev.includes('attach'), hint: document.querySelector('.phone-hint').textContent };
     });
     assert(!swing.wall && swing.fired, 'a tap on a wall swings you off it: ' + JSON.stringify(swing));
     console.log('PASS a tap swings you off the wall');
-    assert(/^Swinging/.test(swing.hint), 'after a tap swung you off the wall the hint says swinging, not the resting line: ' + swing.hint);
-    console.log('PASS after a tap swings you off the wall the hint keeps the swing line');
+    assert(/^Swinging/.test(swing.atCatch), 'the catch switches from climb to swing controls: ' + JSON.stringify(swing));
+    assert((swing.rope === 'idle' ? /^Flying/ : /^Swinging/).test(swing.hint), 'hint tracks the rope after leaving the wall: ' + JSON.stringify(swing));
+    console.log('PASS the tap switches to the swing hint and tracks the rope after release');
     // the other ways off the wall: push the left thumb until the hero is off (over the top, down to the street)
     const leave = async (arrow, id, y) => {
       assert(await page.evaluate((y) => { const ok = QA.flyIn(y); G.test.step(1 / 60, 2); return ok; }, y), 'a phone holds the wall (' + arrow + ')');
@@ -321,7 +330,11 @@ try {
     assert(!down.wall && down.ground && down.y < 1, 'the left thumb pushed down takes the hero to the street: ' + JSON.stringify(down));
     await back('climbing down to the street', rest);
     // motion aim on: the line of before is the motion line
-    await page.evaluate(() => { window.__sensors = 'granted'; return G.desktop.mobile.start(); });
+    await page.evaluate(async () => {
+      window.__sensors = 'granted';
+      await G.desktop.mobile.start();
+      window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 60, gamma: 0 }));
+    });
     const motion = await hintOf();
     assert(/^Point the phone/.test(motion), 'with motion aim on the resting hint says to point the phone: ' + motion);
     assert(await page.evaluate(() => { const ok = QA.flyIn(); G.test.step(1 / 60, 2); return ok; }), 'a phone holds the wall (motion aim on)');
@@ -342,7 +355,7 @@ try {
     assert(dry.wall && dry.dry, 'a tap with nothing in reach is a dry fire and the hero stays on the wall: ' + JSON.stringify(dry));
     assert(/^On the wall/.test(dry.hint), 'a tap that finds nothing on the wall keeps the wall line: ' + dry.hint);
     console.log('PASS a tap that finds nothing on the wall keeps the wall line');
-    await page.locator('.phone-climb [data-action=hop]').click();
+    await pad.click();
     await page.evaluate(() => G.test.step(1 / 60, 4));
     await back('JUMP with motion aim on', motion);
     // the Motion button on the wall: motion aim goes off, the wall line stays, and the line of that moment (the tap line) comes back off the wall
@@ -352,7 +365,7 @@ try {
     const toggled = await hintOf();
     assert(/^On the wall/.test(toggled), 'a Motion press on the wall keeps the wall line: ' + toggled);
     console.log('PASS a Motion press on the wall keeps the wall line');
-    await page.locator('.phone-climb [data-action=hop]').click();
+    await pad.click();
     await page.evaluate(() => G.test.step(1 / 60, 4));
     await back('JUMP after Motion went off on the wall', rest);
     assert.equal(stale.length, 0, 'the wall line "On the wall..." must not stay after the hero leaves the wall: ' + stale.join('; '));

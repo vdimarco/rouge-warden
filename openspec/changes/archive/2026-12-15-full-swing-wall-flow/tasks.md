@@ -1,0 +1,4 @@
+- [x] Compare momentum before and after contact, including tethered approaches.
+- [x] Resolve glances, catches, vertical runs, slides and exits without dropping a held line.
+- [x] Blend wall movement, chase framing and contact feedback.
+- [x] Check controls, motion, both layouts, regression suites and Gauntlet.

@@ -818,12 +818,14 @@ export function createHero(scene, renderer, skyline = false) {
   const MANTLE_T = 0.55; // seconds up and over the top
   const CL = {
     on: false, used: false, phase: 0, still: true, restT: 0, seed: 20261004, vu: 0, vv: 0, nx: 0, nz: 1, dw: 0.38, grabT: 9,
+    brace: 0, pressure: 0, running: false, stride: 0,
     next: 0, due: 0, kick: false, last: new THREE.Vector3(), off: new THREE.Vector3(), mantle: 0, mOff: new THREE.Vector3(),
     edge: [new THREE.Vector3(), new THREE.Vector3()], palm: [new THREE.Vector3(), new THREE.Vector3()], look: 0, lookYaw: 0, lookPitch: 0,
     limb: [0, 1, 2, 3].map(() => ({ hold: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), pos: new THREE.Vector3(), t: 1, dur: 0.3, moving: false, grab: false })),
   };
   const HIT = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, collider: null };
   const TV = new THREE.Vector3(), TV2 = new THREE.Vector3(), HP = new THREE.Vector3(), ARM_POLE = new THREE.Vector3();
+  const brushNormal = new THREE.Vector3(), plane = new THREE.Vector3();
   const rnd = () => (CL.seed = (CL.seed * 16807) % 2147483647) / 2147483647 - 0.5; // seeded, -0.5..0.5
   // a point on the wall, u along it and v up from the body's feet
   const wallPoint = (out, pos, u, v) => out.set(pos.x - CL.nx * CL.dw + CL.nz * u, pos.y + v, pos.z - CL.nz * CL.dw - CL.nx * u);
@@ -882,9 +884,36 @@ export function createHero(scene, renderer, skyline = false) {
       }
       pickHold(i, pos, P, 0, 0);
       if (l.from.distanceTo(l.to) > 1.5) l.from.copy(l.to);
-      l.t = 0; l.dur = 0.22; l.moving = true; l.grab = true;
+      l.t = 0;
+      l.dur = .22 - CL.pressure * (i < 2 ? .15 : .065);
+      l.moving = true; l.grab = true;
     }
     CL.grabT = 0; CL.still = true; CL.restT = 0; CL.due = 0; CL.phase = 0;
+  }
+
+  // A fast run covers metres in the time of a climbing step. Give each
+  // diagonal pair a short planted interval, followed by an airborne recovery.
+  // The contact offset cancels the body's travel while the palm or shoe bears.
+  function runOnWall(dt, pos, vu, vv, speed) {
+    const hz = clamp(1.75 + speed * .075, 2.25, 3.5);
+    CL.stride = (CL.stride + dt * hz) % 1;
+    const m = speed / hz, contact = Math.min(.24, .44 / m);
+    const du = vu / speed, dv = vv / speed;
+    for (let i = 0; i < 4; i++) {
+      const l = CL.limb[i], hand = i < 2;
+      const phase = (CL.stride + PAIR_OF[i] * .5 + contact * .5) % 1;
+      const flight = Math.max(0, (phase - contact) / (1 - contact));
+      const lift = Math.sin(Math.PI * flight);
+      const reach = phase <= contact ? m * (.5 * contact - phase)
+        : -.5 * m * contact * Math.cos(Math.PI * flight) - .13 * Math.sin(TAU * flight);
+      const out = lift * lift * (hand ? .19 : .29);
+      wallPoint(TV, pos, HOME[i][0] + reach * du, HOME[i][1] + reach * dv);
+      TV.x += CL.nx * out; TV.z += CL.nz * out;
+      const weight = smooth(hand ? .045 : .095, hand ? .14 : .205, CL.grabT);
+      l.pos.lerp(TV, weight);
+      l.hold.copy(l.pos);
+      if (weight >= 1) { l.grab = false; l.moving = flight > 0; l.t = flight; }
+    }
   }
 
   // One frame on the wall: the holds, the gait and the swinging limbs (world positions in CL.limb[i].pos).
@@ -897,19 +926,34 @@ export function createHero(scene, renderer, skyline = false) {
     const vu = vel.x * nz - vel.z * nx, vv = vel.y, sp = Math.hypot(vu, vv);
     CL.vu += (vu - CL.vu) * ease(dt, 10); CL.vv += (vv - CL.vv) * ease(dt, 10);
     TV2.subVectors(pos, CL.last); // the body's move since the last frame
-    if (!CL.on) { CL.mantle = 0; grabAll(pos, P, false); }
+    const running = !!P.wallRun && sp > .25;
+    if (!CL.on) {
+      CL.mantle = 0; CL.stride = 0;
+      CL.pressure = smooth(2, 21, wall.into || 0);
+      grabAll(pos, P, false);
+    }
+    else if (CL.running && !running) {
+      CL.still = true; CL.restT = 0; CL.due = 0;
+      for (const l of L) { l.hold.copy(l.pos); l.grab = l.moving = false; }
+    }
     else {
       // a grab's reach rides with the body; a jump around a ledge's lip leaves every hold behind: grab again
       let far = false;
       for (let i = 0; i < 4; i++) {
         const l = L[i];
         if (l.grab && l.moving) { l.from.add(TV2); l.to.add(TV2); }
-        if (!far && !l.moving && wallPoint(TV, pos, HOME[i][0], HOME[i][1]).distanceTo(l.hold) > 1.3) far = true;
+        if (!running && !far && !l.moving && wallPoint(TV, pos, HOME[i][0], HOME[i][1]).distanceTo(l.hold) > 1.3) far = true;
       }
       if (far) { for (const l of L) { l.pos.add(TV2); l.moving = false; } grabAll(pos, P, true); }
     }
     CL.on = CL.used = true;
+    CL.running = running;
     CL.grabT += dt;
+    if (running && CL.grabT > .205) {
+      runOnWall(dt, pos, vu, vv, sp);
+      CL.last.copy(pos);
+      return;
+    }
     for (const l of L) { onWall(l.hold, pos); if (l.moving) { onWall(l.from, pos); onWall(l.to, pos); } }
     // the swinging limbs: off the wall in an arc (a hand out and over, a foot lifted), eased on to the new hold
     for (let i = 0; i < 4; i++) {
@@ -922,6 +966,11 @@ export function createHero(scene, renderer, skyline = false) {
       const out = (i < 2 ? 0.12 : 0.1) * arc * (l.grab ? 0.3 : 1), side = (i % 2 ? 1 : -1) * (i < 2 ? 0.05 : 0.03) * arc;
       l.pos.x += nx * out + nz * side; l.pos.y += (i < 2 ? 0.04 : 0.05) * arc; l.pos.z += nz * out - nx * side;
       if (l.t >= 1) { l.moving = l.grab = false; l.hold.copy(l.to); l.pos.copy(l.hold); }
+    }
+    if (running) {
+      runOnWall(dt, pos, vu, vv, sp);
+      CL.last.copy(pos);
+      return;
     }
     // the swing time and the stride follow the climb speed, so a planted limb never slides: the body passes it by STEP while it
     // holds, and a swing fits in the other pair's hold with a frame to spare
@@ -955,7 +1004,10 @@ export function createHero(scene, renderer, skyline = false) {
       for (const i of PAIR[CL.next]) {
         const first = (i >= 2) === footFirst, end = first ? 0.8 : 1, a = STEP / 2 + sp * w * end;
         const trail = HOME[i][0] * du < 0 ? 1 : 0, cross = i < 2 ? side * (trail ? 0.9 : -0.25) : 0;
-        startStep(i, w * 0.8, first ? 0 : w * 0.2, pos, P, du * a - HOME[i][0] * cross, dv * a + (i < 2 ? 0.12 * side * trail : -0.12 * downV));
+        // Leave reach for the trailing palm as the lowered chest sinks
+        // below it. Without this margin the elbow locks before lift-off.
+        const lower = (i < 2 ? .065 : .12) * downV;
+        startStep(i, w * 0.8, first ? 0 : w * 0.2, pos, P, du * a - HOME[i][0] * cross, dv * a - lower + (i < 2 ? .12 * side * trail : 0));
       }
       CL.next ^= 1; CL.due--; CL.kick = false;
     }
@@ -974,7 +1026,7 @@ export function createHero(scene, renderer, skyline = false) {
   function climbOff(P, pos, ground) {
     if (!CL.used) return;
     if (CL.on) {
-      CL.on = false;
+      CL.on = CL.running = false;
       for (const l of CL.limb) if (l.moving) { l.moving = l.grab = false; l.hold.copy(l.pos); }
       if (ground && pos.y - CL.last.y > 0.25) {
         CL.mantle = 1;
@@ -1095,11 +1147,32 @@ export function createHero(scene, renderer, skyline = false) {
     }
     handPos[0].set(pos.x - 0.3, pos.y + chestH, pos.z); handPos[1].set(pos.x + 0.3, pos.y + chestH, pos.z); // until the model shows
     headPos.set(pos.x, pos.y + 1.65, pos.z);
+    H.mantling = false;
     if (!rig || !visible) return;
     S.time += dt;
     const t = S.time;
     const hs = Math.hypot(vel.x, vel.z), speed = Math.hypot(hs, vel.y), ground = !!P.onGround;
     const wall = P.wall, cling = !!wall; // holding a wall (flat-play climbing): face it, hands on it, no air pose
+    // Read the incoming path before the solver redirects it. Bring up
+    // the free hands and open the dive just ahead of a head-on landing.
+    let ready = 0;
+    if (cling || ground) brushNormal.set(0, 0, 0);
+    else if (P.wallHit?.into > 2) brushNormal.set(P.wallHit.nx, 0, P.wallHit.nz);
+    if (P.cfg?.climb && !ground && !cling && hs > 5 && P.city?.raycast) {
+      const h = P.city.raycast(pos.x, pos.y + chestH, pos.z, vel.x, vel.y, vel.z, .16 * speed + .6, HIT);
+      if (h && Math.abs(h.ny) < P.cfg.climb.wallY) {
+        const into = -(h.nx * vel.x + h.nz * vel.z);
+        ready = smooth(.35, .72, into / hs) * smooth(.16, .015, (h.t - P.cfg.chestRadius) / speed);
+        if (into > 2 && h.t * into / speed < 1.15) brushNormal.set(h.nx, 0, h.nz);
+      }
+    }
+    CL.brace += (ready - CL.brace) * ease(dt, ready > CL.brace ? 30 : 16);
+    if (cling && !S.prevWall) {
+      // Carry the drawn orientation out of a trick. Continuing a flip
+      // would rotate the whole body through the wall around pinned arms.
+      S.tiltQ.copy(tilt.quaternion); S.yaw = root.rotation.y;
+      S.roll = -1; S.flip = false;
+    }
 
     /* -- events read from the state: a hard landing, a yank -- */
     if (ground && !S.prevGround && !S.prevWall && S.prevVy < -3 && S.roll < 0) S.land = clamp(-S.prevVy / 13, 0.3, 1);
@@ -1130,6 +1203,8 @@ export function createHero(scene, renderer, skyline = false) {
     // wC blends the climbing body in and out; the hands and feet are fully on their holds (wL) once the grab's reach is done,
     // which starts from where they were drawn. The hands press on the edge over the top while the arms can reach it.
     const wC = CL.used ? S.cling : 0, wL = CL.on ? Math.max(wC, smooth(0, 0.22, CL.grabT)) : wC;
+    const press = cling ? CL.pressure * smooth(0, .085, CL.grabT) * (1 - smooth(.085, .31, CL.grabT)) : 0;
+    const palms = cling ? Math.max(wL, smooth(2, 9, wall.into || 0) * (.92 + .08 * smooth(0, .075, CL.grabT))) : wL;
     const wM = CL.mantle > 0 ? 1 - smooth(0.3, 0.55, 1 - CL.mantle) : 0;
 
     /* -- the ropes: which arm reaches, and where the anchors are -- */
@@ -1181,7 +1256,7 @@ export function createHero(scene, renderer, skyline = false) {
 
     /* -- body yaw: velocity in the air, the move direction on the ground, the anchor when hanging still -- */
     let want = null;
-    if (cling) want = Math.atan2(wall.nx, wall.nz); // the wall's normal points out at the hero: face into it
+    if (cling) want = Math.atan2(wall.nx, wall.nz) - .48 * CL.vu / Math.max(9, speed) * Number(CL.running);
     else if (nReach && (ground ? hs < 2.5 : hs < 2)) want = Math.atan2(-(anchorMix.x - pos.x), -(anchorMix.z - pos.z));
     else if (hs > (ground ? 0.7 : 2)) want = Math.atan2(-vel.x, -vel.z);
     else if (ground && wish > 0.1) want = Math.atan2(-wx, -wz);
@@ -1192,7 +1267,7 @@ export function createHero(scene, renderer, skyline = false) {
     const fall = smooth(14, -8, vel.y);          // 0 rising .. 1 falling
     // The palm reaches immediately. Hips leave the push-off leg next,
     // then the rear heel clears the edge as line tension comes on.
-    const push = skyline ? smooth(0, .125, S.takeoff) : 1;
+    const push = skyline && !cling ? smooth(0, .125, S.takeoff) : 1;
     S.air += ((ground || cling ? 0 : 1) - S.air) * ease(dt, 14);
     S.run += ((ground ? smooth(0.35, 1.6, hs) : 0) - S.run) * ease(dt, 10);
     S.swing += (((!ground && !cling && nAtt) ? 1 : 0) - S.swing) * ease(dt, nAtt ? 10 : 8);
@@ -1237,7 +1312,8 @@ export function createHero(scene, renderer, skyline = false) {
       const v = -vel.y, drop = Math.max(0, pos.y - floor), g = (P.cfg && P.cfg.gravity) || DIVE_G, tt = (-v + Math.sqrt(v * v + 2 * g * drop)) / g;
       diveWant = tt > (S.dive > 0.5 ? 0.25 : 1.3) ? 1 : 0;
     }
-    S.dive += (diveWant - S.dive) * ease(dt, diveWant ? 5 : 16);
+    diveWant *= 1 - ready;
+    S.dive += (diveWant - S.dive) * ease(dt, ready > .1 ? 20 : diveWant ? 5 : 16);
     if (S.dive < 0.001) S.dive = 0;
     // Angle controls the spine. Airspeed draws the elbows in, with the
     // trailing heels following later. Glide opens even in a steep dive.
@@ -1285,11 +1361,16 @@ export function createHero(scene, renderer, skyline = false) {
       }
       V.u.lerp(V.n, S.dive).normalize();
     }
-    // into the root's frame (root turns about y by S.yaw), then the shortest turn from up
+    if (!cling && P.wallHit?.into > 2) {
+      // A glancing shoulder deflects the chest, leaving the rope grip and yaw alone.
+      const h = P.wallHit, k = .23 * smooth(2, 12, h.into) * Math.sin(Math.PI * clamp(h.age / .25, 0, 1));
+      V.u.x += h.nx * k; V.u.z += h.nz * k; V.u.normalize();
+    }
+    // into the root's frame (root turns by the yaw), then the shortest turn from up
     const c = Math.cos(S.yaw), s = Math.sin(S.yaw);
     V.a.set(V.u.x * c - V.u.z * s, V.u.y, V.u.x * s + V.u.z * c); // Ry(−yaw) · u
     QA.setFromUnitVectors(UP, V.a);
-    S.tiltQ.slerp(QA, ease(dt, 9));
+    S.tiltQ.slerp(QA, ease(dt, cling ? 19 : 9 + 12 * CL.brace));
     // the roll: one forward turn about the hips' side axis, tucked into a ball low over the ground
     let rollK = 0, tuck = 0;
     if (S.roll >= 0) {
@@ -1308,6 +1389,7 @@ export function createHero(scene, renderer, skyline = false) {
     else tilt.quaternion.copy(S.tiltQ);
     // a hit: the body rocks back from the blow
     if (S.hitT < 0.4) { const k = Math.sin(Math.PI * S.hitT / 0.4) * 0.35; QA.setFromAxisAngle(XAX, k); tilt.quaternion.multiply(QA); }
+    H.mantling = CL.mantle > 0;
     root.position.set(pos.x + CL.off.x, pos.y + CL.off.y, pos.z + CL.off.z);
     root.rotation.set(0, S.yaw + (skyline ? P.turn || 0 : 0), 0);
     if (skyline) tilt.rotateZ(P.bank || 0);
@@ -1340,6 +1422,17 @@ export function createHero(scene, renderer, skyline = false) {
     holder.getWorldQuaternion(HQ);
     QB.copy(HQ).invert(); // world → model frame
     HP.setFromMatrixPosition(holder.matrixWorld);
+    // A brush can last longer than the impact animation. Track that
+    // facade while it is within arm's reach, even while sliding past it.
+    let surface = null;
+    if (brushNormal.lengthSq() > .5) {
+      const h = P.city.raycast(pos.x, pos.y + chestH, pos.z, -brushNormal.x, 0, -brushNormal.z, 1.15, HIT);
+      if (h) {
+        brushNormal.set(h.nx, 0, h.nz).normalize();
+        surface = (h.x - HP.x) * brushNormal.x + (h.z - HP.z) * brushNormal.z;
+        plane.copy(brushNormal).applyQuaternion(QB);
+      } else brushNormal.set(0, 0, 0);
+    }
 
     /* -- the pose, layer by layer -- */
     const I = rig.I, wR = S.run, wA = S.air * push, wS = S.swing * push, cr = S.crouch * (1 - push * S.air);
@@ -1561,6 +1654,13 @@ export function createHero(scene, renderer, skyline = false) {
         arm[sd].up.normalize(); arm[sd].fore.normalize();
       }
     }
+    if (CL.brace > .001 && !S.atk) {
+      for (let sd = 0; sd < 2; sd++) {
+        const sx = sd ? -1 : 1;
+        arm[sd].up.lerp(V.a.set(sx * .65, -.46, .60), CL.brace).normalize();
+        arm[sd].fore.lerp(V.b.set(-sx * .41, .65, .64), CL.brace).normalize();
+      }
+    }
     // the rope arms reach along the rope to the anchor; a yank snaps the elbow back
     for (let sd = 0; sd < 2; sd++) {
       const r = P.ropes[sd], w = S.reach[sd];
@@ -1595,10 +1695,15 @@ export function createHero(scene, renderer, skyline = false) {
       const pull = held(1) - held(0); // +1 while the right hand pulls and the left reaches
       const reach = 1 - Math.min(held(0), held(1)); // a hand is off the wall: the body sags on the other, then pulls up
       const br = Math.sin(t * 1.6), shift = (Math.sin(t * 0.55) * 0.7 + Math.sin(t * 1.37 + 1) * 0.3) * (1 - mv); // breath, idle shifts
-      const cx = -0.055 * pull - 0.035 * shift, cy = -0.13 - 0.07 * Math.max(0, -dv) * mv - 0.035 * reach * mv + 0.008 * br, cz = 0.16;
+      const drive = CL.running ? Math.sin(TAU * CL.stride) * smooth(.04, .21, CL.grabT) : 0;
+      const cx = -.055 * pull - .035 * shift + .045 * drive;
+      const cy = -.13 - .07 * Math.max(0, -dv) * mv - .035 * reach * mv + .008 * br - .16 * press;
+      const cz = .16 - .06 * press;
       hipsDx += (cx - hipsDx) * wC; hipsDy += (cy - hipsDy) * wC; hipsDz += (cz - hipsDz) * wC;
       lean += (0.16 + 0.05 * reach - 0.14 * Math.max(0, -dv) * mv + 0.03 * br - lean) * wC; // going down the chest comes off a little to look down
-      twist += (-0.16 * pull - twist) * wC; bank += (0.14 * pull + 0.05 * shift - bank) * wC; hipTw += (0.1 * pull - hipTw) * wC;
+      twist += (-.16 * pull + .32 * drive - twist) * wC;
+      bank += (.14 * pull + .05 * shift - bank) * wC;
+      hipTw += (.1 * pull - .24 * drive - hipTw) * wC;
       for (let sd = 0; sd < 2; sd++) {
         const l = L[2 + sd], sx = sd === 0 ? 1 : -1, sw = l.moving ? Math.sin(Math.PI * Math.min(1, l.t)) : 0;
         TV.set(l.pos.x + nx * FOOT_OUT, l.pos.y + FOOT_UP, l.pos.z + nz * FOOT_OUT);
@@ -1649,7 +1754,7 @@ export function createHero(scene, renderer, skyline = false) {
     E.set(S.headPitch, S.headYaw, 0);
     turnBone(I.Head, I.Spine.D, QA.setFromEuler(E));
     // on a wall (or over the top): the hands on their holds with the arm IK, from where the posed spine puts the shoulders
-    const wArm = Math.max(wL, wM);
+    const wArm = Math.max(palms, wM);
     if (wArm > 0.001) {
       rig.hips.updateMatrixWorld(true);
       const nx = CL.nx, nz = CL.nz, k = smooth(0, 0.2, 1 - CL.mantle);
@@ -1663,11 +1768,28 @@ export function createHero(scene, renderer, skyline = false) {
         I[n + "UpLeg"].b.getWorldPosition(hipW[sd]); toModel(hipW[sd]);
       }
     }
+    if (surface !== null && wArm <= .001) rig.hips.updateMatrixWorld(true);
     for (let sd = 0; sd < 2; sd++) {
       const n = sd === 0 ? "Left" : "Right";
       const limit = (S.reach[sd] > .01 || wA > .05) && !S.atk && wArm < .001 ? Math.min(Math.PI, dt * 17) : Math.PI;
       reachArc(arm[sd].up, lastArm[sd].up, limit);
       reachArc(arm[sd].fore, lastArm[sd].fore, limit);
+      if (surface !== null) {
+        // Project the desired endpoints out of the facade. Only solve a
+        // new bend for the arm that would otherwise pass through glass.
+        const a = arm[sd], lengths = rig.len[sd], ankle = foot[sd].p;
+        ankle.addScaledVector(plane, Math.max(0, surface + FOOT_OUT - ankle.dot(plane)));
+        I[n + "Arm"].b.getWorldPosition(TV); toModel(TV);
+        TV2.copy(TV).addScaledVector(a.up, lengths.upper).addScaledVector(a.fore, lengths.fore + PALM);
+        const gap = surface + PALM_OUT - TV2.dot(plane);
+        if (gap > 0) {
+          TV2.addScaledVector(plane, gap);
+          ARM_POLE.copy(a.up).addScaledVector(plane, gap);
+          armIK(TV, TV2, ARM_POLE, sd);
+          a.up.copy(ikArm[sd].up); a.fore.copy(ikArm[sd].fore);
+          lastArm[sd].up.copy(a.up); lastArm[sd].fore.copy(a.fore);
+        }
+      }
       aimBone(I[n + "Arm"], dChest, arm[sd].up);
       aimBone(I[n + "ForeArm"], I[n + "Arm"].D, arm[sd].fore);
       // legs: the hip joint moves with the hips offset; the ankle target is in the model frame

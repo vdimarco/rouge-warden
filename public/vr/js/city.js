@@ -460,11 +460,14 @@ function makeQueries(cols) {
   /* ---- spheres ---- */
   const PO = { x: 0, y: 0, z: 0 };
   // The smallest move that takes a sphere out of one collider, in PO. False when they do not touch.
+  // Ignore roundoff at exact tangency. A zero-length correction has no
+  // contact normal and must never act like a floor beside a vertical wall.
+  const CONTACT_EPS = 1e-10;
   function pushOut(c, px, py, pz, r) {
     if (c.type === "box") {
       const qx = clamp(px, c.minX, c.maxX), qy = clamp(py, c.minY, c.maxY), qz = clamp(pz, c.minZ, c.maxZ);
       const ex = px - qx, ey = py - qy, ez = pz - qz, d2 = ex * ex + ey * ey + ez * ez;
-      if (d2 >= r * r) return false;
+      if (d2 >= (r - CONTACT_EPS) * (r - CONTACT_EPS)) return false;
       if (d2 > 1e-12) { const d = Math.sqrt(d2), k = (r - d) / d; PO.x = ex * k; PO.y = ey * k; PO.z = ez * k; return true; }
       // the centre is inside: leave through the nearest face
       const m = [px - c.minX, c.maxX - px, py - c.minY, c.maxY - py, pz - c.minZ, c.maxZ - pz];
@@ -479,13 +482,13 @@ function makeQueries(cols) {
     if (dxz > c.r) {
       const qx = c.x + ex * c.r / dxz, qz = c.z + ez * c.r / dxz;
       const fx = px - qx, fy = py - qy, fz = pz - qz, d = len3(fx, fy, fz);
-      if (d >= r || d < 1e-9) return false;
+      if (d >= r - CONTACT_EPS || d < 1e-9) return false;
       const k = (r - d) / d; PO.x = fx * k; PO.y = fy * k; PO.z = fz * k;
       return true;
     }
     if (py > c.y1 || py < c.y0) {
       const d = Math.abs(py - qy);
-      if (d >= r) return false;
+      if (d >= r - CONTACT_EPS) return false;
       PO.x = PO.z = 0; PO.y = (py > c.y1 ? 1 : -1) * (r - d);
       return true;
     }
