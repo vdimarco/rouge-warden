@@ -6,6 +6,6 @@ Runner body pixels store alpha 0. Everything else keeps alpha 1. When a sign is 
 
 A per-slice halo is not used. Sampling a 2 px reach on every 12×10 cell, or on a flat card that does not match the stack, fills in or sits off to one side.
 
-Flat crouch, hack and spotted cards use the same `placeCard` as main: boost 1.5 with the heist off, 0.85 with it on, and the foot offset for standing poses.
+Crouch and spotted stay on main's `placeCard`. The hack card is placed on its own so its hair and shoes can follow the idle stack. The ring above is unchanged.
 
 The slice rotation is unchanged. Its turn is `cos(π − h), sin(π − h)`, determinant +1, so east, west and the diagonals stay visible.

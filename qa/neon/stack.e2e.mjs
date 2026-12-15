@@ -1400,6 +1400,65 @@ for (const [w, h, dpr] of [[1280, 800, 1], [390, 844, 2]]) {
   await ctx.close();
 }
 
+console.log("hack card");
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
+  const page = await ctx.newPage();
+  await page.goto(GAME + "?seed=4", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.__test && __test.ready(), null, { timeout: 90000 });
+  const fit = await page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const span = () => {
+      const canvas = document.querySelector("canvas");
+      const gl = canvas.getContext("webgl2");
+      const v = __test.view();
+      const foot = __test.project(__test.state().player.x, __test.state().player.y, 0);
+      const buf = new Uint8Array(canvas.width * canvas.height * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      const at = (x, y) => {
+        const bx = Math.floor(v.ox + (x + 0.5) * v.scale);
+        const by = Math.floor(v.oy + (v.artH - y - 0.5) * v.scale);
+        if (bx < 0 || by < 0 || bx >= canvas.width || by >= canvas.height) return null;
+        const i = (by * canvas.width + bx) * 4;
+        return [buf[i], buf[i + 1], buf[i + 2]];
+      };
+      const ochre = (c) => c && c[0] > 175 && c[0] > c[2] + 40 && c[1] > 70 && c[1] < 220;
+      const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+      const y0 = Math.floor(foot.y - 52), y1 = Math.ceil(foot.y + 14);
+      let top = 1e9, sx = 0, sn = 0;
+      for (let y = y0; y <= y1; y++) {
+        for (let x = Math.floor(foot.x - 14); x <= Math.ceil(foot.x + 16); x++) {
+          if (ochre(at(x, y))) { if (y < top) top = y; sx += x; sn++; }
+        }
+      }
+      const cx = sn ? Math.round(sx / sn) : Math.round(foot.x);
+      let bot = top, gap = 0;
+      for (let y = top; y <= y1; y++) {
+        const c = at(cx, y), side = at(cx + 10, y);
+        if (!c || !side) break;
+        if (ochre(c) || dist(c, side) > 45) { bot = y; gap = 0; }
+        else if (++gap >= 2) break;
+      }
+      return bot - top + 1;
+    };
+    __test.moveTo(2.5, 5.2);
+    __test.setTilt(55);
+    __test.setYaw(90);
+    __test.setHeading(0);
+    for (let i = 0; i < 6; i++) __test.setSign(i, false);
+    __test.setPose("idle");
+    await frame();
+    const idle = span();
+    __test.setPose("hack");
+    await frame();
+    const hack = span();
+    return { idle, hack };
+  });
+  check(Math.abs(fit.hack - fit.idle) <= 1, "yaw 90 hack hair-to-foot " + fit.hack + " art px vs idle " + fit.idle);
+  await ctx.close();
+}
+
 await browser.close();
 console.log(failed ? "FAIL " + failed : "PASS neon stack e2e");
 process.exit(failed ? 1 : 0);
