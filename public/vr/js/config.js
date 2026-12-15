@@ -2,7 +2,7 @@
 // Plain data with no imports, so the Node tests and the page share it.
 // Units are metres and seconds. Y is up, street level is y = 0, and the lake lies to the south (+z).
 
-export const VERSION = "2.3.1";
+export const VERSION = "2.3.2";
 export const SAVE_KEY = "plungerd.vr.v1";
 export const PACKAGE_ID = "com.cottagearcade.fullswing";
 
@@ -11,6 +11,7 @@ export const WORLD = {
   seed: 1972,
   bounds: { minX: -640, maxX: 640, minZ: -760, maxZ: 300 },
   shoreZ: 300,
+  roofTrim: .03, // coping above the walkable roof, shared by the mesh and the palm targets
   chunk: 160, // cityview merges buildings per chunk this size
   block: { w: 72, d: 96 }, // typical block between street centre lines
   street: 20,

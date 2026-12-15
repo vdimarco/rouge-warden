@@ -26,7 +26,7 @@ const MAX_UNITS = 4; // work units per build() call: under a paused test clock p
 const MAP = { x0: -704, z0: -824, cell: 4, nx: 352, nz: 282 };
 // The shadow sun stands a little higher than the light sun, so golden hour leaves some streets in the sun.
 const SHADOW_TAN = 0.3;
-const PARAPET = 0.8, PARAPET_T = 0.3;
+const PARAPET_T = 0.3;
 const PROMENADE = 272; // south of this the streets stop: the waterfront walk under the expressway
 const FAR = 3400; // the ground and the lake reach this far, past the hills ring
 // the far skyline (1.8-2.7 km from the middle of the city) and the hills behind it; all inside the 4 km far plane
@@ -3263,7 +3263,9 @@ export function createCityView(renderer, scene, city, opts = {}) {
     };
     for (let ti = 0; ti < T.length; ti++) {
       const t = T[ti], next = T[ti + 1], top = t.y1, isTop = !next;
-      const ph = isTop ? (inf[0] % 8 <= 1 ? 1.2 : PARAPET) : 1.0, th = PARAPET_T;
+      // The climbable face stops at the roof collider. Keep the stone
+      // coping flush with the handhold, including on intermediate tiers.
+      const ph = WORLD.roofTrim, th = PARAPET_T;
       const crown = isTop && ti > 0 && t.y1 - t.y0 < 12 && (inf[0] % 8) <= 1;
       SIDES.forEach((sd, si) => {
         const fix = sd.fix(t), a0 = sd.a0(t), a1 = sd.a1(t);

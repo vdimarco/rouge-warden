@@ -2697,13 +2697,14 @@ function feedback(ev) {
       break;
     case "oob": respawn(); break;
     case "bump": {
-      // A glancing contact is a quick foot plant. Keep the hard comic
-      // hit for a direct collision and play just one impact per contact.
-      const skim = ev.skim;
-      const strength = Math.min(1, ev.speed / 10) * (skim ? .18 : 1);
-      audio.sfx(skim ? "land" : "bump", { vol: skim ? .24 : clamp(ev.speed / 10, .3, 1.5) });
-      for (const side of [0, 1]) haptic(side, strength, skim ? 18 : 50);
-      if (!skim && !P.wallRun) wordAtBump(ev);
+      // A skim or a controlled catch gets a single foot plant. Reserve
+      // the comic hit and heavier vibration for an actual crash.
+      const plant = ev.skim || !!P.wall;
+      const strength = Math.min(1, ev.speed / 10) * (ev.skim ? .18 : plant ? .4 : 1);
+      const vol = ev.skim ? .24 : plant ? .35 + strength : clamp(ev.speed / 10, .3, 1.5);
+      audio.sfx(plant ? "land" : "bump", { vol });
+      for (const side of [0, 1]) haptic(side, strength, plant ? 18 : 50);
+      if (!plant) wordAtBump(ev);
       break;
     }
     case "snap": if (G.input.easySwing) D.mobile.miss(i); audio.sfx("snap", { pos: r.anchor }); break;

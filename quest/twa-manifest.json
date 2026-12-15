@@ -27,9 +27,9 @@
   "isMetaQuest": true,
   "horizonOSAppMode": "immersive",
   "minSdkVersion": 32,
-  "appVersion": "2.3.1",
-  "appVersionName": "2.3.1",
-  "appVersionCode": 50,
+  "appVersion": "2.3.2",
+  "appVersionName": "2.3.2",
+  "appVersionCode": 51,
   "signingKey": {
     "path": "./fullswing.keystore",
     "alias": "fullswing"

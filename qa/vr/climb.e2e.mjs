@@ -227,17 +227,34 @@ try {
       let F = [];
       for (let i = 0; i < 120 && !F.some((f) => f.mantle > 0); i++) F = F.concat(QA.record(1));
       F = F.concat(QA.record(40)); QA.key('KeyW', false);
-      let posJump = 0, rootJump = 0, camJump = 0, edge = 9;
+      let posJump = 0, rootJump = 0, camJump = 0, edge = 9, below = 0;
       for (let i = 1; i < F.length; i++) {
         posJump = Math.max(posJump, Math.hypot(F[i].pos[0] - F[i - 1].pos[0], F[i].pos[1] - F[i - 1].pos[1], F[i].pos[2] - F[i - 1].pos[2]));
         camJump = Math.max(camJump, Math.hypot(...F[i].camera.map((v, j) => v - F[i - 1].camera[j])));
         rootJump = Math.max(rootJump, Math.hypot(F[i].root[0] - F[i - 1].root[0], F[i].root[1] - F[i - 1].root[1], F[i].root[2] - F[i - 1].root[2]));
+        // With forward input held, tuck the feet up before crossing the wall.
+        if (F[i].mantle > 0 && F[i].root[0] < QA.B.maxX) below = Math.max(below, QA.B.maxY - F[i].root[1]);
         if (F[i].mantle > 0.5) for (const h of F[i].hands) edge = Math.min(edge, Math.abs(h[1] - QA.B.maxY) + Math.max(0, h[0] - QA.B.maxX - 0.1));
       }
       const end = F[F.length - 1];
-      return { posJump, rootJump, camJump, edge, ground: G.P.onGround, settled: Math.hypot(end.root[0] - end.pos[0], end.root[1] - end.pos[1], end.root[2] - end.pos[2]) };
+      // Check the actual coping mesh. A decorative wall above the collider
+      // can hide the hero even when its hands hit the physics edge exactly.
+      let trim = -Infinity;
+      G.scene.traverse(m => {
+        const a = m.geometry?.attributes;
+        if (!a?.aFace) return;
+        for (let i = 0; i < a.position.count; i++) {
+          if (a.aFace.getW(i) >= 0) continue;
+          const x = a.position.getX(i) + m.position.x, z = a.position.getZ(i) + m.position.z;
+          if (Math.abs(x - QA.B.maxX) < .01 && z >= QA.B.minZ && z <= QA.B.maxZ)
+            trim = Math.max(trim, a.position.getY(i) + m.position.y - QA.B.maxY);
+        }
+      });
+      return { posJump, rootJump, camJump, below, trim, edge, ground: G.P.onGround, settled: Math.hypot(end.root[0] - end.pos[0], end.root[1] - end.pos[1], end.root[2] - end.pos[2]) };
     });
     assert(top2.ground && top2.posJump > 0.8 && top2.rootJump < 0.25 && top2.camJump < 0.25 && top2.settled < 1e-6, 'over the top the hero is drawn up and over the edge smoothly: ' + JSON.stringify(top2));
+    assert(top2.trim >= 0 && top2.trim < .06, 'the visible coping is within reach of the palms: ' + JSON.stringify(top2));
+    assert(top2.below < 0.25, 'the tucked rider clears the lip while holding forward: ' + JSON.stringify(top2));
     assert(top2.edge < 0.12, 'going over the top the hands press on the roof edge: ' + JSON.stringify(top2));
     console.log('PASS over the top the hero goes up and over the edge, hands on it', JSON.stringify(top2));
     await page.evaluate(() => { QA.flyIn(); G.test.step(1 / 60, 30); G.renderer.render(G.scene, G.camera); });

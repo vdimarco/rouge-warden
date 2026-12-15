@@ -19,3 +19,7 @@
 ## Catch timing in 2.3.1
 
 The fallback model check caught a queued climbing step during the initial brake. The regular model reproduced it too. Wait for the catch to finish before measuring stride distance. Starting a climb ten frames after the test approach now keeps a continuous grip. Both climb.e2e.mjs and hero.mjs pass, including the fallback, the model file and emulated headset checks. The release camera test also passed at 30, 60 and 120 Hz.
+
+## Visible roof edge in 2.3.2
+
+Holding the thumbstick toward a stepped tower exposed a second issue. The rendered parapets stood 0.8 to 1.2 m above the traversable surface. The body crossed the edge while its root was still 0.81 m below the roof. Tie the roof trim to the palm target and carry the pull-up around the fixed edge until the knees clear it. On the updated climb test the trim is 0.03 m high, the root is within 0.014 m of the roof when it crosses, and the largest camera step is 0.172 m at 60 Hz. The test measures the built mesh as well as the simulated and drawn positions. Controlled catches now use the plant sound and leave out the crash graphic. Reviewed the pull-up in the 390 by 844 phone capture on the stepped tower at x = -112.

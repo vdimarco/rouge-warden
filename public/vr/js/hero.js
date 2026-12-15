@@ -2,7 +2,7 @@
 // with a rest pose only) and poses the bones in code: idle, run, jump, fall, swing, yank, land and climb. If the model cannot
 // load, a code-built comic figure with the same bones takes its place. Look: toonify (cel bands) plus an inked hull (comic.js).
 import * as THREE from "three";
-import { SUN_DIR } from "./config.js";
+import { SUN_DIR, WORLD } from "./config.js";
 import { toonify, INK, inkK, syncInk, smoothNormals, outlineOf } from "./comic.js";
 
 const MODEL_URL = "/wild/models/crew5.glb";
@@ -1030,15 +1030,22 @@ export function createHero(scene, renderer, skyline = false) {
     if (CL.on) {
       CL.on = CL.running = false;
       for (const l of CL.limb) if (l.moving) { l.moving = l.grab = false; l.hold.copy(l.pos); }
-      if (ground && pos.y - CL.last.y > 0.25) {
+      if (ground && pos.y - CL.last.y > 0.25 && CL.last.distanceToSquared(pos) < 16) {
         CL.mantle = 1;
         CL.mOff.subVectors(CL.last, pos);
         for (let sd = 0; sd < 2; sd++) {
           // the hands' spots on the roof, just in from the edge (the old wall's plane at the roof's height)
           wallPoint(CL.edge[sd], CL.last, sd ? 0.22 : -0.22, 0);
-          CL.edge[sd].x -= CL.nx * 0.07; CL.edge[sd].z -= CL.nz * 0.07; CL.edge[sd].y = pos.y + 0.03;
+          CL.edge[sd].x -= CL.nx * 0.07; CL.edge[sd].z -= CL.nz * 0.07; CL.edge[sd].y = pos.y + WORLD.roofTrim;
         }
       }
+    } else if (CL.mantle > 0 && CL.last.distanceToSquared(pos) >= 16) {
+      CL.mantle = 0; // a respawn or teleport must leave the old edge behind
+    } else if (CL.mantle > 0 && ground) {
+      // Keep the pull-up anchored to the edge while a held stick starts
+      // walking across the roof. Blend that travel in as the legs clear.
+      CL.mOff.x += CL.last.x - pos.x;
+      CL.mOff.z += CL.last.z - pos.z;
     }
     if (CL.mantle <= 0) {
       TV.subVectors(pos, CL.last);
@@ -1199,8 +1206,8 @@ export function createHero(scene, renderer, skyline = false) {
     if (CL.mantle > 0) {
       // the body is already on the roof: draw it from the wall, pulling up on the edge first, then in over it
       CL.mantle = Math.max(0, CL.mantle - dt / MANTLE_T);
-      const k = 1 - CL.mantle, fh = 1 - smooth(0.25, 1, k);
-      CL.off.set(CL.mOff.x * fh, CL.mOff.y * (1 - smooth(0, 0.85, k)), CL.mOff.z * fh);
+      const k = 1 - CL.mantle, fh = 1 - smooth(0.32, 1, k);
+      CL.off.set(CL.mOff.x * fh, CL.mOff.y * (1 - smooth(0, 0.58, k)), CL.mOff.z * fh);
     }
     // wC blends the climbing body in and out; the hands and feet are fully on their holds (wL) once the grab's reach is done,
     // which starts from where they were drawn. The hands press on the edge over the top while the arms can reach it.
