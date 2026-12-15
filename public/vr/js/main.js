@@ -6,7 +6,7 @@ import { createRenderScale } from "./render-scale.js";
 import { createFrameMetrics } from "./frame-metrics.js";
 import { VERSION, SAVE_KEY, WORLD, SWING, COMFORT, PERF, COLORS, PHONE, CLIMB, TARGET, DESKTOP, PAD, HINT, MOVES, SUN_DIR } from "./config.js";
 import { generate } from "./city.js";
-import { createPlayer, fire, release, step, teleport, easyAnchor, armEasy, easyBoost } from "./physics.js";
+import { createPlayer, fire, release, step, teleport, easyAnchor, armEasy, easyBoost, swingAssist } from "./physics.js";
 import { createXR } from "./xr.js";
 import { createDesktop } from "./desktop.js";
 import { createCityView } from "./cityview.js";
@@ -2206,7 +2206,7 @@ const tapped = (inp, i) => !!(inp.easySwing && inp.phoneFire && inp.phoneFire[i]
 function noBuilding() {
   if (G.time - noneAt < TARGET.noneLine) return;
   noneAt = G.time;
-  ui.say("No anchor in reach. Face a nearby building.", 4);
+  ui.say("No building to swing from here. Face the city, or step off the edge.", 4);
 }
 // A phone shot: the tap rules of the picker (a clog or pipe near the tapped ray, the exact point, the marked target, a search that
 // leans toward the tap). A test aim override on the hand acts as a tap at that point. The result says same when only the building
@@ -2272,6 +2272,13 @@ function clearAnchor(i, h, proposed) {
       return face;
     }
   }
+  // The lesson tower can sit past 16 body-heights. Chase view still takes a short
+  // line aimed at it. First person and the opening keep the crosshair.
+  if (G.state === "play" && !(flatcam && flatcam.firstPerson)) {
+    easyDir();
+    const assist = swingAssist(P, easyDx, easyDz, from);
+    if (assist && assist.bid !== avoid && !sameSpot(assist, held)) return assist;
+  }
   return null;
 }
 function shoot(i, h, a) {
@@ -2322,7 +2329,7 @@ function dryFire(i, h, dir) {
       praiseUntil = G.time + .7;
       praise.hidden = false;
     }
-  } else if (flatOn && !isXR()) noBuilding();
+  } else if (flatOn && !isXR() && G.state === "play") noBuilding();
   if (!flatOn || isXR()) ropes.dryFire(i, h.aimPos, dir || h.aimDir);
   audio.sfx("dry", { pos: h.aimPos });
   haptic(i, 0.15, 30);

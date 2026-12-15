@@ -82,12 +82,44 @@ function settle(P) {
   if (P.onGround) { pos.y = top; if (col) { P.lastSafe.x = pos.x; P.lastSafe.y = pos.y; P.lastSafe.z = pos.z; } }
 }
 
+// A short line aimed at a structure that is in rope range but past 16 body-heights.
+// Chase view on the start roof uses it so the gold-ring lesson still swings. The
+// anchor stays inside that cap. Open water and the empty sky above the city do not.
+export function swingAssist(P, dx, dz, from) {
+  if (!P || !P.city || P.city.isWater(P.pos.x, P.pos.z)) return null;
+  const H = (P.cfg && P.cfg.bodyH) || SWING.bodyH, cap = 16 * H;
+  const hl = len2(dx, dz) || 1;
+  dx /= hl; dz /= hl;
+  const cx = P.pos.x, cy = P.pos.y + (P.chest || 0), cz = P.pos.z;
+  const range = P.cfg.ropeRange * P.cfg.rangeGrace;
+  // The roof under the chest counts. Open water and the sky above the city do not.
+  if (!(P.city.nearestSurface(cx, cy, cz, range) <= range)) return null;
+  const fx = from && Number.isFinite(from.x) ? from.x : cx;
+  const fy = from && Number.isFinite(from.y) ? from.y : cy;
+  const fz = from && Number.isFinite(from.z) ? from.z : cz;
+  const vx = dx * 10 * H, vy = 12 * H - (P.chest || 0), vz = dz * 10 * H;
+  const span = len3(vx, vy, vz), reach = cap - len3(fx - cx, fy - cy, fz - cz);
+  if (!(span > 0) || !(reach > 1.2)) return null;
+  const k = Math.min(1, reach / span);
+  const x = cx + vx * k, y = cy + vy * k, z = cz + vz * k;
+  // Name the tower the lesson faces when it is in range, so the line is not anonymous.
+  const toward = P.city.goldRing;
+  const hit = toward ? P.city.raycast(cx, cy, cz, toward.x - cx, toward.y - cy, toward.z - cz, range, {}) : null;
+  const piece = hit && hit.collider;
+  return {
+    x, y, z, nx: 0, ny: -1, nz: 0,
+    tag: piece && piece.tag || "building", id: piece ? piece.id : -1, bid: piece ? bidOf(piece) : -1,
+    assist: true, easy: true, easyH: H, valid: true, same: false, special: false,
+  };
+}
+
 // Shoot a cup from `from` at a target { x, y, z, nx, ny, nz, tag, id } (from ropes.aim). It lands after flyDur.
 export function fire(P, side, from, target) {
   // A miss must not release the other grip, dismount a wall or arm a kick.
   if (!target || target.valid === false || target.sky || target.tag === "sky" || target.id === "sky" ||
       !Number.isFinite(target.x) || !Number.isFinite(target.y) || !Number.isFinite(target.z)) return null;
-  if ((target.easy != null || target.pad) && !onStructure(P, target)) return null;
+  // assist is the short lesson line: it is aimed at a real structure, not lying on one.
+  if (!target.assist && (target.easy != null || target.pad) && !onStructure(P, target)) return null;
   const i = sideIndex(side), r = P.ropes[i], c = P.cfg;
   if (P.wall) leaveWall(P, c.climb.ropeOff, "rope");
   if (r.state !== "idle") release(P, i);
