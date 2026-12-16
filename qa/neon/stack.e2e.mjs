@@ -1470,8 +1470,13 @@ console.log("hack card");
           if (n && hi - lo + 1 > head) head = hi - lo + 1;
         }
         const mid = Math.round(top + (bot - top) * 0.55);
-        for (let y = mid; y <= bot; y++) for (let x = left; x <= right; x++) if (mark[idx(x, y)] && ochre(at(mine, x, y))) torso++;
-        return { top: top - footY, bot: bot - footY, h: bot - top + 1, w: right - left + 1, head, torso };
+        let body = 0, shoes = 0;
+        for (let y = mid; y <= bot; y++) for (let x = left; x <= right; x++) if (mark[idx(x, y)]) {
+          const c = at(mine, x, y);
+          if (ochre(c)) { torso++; continue; }
+          if (c[0] < 32 && c[1] < 32 && c[2] < 45) shoes++; else body++;
+        }
+        return { top: top - footY, bot: bot - footY, h: bot - top + 1, w: right - left + 1, head, torso, body, legs: body + shoes };
       };
       __test.moveTo(2.5, 5.2); __test.setTilt(55); __test.setHeading(0);
       for (let i = 0; i < 6; i++) __test.setSign(i, false);
@@ -1492,13 +1497,17 @@ console.log("hack card");
         + " idle top " + r.idle.top.toFixed(2) + " bot " + r.idle.bot.toFixed(2) + " h " + r.idle.h + " w " + r.idle.w
         + " hack top " + r.hack.top.toFixed(2) + " bot " + r.hack.bot.toFixed(2) + " h " + r.hack.h + " w " + r.hack.w
         + " head " + r.hack.head + " torsoOchre " + r.hack.torso
+        + " legs " + r.hack.body + "/" + r.hack.legs
         + " dTop " + r.dTop.toFixed(2) + " dBot " + r.dBot.toFixed(2) + " dH " + r.dH + " dW " + r.dW;
       console.log("  " + line);
       const off = Math.max(Math.abs(r.dTop), Math.abs(r.dBot), Math.abs(r.dH));
-      // Yaw 270 stands beside the west wall. The stack's sole and the card's sole are cut on
-      // different pixels there: 2 art px at 390, 3 at 1280. Every other yaw is within 1.
-      const limit = r.yaw === 270 ? 3 : 1;
-      check(off <= limit, line + (off <= limit ? "" : "  off by " + off.toFixed(2) + " art px"));
+      // Every yaw, including 270 beside the west wall, is within 1 art px.
+      check(off <= 1, line + (off <= 1 ? "" : "  off by " + off.toFixed(2) + " art px"));
+      if (r.yaw === 270) {
+        const minBody = size.tag === "390" ? 107 : 71, minLegs = size.tag === "390" ? 132 : 91;
+        check(r.hack.body >= minBody && r.hack.legs >= minLegs,
+          size.tag + " yaw 270 legs body " + r.hack.body + " (min " + minBody + "), with shoes " + r.hack.legs + " (min " + minLegs + ")");
+      }
       const cap = Math.min(size.tag === "390" ? 38 : 1e9, r.idle.head * 2 + 2);
       check(r.hack.w <= cap, size.tag + " yaw " + r.yaw + " arm reach " + r.hack.w + " art px, cap " + cap);
       check(r.hack.torso === 0, size.tag + " yaw " + r.yaw + " torso ochre " + r.hack.torso);

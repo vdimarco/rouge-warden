@@ -336,14 +336,14 @@ void main() {
     // Stack slices carry their height in vSign (0 feet, 1 hood): low slices sit in shade.
     if (vOrient < 0.5) col *= mix(0.86, 1.0, smoothstep(0.0, 0.5, vSign));
     if (vOrient > 0.5 && vUV.x > 0.186 && vUV.x < 0.212 && vUV.y > 0.702 && vUV.y < 0.735) {
-      if (vUV.x < 0.1923828125 || vUV.x >= 0.2041015625) discard;
+      if (vUV.x < 0.1924 || vUV.x >= 0.2041) discard;
       bool skin = abs(col.r - 0.753) < 0.06 && abs(col.g - 0.541) < 0.06 && abs(col.b - 0.416) < 0.06;
       bool cyan = col.g > 0.6 && col.b > 0.6 && col.r < 0.45;
       bool shoe = col.r < 0.16 && col.g < 0.16 && col.b < 0.2;
-      if (vUV.y < 0.7217 && !skin && !cyan && !shoe) {
+      if (vUV.y < 0.7217 && !skin && !cyan && (!shoe || vSign > 0.5 && vUV.y < 0.711)) {
         float du = 1.0 / 1024.0;
         bool edge = vUV.y > 0.714 && (texture(uAtlas, vUV + vec2(du, 0.0)).a < 0.5 || texture(uAtlas, vUV - vec2(du, 0.0)).a < 0.5);
-        col = (edge ? vec3(74.0, 72.0, 82.0) : vec3(43.0, 42.0, 51.0) * 0.86) / 255.0;
+        col = (edge ? vec3(74.0, 72.0, 82.0) : vec3(43.0, 42.0, 51.0) * (vSign > 0.2 && vSign < 0.5 && vUV.y < 0.71 ? 1.0 : 0.86)) / 255.0;
       }
     }
     o = vec4(col, 0.0);
