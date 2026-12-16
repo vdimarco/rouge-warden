@@ -812,20 +812,21 @@ function placeHack(s, fr, vp) {
       if (ay > bot) bot = ay;
     }
   }
-  const portrait = artH > (renderer.view.artW || 1);
-  let targetBot = Math.min(foot, bot - 3.7);
-  if (portrait) targetBot -= Math.max(0, -Math.cos(yaw * Math.PI / 180)) * 1.5;
-  const yHair = yForNdc(vp, x, z, 1 - 2 * (top - 1) / artH);
-  const yShoe = yForNdc(vp, x, z, 1 - 2 * targetBot / artH);
-  const aHair = 1 - 5 / 32, aShoe = 1 - 29 / 32;
-  const scale = Math.max(0.05, (yHair - yShoe) / ((aHair - aShoe) * 32 * px));
+  const yr = yaw * Math.PI / 180, portrait = artH > (renderer.view.artW || 1);
+  let sole = Math.min(foot, bot - 3.7);
+  if (portrait) sole -= Math.max(0, -Math.cos(yr)) * 1.5;
+  const yTop = yForNdc(vp, x, z, 1 - 2 * (top - 1) / artH);
+  const yBot = yForNdc(vp, x, z, 1 - 2 * sole / artH);
+  const aTop = 1 - 5 / 32, aBot = 1 - 29 / 32;
+  const scale = Math.max(0.05, (yTop - yBot) / ((aTop - aBot) * 32 * px));
   const wide = portrait ? 0.9 : 1.15;
   s.hx = 12 * px * scale * wide;
   s.hz = 16 * px * scale;
-  s.y = yShoe - (aShoe - 0.5) * 32 * px * scale;
-  const yr = yaw * Math.PI / 180;
-  const shift = (0.5 - 10.5 / 24) * 2 * s.hx * -Math.sin(yr);
+  s.y = yBot - (aBot - 0.5) * 32 * px * scale;
+  const shift = -0.125 * s.hx * Math.sin(yr);
   if (Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr))) s.z += shift; else s.x += shift;
+  s.sign = Math.sin(yr) < -0.5 ? (portrait ? 1 : 0.4) : 0;
+  if (s.sign > 0.5) s.hx *= 1.03;
 }
 function stackKey() {
   if (pose === "run" || (pose !== "idle" && moving)) return "runner_stack_run_" + (Math.floor(time * 8) % 2);
@@ -922,7 +923,7 @@ function scene() {
       else placeCard(s, runFr, runName, heist.on ? 0.85 : 1.5);
       // The frames face right; in play they flip by which way the runner moves across the screen.
       s.uv = frameUV(runName, heist.on ? screenFace < 0 : facing < 0);
-      s.sign = 0;
+      if (runName !== "runner_hack") s.sign = 0;
       if (heist.on) {
         // A billboard facing the camera, so the sprite is never squashed by the tilt; it stands on its feet.
         s.orient = 3;
