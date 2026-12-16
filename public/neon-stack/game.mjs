@@ -47,6 +47,7 @@ const stick = { x: 0, y: 0 };
 let stickTimer = 0;
 let wish = { x: 0, y: -1 };
 let pose = "";
+let hideRunner = false;
 const keys = new Set();
 const active = new Map();
 let dragged = false;
@@ -787,16 +788,57 @@ function placeCard(s, fr, name, boost) {
   s.hz = fr.h * px / 2 * scale;
   s.y = foot + s.hz - box.bottom * px * scale;
 }
+function ndcY(vp, x, y, z) {
+  const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
+  return (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w;
+}
+function yForNdc(vp, x, z, n) {
+  const d = vp[5] - n * vp[7];
+  return Math.abs(d) < 1e-8 ? 0 : (n * (vp[3] * x + vp[11] * z + vp[15]) - (vp[1] * x + vp[9] * z + vp[13])) / d;
+}
+const STACK_BOX = [3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,0,11,0,7,0,11,0,7,0,11,0,7,0,11,0,7,0,11,0,7,0,11,0,7,2,9,0,8,2,9,2,8,2,9,2,8,3,8,2,9,3,8,2,7,4,7,3,6];
+function placeHack(s, fr, vp) {
+  const px = (TILE / 16) * RUNNER_SCALE, artH = renderer.view.artH || 1;
+  const art = (wx, wy, wz) => (0.5 - ndcY(vp, wx, wy, wz) * 0.5) * artH;
+  const x = player.x * TILE, z = player.y * TILE, foot = art(x, 0, z);
+  const c = -Math.cos(head), sn = Math.sin(head), hx0 = 6 * px, hz0 = 5 * px;
+  let top = Infinity, bot = -Infinity;
+  for (let i = 0; i < 20; i++) {
+    const wy = (i + 0.5) * STACK_STEP * px;
+    for (const col of [STACK_BOX[i * 4], STACK_BOX[i * 4 + 1]]) for (const row of [STACK_BOX[i * 4 + 2], STACK_BOX[i * 4 + 3]]) {
+      const lx = (0.5 - (col + 0.5) / 12) * 2 * hx0, lz = (0.5 - (row + 0.5) / 10) * 2 * hz0;
+      const ay = art(x + lx * c - lz * sn, wy, z + lx * sn + lz * c);
+      if (ay < top) top = ay;
+      if (ay > bot) bot = ay;
+    }
+  }
+  const yr = yaw * Math.PI / 180, portrait = artH > (renderer.view.artW || 1);
+  let sole = Math.min(foot, bot - 3.7);
+  if (portrait) sole -= Math.max(0, -Math.cos(yr)) * 1.5;
+  const yTop = yForNdc(vp, x, z, 1 - 2 * (top - 1) / artH);
+  const yBot = yForNdc(vp, x, z, 1 - 2 * sole / artH);
+  const aBot = 1 - 26.4 / 32, aTop = 1 - 5 / 32;
+  const scale = Math.max(0.05, (yTop - yBot) / ((aTop - aBot) * 32 * px));
+  const wide = portrait ? 0.9 : 1.15;
+  s.hx = 12 * px * scale * wide;
+  s.hz = 16 * px * scale;
+  s.y = yBot - (aBot - 0.5) * 32 * px * scale;
+  const shift = -0.125 * s.hx * Math.sin(yr);
+  if (Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr))) s.z += shift; else s.x += shift;
+  const side = Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr));
+  const west = side && Math.sin(yr) < 0;
+  s.sign = portrait ? (west ? 0.7 : side ? 1 : 0) : (west ? 3 : 2);
+}
 function stackKey() {
   if (pose === "run" || (pose !== "idle" && moving)) return "runner_stack_run_" + (Math.floor(time * 8) % 2);
   return "runner_stack_idle";
 }
-function pushStack(runner) {
+function pushStack(runner, shadowOnly) {
   const fr = world.frames[stackKey()];
   const px = (TILE / 16) * RUNNER_SCALE;
   const x = player.x * TILE;
   const z = player.y * TILE;
-  for (let i = 0; i < STACK_N; i++) {
+  for (let i = shadowOnly ? SHADOW_SLICE : 0; i < STACK_N; i += shadowOnly ? STACK_N : 1) {
     const s = stackSlots[i];
     const x0 = fr.x + i * 12;
     s.x = x;
@@ -810,7 +852,7 @@ function pushStack(runner) {
     s.uv[3] = 1 - fr.y / 1024;
     // 0 at the feet, 1 at the hood: the shader shades the low slices so the stack has volume.
     s.sign = i / (STACK_N - 1);
-    runner.push(s);
+    if (!shadowOnly) runner.push(s);
   }
   const top = stackSlots[SHADOW_SLICE];
   const sh = shadowSlot;
@@ -821,6 +863,7 @@ function pushStack(runner) {
   sh.hx = top.hx * 1.15;
   sh.hz = top.hz * 1.15;
   sh.uv = top.uv;
+  sh.sign = -1;
   runner.push(sh);
 }
 const lids = new Map();
@@ -878,10 +921,11 @@ function scene() {
       if (!flatPose()) continue;
       s.x = player.x * TILE;
       s.z = player.y * TILE;
-      placeCard(s, runFr, runName, heist.on ? 0.85 : 1.5);
+      if (!heist.on && runName === "runner_hack") placeHack(s, runFr, mul(proj, view));
+      else placeCard(s, runFr, runName, heist.on ? 0.85 : 1.5);
       // The frames face right; in play they flip by which way the runner moves across the screen.
       s.uv = frameUV(runName, heist.on ? screenFace < 0 : facing < 0);
-      s.sign = 0;
+      if (runName !== "runner_hack") s.sign = 0;
       if (heist.on) {
         // A billboard facing the camera, so the sprite is never squashed by the tilt; it stands on its feet.
         s.orient = 3;
@@ -893,7 +937,7 @@ function scene() {
         s.orient = Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr)) ? 1 : 2;
         aim(s, cam, s.uv);
       }
-      runner.push(s);
+      if (!hideRunner) runner.push(s);
     } else if (s.kind === 3 && s.sign >= 1) {
       const meta = world.signs[s.sign - 1];
       const on = override[s.sign - 1] !== false;
@@ -1059,7 +1103,8 @@ function scene() {
       rest.push(ringSlot);
     }
   }
-  if (!flatPose()) pushStack(runner);
+  if (!hideRunner && !flatPose()) pushStack(runner);
+  else if (!hideRunner && runName === "runner_hack") pushStack(runner, 1);
   // Searchlight pools for the clean look: x, y in tiles, the catch radius, and how red the meter has it.
   const spots = new Float32Array(16);
   let spotN = 0;
@@ -1454,6 +1499,7 @@ window.__test = {
     return r ? { x: r.x, y: r.y, z: r.z, hx: r.hx, uv: r.uv } : null;
   },
   setPose: (name) => { pose = name || ""; },
+  hideRunner: (on) => { hideRunner = !!on; },
   setHeading: (deg) => { head = deg * Math.PI / 180; },
   outline: () => shownOutline,
   hack: () => ({ held: hack.held, flash: hack.flash, cool: hack.cool, holding }),
