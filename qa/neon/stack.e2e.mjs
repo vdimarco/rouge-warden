@@ -1413,7 +1413,7 @@ console.log("hack card");
     await page.goto(GAME + "?seed=4&bust=" + Date.now(), { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.__test && __test.ready(), null, { timeout: 90000 });
     const rows = await page.evaluate(async () => {
-      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
       const grab = () => {
         const canvas = document.querySelector("canvas");
         const gl = canvas.getContext("webgl2");
@@ -1442,7 +1442,24 @@ console.log("hack card");
         const near = (c, r, t) => Math.abs(c[0] - r[0]) <= t && Math.abs(c[1] - r[1]) <= t && Math.abs(c[2] - r[2]) <= t;
         const ochre = (c) => near(c, [242, 163, 58], 10) && c[0] > c[2] + 70;
         const shadow = (c) => c[0] < 24 && c[1] < 24 && c[2] < 34;
-        const differs = (x, y) => { const a = at(mine, x, y), b = at(bg, x, y); return Math.abs(a[0] - b[0]) > 4 || Math.abs(a[1] - b[1]) > 4 || Math.abs(a[2] - b[2]) > 4; };
+        const far = (a, b) => Math.abs(a[0] - b[0]) > 4 || Math.abs(a[1] - b[1]) > 4 || Math.abs(a[2] - b[2]) > 4;
+        const differs = (x, y) => far(at(mine, x, y), at(bg, x, y));
+        // A pixel counts only when it differs from the ground beside it.
+        const legible = (x, y) => {
+          const c = at(mine, x, y);
+          if (shadow(c) || !differs(x, y)) return false;
+          let g = at(bg, x, y);
+          for (let d = 1; d < 28; d++) {
+            let hit = false;
+            for (const s of [-1, 1]) {
+              const nx = x + s * d;
+              if (nx < x0 || nx >= x0 + W || differs(nx, y)) continue;
+              g = at(mine, nx, y); hit = true; break;
+            }
+            if (hit) break;
+          }
+          return far(c, g);
+        };
         const idx = (x, y) => (y - y0) * W + (x - x0);
         const seen = new Uint8Array(W * H);
         let best = null, nbest = 0;
@@ -1472,7 +1489,7 @@ console.log("hack card");
             const nx = x + dx, ny = y + dy;
             if (nx < x0 || ny < y0 || nx >= x0 + W || ny >= y0 + H) continue;
             const i = idx(nx, ny); if (mark[i]) continue;
-            if (shadow(at(mine, nx, ny)) || !differs(nx, ny)) continue;
+            if (!legible(nx, ny)) continue;
             mark[i] = 1; q.push(nx, ny);
           }
         }
@@ -1492,18 +1509,33 @@ console.log("hack card");
           if (ochre(c)) { torso++; continue; }
           if (c[0] < 32 && c[1] < 32 && c[2] < 45) shoes++; else body++;
         }
-        return { top: top - footY, bot: bot - footY, h: bot - top + 1, w: right - left + 1, head, torso, body, legs: body + shoes };
+        let dome = 0, full = 0;
+        const spans = [];
+        for (let y = top; y <= bot; y++) {
+          let lo = 1e9, hi = -1e9, n = 0;
+          for (let x = left; x <= right; x++) if (mark[idx(x, y)] && ochre(at(mine, x, y))) { n++; if (x < lo) lo = x; if (x > hi) hi = x; }
+          if (n) spans.push(hi - lo + 1);
+        }
+        if (spans.length) {
+          full = Math.max(...spans);
+          const capW = Math.max(...spans.slice(0, Math.max(1, Math.floor(spans.length / 3)))) * 1.35;
+          for (const s of spans) { if (s > capW) break; if (s > dome) dome = s; }
+        }
+        return { top: top - footY, bot: bot - footY, h: bot - top + 1, w: right - left + 1, head, torso, body, legs: body + shoes, dome, full };
       };
+      __test.enter();
       __test.moveTo(2.5, 5.2); __test.setTilt(55); __test.setHeading(0);
       for (let i = 0; i < 6; i++) __test.setSign(i, false);
       const out = [];
       for (const yaw of [0, 90, 180, 270]) {
         __test.setYaw(yaw);
-        __test.hideRunner(true); await frame(); const bg = grab();
-        __test.hideRunner(false);
-        __test.setPose("idle"); await frame(); const idle = grab();
-        __test.setPose("hack"); await frame(); const hack = grab();
-        const a = fit(idle, bg), b = fit(hack, bg);
+        let a = null, b = null;
+        for (let attempt = 0; attempt < 3 && (!a || !b); attempt++) {
+          __test.hideRunner(true); await frame(); grab(); await frame(); const bg = grab();
+          __test.hideRunner(false);
+          __test.setPose("idle"); await frame(); grab(); await frame(); a = fit(grab(), bg);
+          __test.setPose("hack"); await frame(); grab(); await frame(); b = fit(grab(), bg);
+        }
         out.push({ yaw, idle: a, hack: b, dTop: b.top - a.top, dBot: b.bot - a.bot, dH: b.h - a.h, dW: b.w - a.w });
       }
       return out;
@@ -1514,6 +1546,7 @@ console.log("hack card");
         + " hack top " + r.hack.top.toFixed(2) + " bot " + r.hack.bot.toFixed(2) + " h " + r.hack.h + " w " + r.hack.w
         + " head " + r.hack.head + " torsoOchre " + r.hack.torso
         + " legs " + r.hack.body + "/" + r.hack.legs
+        + " dome " + r.hack.full + "/" + r.idle.dome
         + " dTop " + r.dTop.toFixed(2) + " dBot " + r.dBot.toFixed(2) + " dH " + r.dH + " dW " + r.dW;
       console.log("  " + line);
       const off = Math.max(Math.abs(r.dTop), Math.abs(r.dBot), Math.abs(r.dH));
@@ -1527,6 +1560,7 @@ console.log("hack card");
       const cap = Math.min(size.tag === "390" ? 38 : 1e9, r.idle.head * 2 + 2);
       check(r.hack.w <= cap, size.tag + " yaw " + r.yaw + " arm reach " + r.hack.w + " art px, cap " + cap);
       check(r.hack.torso === 0, size.tag + " yaw " + r.yaw + " torso ochre " + r.hack.torso);
+      check(Math.abs(r.hack.full - r.idle.dome) <= 1, size.tag + " yaw " + r.yaw + " hood dome " + r.hack.full + " vs idle " + r.idle.dome);
     }
     await ctx.close();
   }
