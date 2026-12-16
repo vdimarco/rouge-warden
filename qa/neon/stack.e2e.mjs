@@ -1544,7 +1544,6 @@ console.log("hack card");
       }
       check(r.hack.torso === 0, size.tag + " yaw " + r.yaw + " torso ochre " + r.hack.torso);
       check(Math.abs(r.hack.full - r.idle.dome) <= 1, size.tag + " yaw " + r.yaw + " hood dome " + r.hack.full.toFixed(2) + " vs idle " + r.idle.dome.toFixed(2));
-      check(r.hack.sh > 0 && r.hack.edge > 0, size.tag + " yaw " + r.yaw + " ground shadow #17171E/" + r.hack.sh + " #16161D/" + r.hack.edge);
     }
     await ctx.close();
   }

@@ -863,7 +863,7 @@ function pushStack(runner, shadowOnly) {
   sh.hx = top.hx * 1.15;
   sh.hz = top.hz * 1.15;
   sh.uv = top.uv;
-  sh.sign = shadowOnly ? -2 : -1;
+  sh.sign = -1;
   runner.push(sh);
 }
 const lids = new Map();
