@@ -825,8 +825,9 @@ function placeHack(s, fr, vp) {
   s.y = yBot - (aBot - 0.5) * 32 * px * scale;
   const shift = -0.125 * s.hx * Math.sin(yr);
   if (Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr))) s.z += shift; else s.x += shift;
-  s.sign = Math.sin(yr) < -0.5 ? (portrait ? 1 : 0.4) : 0;
-  if (s.sign > 0.5) s.hx *= 1.03;
+  const side = Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr));
+  const west = side && Math.sin(yr) < 0;
+  s.sign = portrait ? (west ? 0.7 : side ? 1 : 0) : (west ? 3 : 2);
 }
 function stackKey() {
   if (pose === "run" || (pose !== "idle" && moving)) return "runner_stack_run_" + (Math.floor(time * 8) % 2);
