@@ -1234,7 +1234,11 @@ function step(dt) {
   }
 }
 function frame(now) {
-  const raw = Math.min(0.25, (now - (frame.then || now)) / 1000);
+  // rAF stamps the start of the frame. Setup in that same frame (the shader compile)
+  // reads performance.now() later, so the first delta can be negative. A negative
+  // time makes (Math.floor(time * 8) % 4) come out -1, frameUV throws on
+  // steam_vent_-1, and the loop stops before ready is set.
+  const raw = Math.min(0.25, Math.max(0, (now - (frame.then || now)) / 1000));
   frame.then = now;
   const dt = Math.min(0.1, raw);
   time = (time + dt) % 120;
