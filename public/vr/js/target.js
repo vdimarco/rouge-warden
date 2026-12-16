@@ -78,7 +78,7 @@ export function kick(body, rope, yaw, speed) {
 
 /* ---------------- the picker ---------------- */
 // ctx (main fills one object and reuses it): head, cam ({ x, y, z }), yaw, pitch, fov, aspect, vel, chestY, onGround, wall (null or
-// { nx, nz }), time, specials (ropes.targets(), or a function that gives it: asked once for each search), ring (null, or the gold
+// { nx, nz }), wallSide (signed running speed, otherwise zero), time, specials (ropes.targets(), or a function that gives it: asked once for each search), ring (null, or the gold
 // ring), avoidBid and avoidBid2 (the buildings that hold a rope), exact (the hit of the centre ray, or null), first (first
 // person), aimWidth (21, 28 or 35).
 export function createTarget(city, cfg = TARGET) {
@@ -124,9 +124,20 @@ export function createTarget(city, cfg = TARGET) {
     if (fall > L.fallFrom) e += L.fall * clamp((fall - L.fallFrom) / (L.fallTo - L.fallFrom), 0, 1);
     return Math.min(e, L.top);
   }
+  // Keep a running rider's line ahead of the next stride and outside the
+  // wall. Recheck this as the normal rotates through a corner, even during
+  // the dwell time of a previously held marker.
+  function leadsRun(ctx, p) {
+    if (!ctx.wallSide) return true;
+    const w = ctx.wall, dx = p.x - ctx.head.x, dz = p.z - ctx.head.z;
+    const out = w.nx * dx + w.nz * dz;
+    const ahead = Math.sign(ctx.wallSide) * (w.nx * dz - w.nz * dx);
+    return out > 1 && ahead > Math.max(3, .2 * Math.abs(ctx.wallSide), .2 * out);
+  }
   // the swing test: far enough and near enough, high enough over the chest, not a roof or a floor. A roof antenna (a thin pole) is
   // never a search's pick, but the exact ray takes one (pole): the player aimed at it
-  const reach = (y, ny, col, dist, T, ctx, pole) => dist >= T.min && dist <= T.max && y - ctx.chestY > T.above && ny <= 0.7 && (pole || col.tag !== "antenna");
+  const reach = (h, dist, T, ctx, pole) => dist >= T.min && dist <= T.max && h.y - ctx.chestY > T.above &&
+    h.ny <= 0.7 && (pole || h.collider.tag !== "antenna") && leadsRun(ctx, h);
   // in front of the camera and inside 0.92 of its half width (tier 1 only; above the top edge is fine)
   function onScreen(ctx, x, y, z) {
     project(ctx, x, y, z, NDC);
@@ -222,7 +233,7 @@ export function createTarget(city, cfg = TARGET) {
     const h = ray(ox, oy, oz, -(g.nx || 0), -(g.ny || 0), -(g.nz || 0), 2, HC);
     if (!h || !h.collider) return null;
     const dist = Math.hypot(h.x - head.x, h.y - head.y, h.z - head.z);
-    if (!reach(h.y, h.ny, h.collider, dist, cfg.tier3, ctx)) return null;
+    if (!reach(h, dist, cfg.tier3, ctx)) return null;
     const r = fill(SPR, h, dist, 0, 1);
     r.kind = "ring"; r.prio = true;
     return r;
@@ -233,7 +244,12 @@ export function createTarget(city, cfg = TARGET) {
     const F = cfg.fan, T = cfg.tier1, head = ctx.head, wall = ctx.wall;
     const w = ctx.aimWidth || F.az.med;
     let bearing = ctx.yaw;
-    if (bias != null) bearing = bias;
+    if (ctx.wallSide) {
+      // The camera can still face the previous facade. Search 30 degrees
+      // outward from the current tangent, mirrored for the other direction.
+      const side = Math.sign(ctx.wallSide), out = Math.tan(30 * DEG);
+      bearing = Math.atan2(wall.nz * side - wall.nx * out, -wall.nx * side - wall.nz * out);
+    } else if (bias != null) bearing = bias;
     else if (wall && -Math.sin(ctx.yaw) * wall.nx - Math.cos(ctx.yaw) * wall.nz < 0.2) bearing = Math.atan2(-wall.nx, -wall.nz); // the way out of the wall
     S.bearing = bearing;
     const nAz = Math.floor((2 * w) / F.azStep + 1e-6) + 1, nEl = Math.floor((2 * F.elSpan) / F.elStep + 1e-6) + 1;
@@ -245,7 +261,7 @@ export function createTarget(city, cfg = TARGET) {
         if (el < F.elMin || el > F.elMax) continue;
         const ce = Math.cos(el * DEG), dx = -sy * ce, dy = Math.sin(el * DEG), dz = -cy * ce;
         const h = ray(head.x, head.y, head.z, dx, dy, dz, 88, HIT);
-        if (!h || !reach(h.y, h.ny, h.collider, h.t, T, ctx)) continue;
+        if (!h || !reach(h, h.t, T, ctx)) continue;
         const bid = bidOf(h.collider);
         if (!allowSame && avoids(bid, ctx)) continue;
         if (!wall && !onScreen(ctx, h.x, h.y, h.z)) continue; // on a wall the outward side lies behind the chase camera
@@ -298,7 +314,7 @@ export function createTarget(city, cfg = TARGET) {
   }
   // the test of tier 2: reach, and more than 2 m ahead of the body along the heading
   function ok2(ctx, h, dist, T, s0, c0, allowSame) {
-    if (!reach(h.y, h.ny, h.collider, dist, T, ctx)) return false;
+    if (!reach(h, dist, T, ctx)) return false;
     if ((h.x - ctx.head.x) * s0 + (h.z - ctx.head.z) * c0 <= T.ahead) return false;
     return allowSame || !avoids(bidOf(h.collider), ctx);
   }
@@ -321,7 +337,7 @@ export function createTarget(city, cfg = TARGET) {
     const e = ctx.exact;
     if (!e || !e.collider) return null;
     const dx = e.x - ctx.head.x, dy = e.y - ctx.head.y, dz = e.z - ctx.head.z, dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    if (!reach(e.y, e.ny, e.collider, dist, cfg.tier3, ctx, true)) return null;
+    if (!reach(e, dist, cfg.tier3, ctx, true)) return null;
     if (!allowSame && avoids(bidOf(e.collider), ctx)) return null;
     return fill(T1, e, dist, 3, 1);
   }
@@ -340,7 +356,7 @@ export function createTarget(city, cfg = TARGET) {
       H.dist = dist;
       return !ray(head.x, head.y, head.z, dx, dy, dz, Math.max(0.1, dist - 0.6), LOS);
     }
-    if (H.kind === "ring" && !ringInReach(ctx)) return false;
+    if (!leadsRun(ctx, H) || (H.kind === "ring" && !ringInReach(ctx))) return false;
     const T = H.tier === 1 ? cfg.tier1 : H.tier === 2 ? cfg.tier2 : cfg.tier3;
     if (dist < T.min || dist > T.max || H.y - ctx.chestY <= T.above || avoids(H.bid, ctx)) return false;
     if (H.tier === 1 && !ctx.wall && !onScreen(ctx, H.x, H.y, H.z)) return false;
@@ -506,7 +522,7 @@ export function createTarget(city, cfg = TARGET) {
       const h = ray(ray_.x, ray_.y, ray_.z, ray_.dx, ray_.dy, ray_.dz, 400, EX);
       if (h) {
         const dx = h.x - ctx.head.x, dy = h.y - ctx.head.y, dz = h.z - ctx.head.z, dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (reach(h.y, h.ny, h.collider, dist, cfg.tier3, ctx, true) && (relaxed || !avoids(bidOf(h.collider), ctx))) return fill(TR, h, dist, 3, 1);
+        if (reach(h, dist, cfg.tier3, ctx, true) && (relaxed || !avoids(bidOf(h.collider), ctx))) return fill(TR, h, dist, 3, 1);
       }
     }
     if (cur && cur.valid && (relaxed || (!cur.same && !avoids(cur.bid, ctx)))) return copy(TR, cur);

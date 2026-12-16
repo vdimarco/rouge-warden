@@ -2,6 +2,7 @@
 // the app starts from its icon), owns the rig and the body, runs the 14 steps of every frame, routes events to the
 // portal, the game and the feedback table, saves, and exposes window.G and G.test (spec §6 and §12).
 import * as THREE from "three";
+import { strandMesh, writeStrand } from "./strand.js";
 import { createRenderScale } from "./render-scale.js";
 import { createFrameMetrics } from "./frame-metrics.js";
 import { VERSION, SAVE_KEY, WORLD, SWING, COMFORT, PERF, COLORS, PHONE, CLIMB, TARGET, DESKTOP, PAD, HINT, MOVES, SUN_DIR } from "./config.js";
@@ -234,7 +235,7 @@ function createWorld() {
         !e.target.closest?.("button,input,select,textarea,a,[contenteditable]") && retryGauntlet()) e.preventDefault();
   });
   ropes = G.ropes = createRopes(scene, city, settings);
-  ensureWeb(); // the easy web's world-space line, compiled with the city so the first swing does not hitch
+  ensureWeb();
   hands = G.hands = createHands(rig, scene, settings);
   comfort = G.comfort = createComfort(camera, rig, settings);
   fx = G.fx = createFX(scene, renderer); // the comic sound words; game.js reaches it as G.fx
@@ -1595,7 +1596,7 @@ function viewAim(nx, ny, hx, hy, hz) {
 // The picker (target.js) decides every flat swing in play. Its context: one object, filled each frame and never kept by the picker.
 let pickerOn = false; // true in flat play with the state "play"; false in the opening, in a pause and in a headset
 const TCTX = {
-  head: { x: 0, y: 0, z: 0 }, cam: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, fov: 70, aspect: 1, vel: null, chestY: 0, onGround: false, wall: null, time: 0,
+  head: { x: 0, y: 0, z: 0 }, cam: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, fov: 70, aspect: 1, vel: null, chestY: 0, onGround: false, wall: null, wallSide: 0, time: 0,
   specials: null, ring: null, avoidBid: null, avoidBid2: null, exact: null, first: false, aimWidth: TARGET.fan.az.med, high: null,
 };
 const ropeBid = (r) => (r.state !== "idle" && r.target && !SPECIAL_TAGS[r.target.tag] && typeof r.target.id === "number" ? bidOf(city.colliders[r.target.id]) : null);
@@ -1611,6 +1612,7 @@ function fillContext(hx, hy, hz) {
   c.avoidBid = a != null ? a : b; c.avoidBid2 = a != null ? b : null;
   c.exact = AIM_HAS ? AIM_HIT : null;
   c.first = flatcam.opacity <= 0.5;
+  c.wallSide = !c.first && P.wallRun?.lateral ? P.wallRun.side : 0;
   c.aimWidth = TARGET.fan.az[settings.aim] || TARGET.fan.az.med;
   c.high = G.input.easySwing ? PHONE.high : null;
   return c;
@@ -1950,6 +1952,7 @@ function couple(inp) {
 // target and both hands aim at it: a mouse or pad press fires at it, and a phone tap goes through the tap rules. A held press
 // still fires if a target shows up within SWING.fireHold; otherwise it gives one miss cue. A test aim override on a hand
 // wins: for that hand ropes.aim decides, as before.
+const wallCast = [false, false];
 const latch = [false, false], realWait = [false, false], swingCool = [0, 0], otherHeld = [false, false];
 let easyAvoid = -1;
 let noneAt = -99;
@@ -2245,14 +2248,16 @@ function otherAnchor(i) {
 function sameSpot(a, b) {
   return !!(b && Math.abs(a.x - b.x) < 1.5 && Math.abs(a.y - b.y) < 1.5 && Math.abs(a.z - b.z) < 1.5);
 }
-// Prioritize a clear, close lesson face. Keep the other wrist on its own structure.
+// The starting roof is beyond the short aim assist. A ring selected by
+// the picker has already passed its bearing and range checks.
 function clearAnchor(i, h, proposed) {
   const from = handOrigin(i, h), cap = 16 * bodyH(), held = otherAnchor(i);
   const ring = ringFace(), avoid = otherWeb(i);
   if (ring && ring.bid !== avoid) {
+    const reach = proposed.kind === "ring" && proposed.id === ring.id ? TARGET.ring.range : cap;
     const dx = ring.x - from.x, dy = ring.y - from.y, dz = ring.z - from.z, d = Math.hypot(dx, dy, dz);
-    const blocked = d > 1.2 && d <= cap + 1e-3 && city.raycast(from.x, from.y, from.z, dx, dy, dz, d - 0.6, LINE);
-    if (d <= cap + 1e-3 && d > 0.05 && !blocked && !sameSpot(ring, held)) return ring;
+    if (d <= reach + 1e-3 && d > 0.05 && !sameSpot(ring, held) &&
+        !city.raycast(from.x, from.y, from.z, dx, dy, dz, d - .05, LINE)) return ring;
   }
   // Only do a second search if the aimed point fails. Check from the animated
   // wrist too, since it can pass a corner before the player's chest does.
@@ -2276,18 +2281,28 @@ function clearAnchor(i, h, proposed) {
 }
 function shoot(i, h, a) {
   if (!a) { dryFire(i, h, h.aimDir); return; }
-  // Phone taps keep the picker's own aim. The fire-time line check is the mouse and pad swing.
-  if (flatOn && !isXR() && !ov.aim[i] && !G.input.easySwing && !a.pad && !a.special) {
+  const fromRun = P.wallRun?.lateral && !flatcam.firstPerson && !ov.aim[i] && !a.special;
+  if (fromRun) {
+    // A corner can hide the target from the wrist before it leaves the
+    // marker's view. A miss stays on the wall. Use the true rope length.
+    const from = handOrigin(i, h);
+    const dx = a.x - from.x, dy = a.y - from.y, dz = a.z - from.z;
+    if (city.raycast(from.x, from.y, from.z, dx, dy, dz, Math.hypot(dx, dy, dz) - .05, LINE)) {
+      dryFire(i, h, h.aimDir); return;
+    }
+    a = { ...a, easy: false };
+  } else if (flatOn && !isXR() && !ov.aim[i] && !G.input.easySwing && !a.pad && !a.special) {
     const pick = clearAnchor(i, h, a);
     if (!pick) { dryFire(i, h, h.aimDir); return; }
     a = pick;
   }
   const phone = G.input.easySwing, real = !phone && !!(h.swingDown || realWait[i]);
   realWait[i] = false;
-  if (flatOn && !isXR() && pickerOn && P.wall && flatcam.opacity > 0.5 && (phone || real)) turnToSwing(a); // before fire: it lets go of the wall. A headset does not turn the view.
+  if (!fromRun && flatOn && !isXR() && pickerOn && P.wall && flatcam.opacity > 0.5 && (phone || real)) turnToSwing(a); // before fire: it lets go of the wall. A headset does not turn the view.
   firePerch[i] = heroFight().perch; // a rope fired from a roof or a wall: the takedown is judged from here, not where the cup lands
   otherHeld[i] = P.ropes[1 - i].state === "attached";
-  if (!fire(P, i, h.aimPos, a)) { dryFire(i, h, h.aimDir); return; }
+  if (!fire(P, i, handOrigin(i, h), a)) { dryFire(i, h, h.aimDir); return; }
+  wallCast[i] = fromRun;
   if (a.easy) armEasy(P.ropes[i], a.easyH);
   if (a.pad) P.ropes[i].flyDur = 0;
   toggled[i] = true;
@@ -2343,6 +2358,7 @@ function physics(dt, inp) {
   physIn.move.x = mx; physIn.move.z = mz;
   physIn.forward = !intro && inp.move.y > 0.2;
   // on a wall: W/S (or the phone's arrows) climb, and A/D go along it, toward the view's right
+  physIn.climb.strafe = intro ? 0 : inp.move.x;
   physIn.climb.up = intro ? 0 : inp.move.y;
   physIn.climb.x = intro ? 0 : -fz * inp.move.x; physIn.climb.z = intro ? 0 : fx * inp.move.x;
   fightKeys(inp, mx, mz);
@@ -2597,6 +2613,9 @@ function phoneHandoff(i) {
 // A rope that catches gives at least `speed` across the rope, toward where you look: the phone's PHONE.attachSpeed, or the
 // DESKTOP.attachSpeed of a real mouse or pad swing (target.js holds the maths). A "kick" in the event ring lets a test see it.
 function boost(i, speed) {
+  // A running launch already has its velocity. A camera-directed kick
+  // here could pull the player back toward the previous face.
+  if (wallCast[i]) return;
   const yaw = G.rigYaw + yawOfQuat(G.input.head.local.quat);
   if (kick(P, P.ropes[i], yaw, speed)) pushRing({ type: "kick", side: i, speed });
 }
@@ -2862,7 +2881,7 @@ function markGoldInk(dt) {
   const chase = flatOn && !isXR() && !(flatcam && flatcam.firstPerson);
   const g = city && city.goldRing;
   for (const r of P.ropes) {
-    const on = !!(chase && r.state==="attached" && !r.sticky && r.target && (r.target.tag==="building" || r.target.tag==="antenna")) ||
+    const on = !!(chase && r.state !== "idle" && !r.sticky && r.target && (r.target.tag === "building" || r.target.tag === "antenna" || r.target.tag === "crane")) ||
       !!(chase && g && r.state === "attached"
       && Math.abs(r.anchor.x - g.x) < 2
       && Math.abs(r.anchor.y - g.y) < 6
@@ -2875,13 +2894,8 @@ function markGoldInk(dt) {
   }
 }
 
-// The easy web. In the 3D scene it is a line in the world from the hand toward the anchor, ink #2B2A33,
-// about 2 CSS px wide at every distance (so a far anchor does not thin away). At the start, the middle
-// of the part you can see sits about 16 px off that chord, toward the bottom of the screen, and
-// tension pulls it straight. The bow is unprojected, and the line keeps going to the anchor past the
-// edge. A hang at the middle of the whole rope does not show: on a high line that point is off the
-// screen. It fades over 150 ms on the let-go. The paper speed lines stay a 2D overlay. A scene that
-// is not the perspective view keeps the old screen stroke, clipped to the edge.
+// The 3D strand and its release are in world space. The overlay carries
+// the short speed streaks and the fallback non-perspective view.
 let webCv = null, webCx = null, webW = 0, webH = 0, peakSp = 0;
 const webCatch = [0, 0];
 const webWas = [false, false], webFade = [0, 0], webSag = [0, 0];
@@ -2889,202 +2903,19 @@ const webA = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
 const WEB_A = { x: 0, y: 0, depth: 0, behind: false, inView: false };
 const WEB_B = { x: 0, y: 0, depth: 0, behind: false, inView: false };
 const SWING_VIEW = { attached: false, anchor: { x: 0, y: 0, z: 0, offscreen: false }, ropeLength: 0, speed: 0 };
-const WEB_N = 24, WEB_MAX = WEB_N * 2, WEB_SCAN = 16;
-const WEB_PTS = Array.from({ length: WEB_N + 1 }, () => new THREE.Vector3());
-const WEB_HAND = new THREE.Vector3(), WEB_ANCH = new THREE.Vector3(), WEB_DIR = new THREE.Vector3();
-const WEB_G = new THREE.Vector3(), WEB_AXIS = new THREE.Vector3(), WEB_FROM = new THREE.Vector3();
-const WEB_QT = new THREE.Quaternion(), WEB_M = new THREE.Matrix4(), WEB_SC = new THREE.Vector3(1, 1, 1);
-const WEB_Y = new THREE.Vector3(0, 1, 0);
-let webMesh = null, webFadeAttr = null, webSeg = 0, ropeLayer = null, webDrawPx = 0;
-function webCss() {
-  const e5 = camera.projectionMatrix.elements[5];
-  const h = innerHeight || renderer.domElement.clientHeight || 1;
-  return e5 > 0 && h > 0 ? (2 / e5) / h : 0.001;
-}
-// 2 CSS px at 1280 wide, 1.5 CSS px at 390 wide. The mesh radius is half of that.
-function webPx() {
-  const w = innerWidth || 1280, t = (w - 390) / (1280 - 390), k = t < 0 ? 0 : t > 1 ? 1 : t;
-  return 1.5 + 0.5 * k;
-}
+const webGrip = [new THREE.Vector3(), new THREE.Vector3()];
+const webEnd = [new THREE.Vector3(), new THREE.Vector3()];
+let webMesh = null, webFadeAttr = null, webSeg = 0;
+function webPx() { return innerWidth < 600 ? 1.5 : 2; }
 function ensureWeb() {
   if (webMesh || !scene) return;
-  const geo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).translate(0, 0.5, 0);
-  webFadeAttr = new THREE.InstancedBufferAttribute(new Float32Array(WEB_MAX), 1);
-  geo.setAttribute("aFade", webFadeAttr);
-  const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, toneMapped: false, fog: false,
-    uniforms: {
-      uClock: { value: 0 },
-      uPix: { value: 0.001 },
-      uColor: { value: new THREE.Color(0x2B2A33) },
-      uGold: { value: 0 },
-      uDepth: { value: null },
-      uOcclude: { value: 0 },
-      uRes: { value: new THREE.Vector2(1, 1) },
-    },
-    vertexShader: `
-      attribute float aFade;
-      uniform float uPix;
-      varying float vFade, vRange, vEdge;
-      void main() {
-        mat4 m = modelMatrix * instanceMatrix;
-        vec3 axis = (m * vec4(0.0, position.y, 0.0, 1.0)).xyz;
-        vec3 rad = normalize(mat3(m) * vec3(position.x, 0.0, position.z));
-        float r = uPix * distance(axis, cameraPosition);
-        vFade = aFade;
-        vRange = distance(axis,cameraPosition);
-        vEdge = (mat3(viewMatrix)*rad).x + .55*(mat3(viewMatrix)*rad).y;
-        gl_Position = projectionMatrix * viewMatrix * vec4(axis + rad * max(r, 1e-4), 1.0);
-      }`,
-    fragmentShader: `
-      uniform vec3 uColor;
-      uniform float uGold;
-      uniform float uClock;
-      uniform sampler2D uDepth;
-      uniform float uOcclude;
-      uniform vec2 uRes;
-      varying float vFade, vRange, vEdge;
-      void main() {
-        if (uOcclude > 0.5) {
-          vec2 uv = gl_FragCoord.xy / max(uRes, vec2(1.0));
-          float sd = texture2D(uDepth, uv).r;
-          if (gl_FragCoord.z > sd + 0.0005) discard;
-        }
-        // Two passes share the same mesh. A cold and a warm filament
-        // run on either side of the ink. Short highlights race up the line.
-        float phase = abs(fract(vRange*.082-uClock*1.25)-.5);
-        float gleam = 1.-smoothstep(.008,.052,phase);
-        vec3 silk = mix(vec3(.89,.95,1.),vec3(1.,.95,.83),smoothstep(-.62,.42,vEdge));
-        vec3 thread = uColor.r>.5 ? silk : mix(uColor,vec3(.83,1.,1.),gleam*.92);
-        gl_FragColor = vec4(mix(thread,vec3(1.,.82,.22),uGold),vFade);
-      }`,
-  });
-  webMesh = new THREE.InstancedMesh(geo, mat, WEB_MAX);
+  webMesh = strandMesh(2);
   webMesh.name = "easyWeb";
-  webMesh.frustumCulled = false;
-  webMesh.visible = false;
-  webMesh.count = 0;
-  webMesh.renderOrder = 2;
-  webMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  webFadeAttr.setUsage(THREE.DynamicDrawUsage);
-  webMesh.onBeforeRender = () => {
-    // paintRope sets the width for each pass. A render before that still needs a real line, or the rope is a fraction of a pixel.
-    if (!(webDrawPx > 0)) webDrawPx = webCss() * (webPx() + 2) * 0.5;
-    mat.uniforms.uPix.value = webDrawPx;
-  };
-  ropeLayer = new THREE.Scene();
+  webFadeAttr = webMesh.geometry.attributes.aFade;
+  // Draw with the same camera, depth and antialiasing as the hand.
+  // Later compositing against resolved MSAA depth missed some casts.
+  webMesh.renderOrder = 970;
   scene.add(webMesh);
-}
-// The grade and the red/blue fringe have already been drawn. The rope is a spot colour on top of that,
-// ink in the middle and 1 CSS px of paper on each side, so the fringe cannot tint it or spread it.
-function paintRope() {
-  if (!webMesh || webMesh.count < 1) return;
-  const mat = webMesh.material, gl = renderer.getContext(), straight = !!bloom.straight;
-  mat.uniforms.uClock.value = G.time;
-  mat.uniforms.uGold.value=showingLaunch || (!G.input.easySwing && settings.cue!==false && (cueAir[0] || cueAir[1])) ? 1 : 0;
-  mat.uniforms.uOcclude.value = straight ? 0 : 1;
-  mat.uniforms.uRes.value.set(gl.drawingBufferWidth, gl.drawingBufferHeight);
-  if (!straight && bloom.depth) mat.uniforms.uDepth.value = bloom.depth();
-  mat.depthTest = straight;
-  const parent = webMesh.parent;
-  if (parent) parent.remove(webMesh);
-  ropeLayer.add(webMesh);
-  webMesh.visible = true;
-  const prev = renderer.autoClear;
-  renderer.autoClear = false;
-  renderer.setRenderTarget(null);
-  const css = webCss(), ink = webPx();
-  webDrawPx = css * (ink + 1.1 + mat.uniforms.uGold.value) * .5;
-  mat.uniforms.uColor.value.set(0xF3E9D6);
-  renderer.render(ropeLayer, camera);
-  webDrawPx = css * ink * .32;
-  mat.uniforms.uColor.value.set(0x2B2A33);
-  renderer.render(ropeLayer, camera);
-  renderer.autoClear = prev;
-  ropeLayer.remove(webMesh);
-  if (parent) parent.add(webMesh);
-}
-function webSagPx(tension) {
-  const ten = tension < 0 ? 0 : tension > 1 ? 1 : tension;
-  return (1 - ten) * 16;
-}
-function putWeb(hand, anchor, sagPx, alpha, age) {
-  if (!(alpha > 0.01) || !webMesh) return;
-  WEB_HAND.set(hand.x, hand.y, hand.z);
-  WEB_ANCH.set(anchor.x, anchor.y, anchor.z);
-  // Peel back from the anchor during the existing 150 ms release fade.
-  if (alpha < 1) WEB_ANCH.lerp(WEB_HAND, (1-alpha)*(1-alpha));
-  WEB_DIR.copy(WEB_ANCH).sub(WEB_HAND);
-  if (WEB_DIR.length() < 1e-3) return;
-  const w = innerWidth || 1, h = innerHeight || 1;
-  const inv = camera.matrixWorldInverse;
-  // Where the straight rope crosses the view. The belly of a high line is often off the screen, so the
-  // sag is measured on the part you can see, then the line still runs out to the anchor.
-  let ua = 1, ub = 0, saw = false;
-  let ax = 0, ay = 0, bx = 0, by = 0;
-  for (let i = 0; i <= WEB_SCAN; i++) {
-    const u = i / WEB_SCAN;
-    WEB_AXIS.copy(WEB_HAND).lerp(WEB_ANCH, u);
-    WEB_FROM.copy(WEB_AXIS).applyMatrix4(inv);
-    const inFront = WEB_FROM.z < -0.05;
-    WEB_FROM.copy(WEB_AXIS).project(camera);
-    const sx = (WEB_FROM.x * 0.5 + 0.5) * w, sy = (0.5 - WEB_FROM.y * 0.5) * h;
-    const vis = inFront && sx >= 0 && sy >= 0 && sx < w && sy < h;
-    if (vis) {
-      if (!saw || u < ua) { ua = u; ax = sx; ay = sy; }
-      if (!saw || u > ub) { ub = u; bx = sx; by = sy; }
-      saw = true;
-    }
-  }
-  let tx = bx - ax, ty = by - ay, tl = Math.hypot(tx, ty);
-  if (!saw || ub - ua < 0.02 || tl < 8) { tx = 0; ty = 1; tl = 0; }
-  else { tx /= tl; ty /= tl; }
-  let nx = -ty, ny = tx;
-  if (ny < 0) { nx = -nx; ny = -ny; }
-  const n = WEB_N;
-  for (let k = 0; k <= n; k++) {
-    const t = k / n;
-    let u;
-    if (!saw || ub - ua < 0.02) u = t;
-    else if (t < 0.15) u = ua > 0 ? (t / 0.15) * ua : 0;
-    else if (t > 0.85) u = ub + ((t - 0.85) / 0.15) * (1 - ub);
-    else u = ua + ((t - 0.15) / 0.7) * (ub - ua);
-    const p = WEB_PTS[k].copy(WEB_HAND).lerp(WEB_ANCH, u);
-    let drop = 0;
-    if (saw && u > ua + 1e-4 && u < ub - 1e-4 && tl >= 8) {
-      const s = (u - ua) / (ub - ua);
-      // The visible ends sit partway off the rope, so the bow the eye measures is shallower than
-      // this offset. 1.65 brings that bow back to about (1 - tension) * 16 px.
-      const envelope = Math.sin(Math.PI*s);
-      const crest = s-age*3.8;
-      const pulse = Math.sin(crest*12)*Math.exp(-crest*crest*8);
-      const whip = alpha<1 ? 10*(1-alpha)*Math.sin(s*9+alpha*5) : 0;
-      drop = envelope*(sagPx*1.36*envelope + Math.min(11,tl*.06)*pulse + whip);
-    }
-    if (Math.abs(drop) > 0.05) {
-      WEB_FROM.copy(p).project(camera);
-      const nz = WEB_FROM.z;
-      const sx = (WEB_FROM.x * 0.5 + 0.5) * w + nx * drop;
-      const sy = (0.5 - WEB_FROM.y * 0.5) * h + ny * drop;
-      WEB_FROM.x = (sx / w) * 2 - 1;
-      WEB_FROM.y = 1 - (sy / h) * 2;
-      WEB_FROM.z = nz;
-      p.copy(WEB_FROM).unproject(camera);
-    }
-  }
-  for (let k = 0; k < n && webSeg < WEB_MAX; k++) {
-    const p = WEB_PTS[k], q = WEB_PTS[k + 1];
-    WEB_AXIS.copy(q).sub(p);
-    const l = WEB_AXIS.length();
-    if (l < 1e-5) continue;
-    WEB_AXIS.multiplyScalar(1 / l);
-    WEB_FROM.copy(p).addScaledVector(WEB_AXIS, -0.004);
-    WEB_QT.setFromUnitVectors(WEB_Y, WEB_AXIS);
-    WEB_M.compose(WEB_FROM, WEB_QT, WEB_SC.set(1, l + 0.008, 1));
-    webMesh.setMatrixAt(webSeg, WEB_M);
-    webFadeAttr.setX(webSeg, alpha);
-    webSeg++;
-  }
 }
 function webCanvas() {
   if (!webCv) {
@@ -3154,7 +2985,7 @@ function drawWeb(dt) {
   }
   let pending = !!zip?.intercept;
   for (let i = 0; i < 2; i++) {
-    if ((P.ropes[i].easy || P.ropes[i].inkLine) && P.ropes[i].state === "attached") pending = true;
+    if ((P.ropes[i].easy || P.ropes[i].inkLine) && P.ropes[i].state !== "idle") pending = true;
     else if (webWas[i] || webFade[i] > 0) pending = true;
   }
   if (!pending) {
@@ -3171,36 +3002,44 @@ function drawWeb(dt) {
   const w = webW, h = webH;
   let any = false;
   for (let i = 0; i < 2; i++) {
+    const r = P.ropes[i], on = !!((r.easy || r.inkLine) && r.state !== "idle");
     const lock = zip?.side === i && zip.target?.pos;
-    const r = P.ropes[i], on = !!((r.easy || r.inkLine) && r.state === "attached");
-    if (lock) {
-      if (!webWas[i]) webCatch[i] = G.time;
-      webWas[i] = true; webFade[i] = webSag[i] = 0;
-      Object.assign(webA[i],lock);
-      if (threeD) putWeb(handOf(i),lock,0,1,G.time-webCatch[i]);
-      else strokeWeb(ctx2,handOf(i),lock,0,1,w,h);
-      any = true;
-      continue;
-    }
-    if (on) {
-      if (!webWas[i] || webA[i].x!==r.anchor.x || webA[i].y!==r.anchor.y || webA[i].z!==r.anchor.z) webCatch[i] = G.time;
+    const hand = webGrip[i], end = webEnd[i];
+    if (lock || on) {
+      const anchor = lock || r.anchor, flying = !lock && r.state === "flying";
+      const fresh = !webWas[i] || webA[i].x !== anchor.x || webA[i].y !== anchor.y || webA[i].z !== anchor.z;
+      if (fresh) {
+        webCatch[i] = G.time;
+        webSag[i] = 0;
+        Object.assign(webA[i], anchor);
+      }
       webWas[i] = true; webFade[i] = 0;
-      webA[i].x = r.anchor.x; webA[i].y = r.anchor.y; webA[i].z = r.anchor.z;
-      const ten = r.tension < 0 ? 0 : r.tension > 1 ? 1 : r.tension;
-      const hand = handOf(i);
-      webSag[i] = webSagPx(ten);
-      if (threeD) putWeb(hand, webA[i], webSag[i], 1, G.time-webCatch[i]);
-      else strokeWeb(ctx2, hand, webA[i], webSag[i], 1, w, h);
+      hand.copy(handOf(i));
+      // Track the real flight rather than switching mesh at attachment.
+      if (flying && r.flyDur > 0) end.copy(r.from).lerp(anchor, Math.min(1, r.flyT / r.flyDur));
+      else end.copy(anchor);
+      const span = hand.distanceTo(end);
+      const slack = !lock && !flying && !r.taut ? Math.max(0, r.len - span) : 0;
+      const target = Math.min(.95, span * .036, Math.sqrt(.32 * slack * span));
+      webSag[i] += (target - webSag[i]) * (1 - Math.exp(-dt * (r.taut ? 32 : 16)));
+      const age = G.time - webCatch[i];
+      const bow = lock ? 0 : webSag[i] + Math.min(.8, span * .035) * Math.exp(-age * 16);
+      if (threeD) webSeg = writeStrand(webMesh, webSeg, hand, end, bow, 1, age, P.vel);
+      else strokeWeb(ctx2, hand, end, bow * 12, 1, w, h);
       any = true;
-    } else if (webWas[i]) { webWas[i] = false; webFade[i] = 0.15; }
-    if (!on && webFade[i] > 0) {
+    } else {
+      if (webWas[i]) { webWas[i] = false; webFade[i] = .15; }
+      if (webFade[i] <= 0) continue;
       webFade[i] = Math.max(0, webFade[i] - dt);
-      const k = webFade[i] / 0.15, hand = handOf(i);
-      if (threeD) putWeb(hand, webA[i], webSag[i] * k, k, 1);
-      else strokeWeb(ctx2, hand, webA[i], webSag[i] * k, k, w, h);
+      const k = webFade[i] / .15;
+      if (threeD) webSeg = writeStrand(webMesh, webSeg, hand, end, webSag[i] * k, k, 1);
+      else strokeWeb(ctx2, hand, end, webSag[i] * 12 * k, k, w, h);
     }
   }
   if (threeD && webMesh) {
+    const u = webMesh.material.uniforms;
+    u.uGold.value = showingLaunch || (!G.input.easySwing && settings.cue !== false && (cueAir[0] || cueAir[1])) ? 1 : 0;
+    u.uHeight.value = innerHeight || 1;
     webMesh.count = webSeg;
     webMesh.visible = webSeg > 0;
     webMesh.userData.fade = Math.max(webFade[0], webFade[1]);
@@ -3391,12 +3230,9 @@ function render(frame, rdt = 0) {
   // A painted comic panel covers the canvas. The draw under it is what a software frame spends its time on,
   // and that stall runs past the music horizon, so the scene goes quiet while the music step still moves.
   if (!xr && G.state === "cutscene" && cutscenes.painted && !shot && !samples.length && !FLAGS.debug) return;
-  const showRope = !!(webMesh && webMesh.visible && webMesh.count > 0);
-  if (showRope) webMesh.visible = false;
   if (xr) renderer.render(scene, camera);
   else drawFlat(rdt);
   const info = xr ? renderer.info.render : bloom.last;
-  if (!xr && showRope) paintRope();
   lastInfo.calls = info.calls; lastInfo.tris = info.triangles;
   lastInfo.views = xr ? renderer.xr.getCamera().cameras.length || 1 : 1;
   if (samples.length) readSamples();

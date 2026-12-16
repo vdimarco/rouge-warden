@@ -36,7 +36,7 @@ const SAY = {
   steer: 'Drag to steer. Release on gold.',
   both: 'Both lines out! Tap again to swing on.',
   fly: 'Flying. Tap the next building.',
-  wall: 'On the wall. Left thumb climbs. Tap the right side to swing off.',
+  wall: 'On the wall. Left thumb climbs. Hold sideways to run.',
   kept: 'Keeping this rope. Tap a closer building.',
   none: 'Nothing in reach. Face the tall buildings.',
 };

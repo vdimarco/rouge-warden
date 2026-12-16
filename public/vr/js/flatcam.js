@@ -48,6 +48,24 @@ function channel(initial, rate) {
   };
 }
 
+// See along the current face, then pan across the open side before the
+// rider turns. Waiting until the new wall is underfoot puts the back of
+// the camera arm inside the old building. Use the actual supporting box.
+function runYaw({wall, wallRun:run, pos, cfg}, speed) {
+  const sign = Math.sign(run.side), c = run.corner, b = wall.collider;
+  const angle = 1.02;
+  if (c) return Math.atan2(c.nx, c.nz) + sign * (angle - Math.PI / 2) * smooth(0, 1, c.t);
+  let lead = 0;
+  if (b?.type === "box") {
+    const distance = Math.abs(wall.nx) > .5
+      ? (sign * wall.nx > 0 ? b.maxZ - pos.z : pos.z - b.minZ)
+      : (sign * wall.nz < 0 ? b.maxX - pos.x : pos.x - b.minX);
+    const start = cfg.climb.traverse.lead;
+    lead = smooth(start + speed * .42, start, distance);
+  }
+  return Math.atan2(wall.nx, wall.nz) + sign * angle * (1 - lead);
+}
+
 export function createFlatCam(camera, city) {
   const E = new THREE.Euler(0, 0, 0, "YXZ");
   const HIT = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, collider: null }, SPH = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
@@ -153,6 +171,23 @@ export function createFlatCam(camera, city) {
       // while you swing and move fast, the view turns slowly toward where you go (never right after you moved it yourself)
       FC.following = !!(flags && flags.swinging) && !fp && speed > 6 && hs > 3 && S.hold > HOLD_LOOK && !S.turn;
       if (FC.following) S.yaw = wrap(S.yaw + wrap(Math.atan2(-vx, -vz) - S.yaw) * ease(dt, 1 / FOLLOW_TAU) * smooth(3, 7, hs));
+      // A deliberate look still takes precedence. The angular cap keeps
+      // landing on a wall and changing direction readable in portrait.
+      const corner = P.wallRun?.corner;
+      if (dt > 0 && !fp && P.wall && P.wallRun?.lateral && !S.turn && S.hold > (corner ? 0 : .22)) {
+        const delta = wrap(runYaw(P, hs) - S.yaw);
+        let turn = clamp(delta * ease(dt, 8.5), -dt * 3.9, dt * 3.9);
+        // A late catch can start halfway into the usual lead time. Clear
+        // the second face while still over the open part of the stride.
+        if (corner) {
+          const sign = corner.sign;
+          const behind = sign * wrap(S.yaw - Math.atan2(corner.nx, corner.nz));
+          const time = Math.max(0, .68 * corner.length - corner.distance) / Math.max(1, hs);
+          if (behind > 0) turn = sign * Math.max(-10.5 * dt, Math.min(sign * turn, -behind * dt / (time + dt)));
+        }
+        S.yaw = wrap(S.yaw + turn);
+        FC.following = true;
+      }
       // driving (flags.drive: the car's yaw): the view swings round behind the car, faster than a swing's follow
       if (flags && flags.drive != null && !fp && S.hold > HOLD_LOOK * 0.5) { FC.following = true; S.yaw = wrap(S.yaw + wrap(flags.drive - S.yaw) * ease(dt, 2.2) * smooth(0.5, 4, hs)); }
       FC.yaw = S.yaw; FC.pitch = S.pitch;

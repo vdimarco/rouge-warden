@@ -232,11 +232,13 @@ export function release(P, side) {
 // Wall coordinates are outward, up and along (-nz, nx). Only the inward
 // component is lost to the collision. Keep the other two on the contact step.
 const approach = (v, target, delta) => v + clamp(target - v, -delta, delta);
-function grab(P, vx, vy, vz) {
+function grab(P, vx, vy, vz, lateral, strafe) {
   const t = P.touch, cc = P.cfg.climb, rn = cc.run, l = len2(t.nx, t.nz);
   if (l < 1e-6) return;
   for (const r of P.ropes) if (r.state !== "idle") release(P, r.side);
   const w = P.wall = { nx: t.nx / l, nz: t.nz / l, into: t.into, settle: 0 };
+  w.collider = P.city.raycast(P.pos.x, P.pos.y + P.chest, P.pos.z, -w.nx, 0, -w.nz,
+    P.cfg.chestRadius + cc.reach, HIT)?.collider;
   const side = (-w.nz * vx + w.nx * vz) * cc.slideKeep;
   const slide = rn && vy < -rn.down;
   // Do not turn sideways speed into vertical thrust. A descending catch
@@ -252,7 +254,10 @@ function grab(P, vx, vy, vz) {
   P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
   P.onGround = false; P.ground = null; P.airT = 0;
   P.events.push({ type: "cling", nx: w.nx, nz: w.nz, impact: t.impact });
-  if (moving) P.events.push({ type: "wallrun", speed, dir: P.wallRun.dir, side });
+  if (lateral && canTraverse(w)) {
+    P.vel.y = vy;
+    startTraverse(P, -w.nz * vx + w.nx * vz, strafe);
+  } else if (moving) P.events.push({ type: "wallrun", speed, dir: P.wallRun.dir, side });
 }
 // Let go of the wall with a push out from it and up (m/s).
 function leaveWall(P, push, why) {
@@ -260,17 +265,152 @@ function leaveWall(P, push, why) {
   const side = run ? run.side : 0;
   P.wall = null; P.wallRun = null;
   P.wallCool = P.cfg.climb.regrab;
-  P.vel.x = w.nx * push.out - w.nz * side; P.vel.z = w.nz * push.out + w.nx * side;
-  P.vel.y = why === "rope" && run ? Math.max(push.up, P.vel.y * .8) : push.up;
+  // During a corner the actual direction of travel can differ from the
+  // wall frame. Carry that velocity into the cast, even midway through.
+  if (run?.lateral) {
+    const turn = run.corner;
+    if (turn && turn.t >= .5 && P.vel.x * turn.tx + P.vel.z * turn.tz < 0) {
+      // The last half of the stride curves back *toward* the next wall.
+      // On a cast or jump spend that return speed along the new face.
+      P.vel.x = -turn.nx * Math.abs(side) + turn.tx * push.out;
+      P.vel.z = -turn.nz * Math.abs(side) + turn.tz * push.out;
+    } else {
+      P.vel.x += w.nx * push.out; P.vel.z += w.nz * push.out;
+    }
+  } else {
+    P.vel.x = w.nx * push.out - w.nz * side; P.vel.z = w.nz * push.out + w.nx * side;
+  }
+  P.vel.y = why === "rope" && run ? Math.max(push.up, P.vel.y * (run.lateral ? 1 : .8)) : push.up;
   P.pullVel.x = P.pullVel.y = P.pullVel.z = 0;
   P.events.push({ type: "unclimb", why });
 }
-// One step on the wall. inp.climb = { up, x, z }: up -1..1, and the sideways wish in world x, z (the view's right times
-// the stick). The body moves along the wall at climb.speed and keeps the chest sphere just off it. At the top it steps on
-// to the roof; at the bottom it stands; past a corner it stops.
+function canTraverse(w) {
+  return w.collider?.type === "box" && w.collider.tag === "building" && Math.abs(w.nx * w.nz) < .0001;
+}
+
+// A held lateral input is local to the wall. Lock the stick sign on entry
+// so that following the runner with the camera cannot reverse the controls.
+function startTraverse(P, signedSpeed, strafe) {
+  const w = P.wall, sign = Math.sign(signedSpeed);
+  w.settle = 0;
+  P.wallRun = { lateral:true, side:signedSpeed, speed:0, dir:0, corner:null,
+    axis:strafe ? Math.sign(strafe) * sign : -1, coast:0 };
+  P.vel.x = -w.nz * signedSpeed; P.vel.z = w.nx * signedSpeed;
+  P.events.push({ type:"wallrun", dir:0, speed:Math.abs(signedSpeed), side:signedSpeed });
+}
+
+// One outside stride, measured in metres. Push away from the first face,
+// pass outside the corner, then plant on the second face. Mirror the first
+// cubic for the second half. Sample by travelled distance, not by curve time.
+function planCorner(P, box, sign, lead) {
+  const { pos, wall:w, cfg:c, city } = P, { nx, nz } = w;
+  const tx = -nz * sign, tz = nx * sign;
+  const x = nx > 0 || tx > 0 ? box.maxX : box.minX;
+  const z = nz > 0 || tz > 0 ? box.maxZ : box.minZ;
+  const r = c.chestRadius + c.climb.gap;
+  const length = nx ? box.maxX - box.minX : box.maxZ - box.minZ;
+  if (length < 2 * lead + .1 || lead < -.001) return null;
+  // Verify the second face belongs to this building. A street gap, an
+  // end panel or an obstructing neighbour cannot provide the next step.
+  const face = city.raycast(x - nx * lead + tx * r, pos.y + P.chest, z - nz * lead + tz * r,
+    -tx, 0, -tz, r + .05, HIT);
+  if (face?.collider !== box || face.nx * tx + face.nz * tz < .99) return null;
+  const path = [];
+  let distance = 0, px = pos.x, pz = pos.z;
+  const gap = (pos.x - x) * nx + (pos.z - z) * nz;
+  const count = 32;
+  for (let i = 0; i <= count; i++) {
+    const back = i > count / 2, t = 2 * Math.min(i, count - i) / count, u = 1 - t;
+    const a = (back ? r : gap) * u * u * (1 + 2 * t) + 3 * u * t * t * 1.48 + .74 * t * t * t;
+    const b = -lead * u * u * (u + 1.35 * t) - .3 * u * t * t + .74 * t * t * t;
+    const ax = x + nx * (back ? b : a) + tx * (back ? a : b);
+    const az = z + nz * (back ? b : a) + tz * (back ? a : b);
+    if (city.collideSphere(ax, pos.y + P.chest, az, c.chestRadius - .001)) return null;
+    distance += len2(ax - px, az - pz);
+    path.push({ x:ax, z:az, distance });
+    px = ax; pz = az;
+  }
+  return { x, z, nx, nz, sign, tx, tz, path, length:distance, distance:0, i:1, t:0 };
+}
+
+function traverse(P, h, up, drive) {
+  const { wall:w, wallRun:run, city, pos, cfg:c } = P;
+  const cc = c.climb, pace = cc.traverse, sign = Math.sign(run.side);
+  const box = w.collider, r = c.chestRadius + cc.gap;
+  if (drive > .32) run.coast = 0;
+  else run.coast += h;
+  let speed = Math.abs(run.side);
+  if (!run.corner && (run.coast > pace.coast || drive < -.3 || Math.abs(up) > .85 && drive < .25)) {
+    speed = Math.max(0, speed - (drive < -.3 ? 44 : 27) * h);
+    if (speed <= cc.speed) {
+      P.wallRun = null; w.settle = .14; w.drive = 0;
+      return false;
+    }
+  } else if (drive > .32 && speed < pace.cruise) {
+    speed = Math.min(pace.cruise, speed + pace.accel * h);
+  }
+  run.side = sign * speed;
+  const step = speed * h;
+  const vy = approach(P.vel.y, up * cc.speed, 24 * h);
+  const y = pos.y + vy * h;
+  let x = pos.x - w.nz * sign * step, z = pos.z + w.nx * sign * step;
+  if (!run.corner) {
+    const tx = -w.nz * sign, tz = w.nx * sign;
+    const left = tx ? (tx > 0 ? box.maxX - pos.x : pos.x - box.minX)
+      : (tz > 0 ? box.maxZ - pos.z : pos.z - box.minZ);
+    if (left <= pace.lead && !run.blocked) {
+      run.corner = planCorner(P, box, sign, left);
+      run.blocked = !run.corner;
+    }
+  }
+  const turn = run.corner;
+  let nx = w.nx, nz = w.nz;
+  if (turn) {
+    const d = turn.distance += step;
+    const { path, length } = turn;
+    while (turn.i < path.length - 1 && path[turn.i].distance < d) turn.i++;
+    const a = path[turn.i - 1], b = path[turn.i], k = (d - a.distance) / (b.distance - a.distance);
+    x = a.x + (b.x - a.x) * k; z = a.z + (b.z - a.z) * k;
+    const t = turn.t = Math.min(1, d / length);
+    const angle = t * t * (3 - 2 * t) * Math.PI / 2;
+    nx = turn.nx * Math.cos(angle) + turn.tx * Math.sin(angle);
+    nz = turn.nz * Math.cos(angle) + turn.tz * Math.sin(angle);
+    if (d >= length) {
+      nx = turn.tx; nz = turn.tz;
+      x = b.x - turn.nx * (d - length); z = b.z - turn.nz * (d - length);
+      run.corner = null;
+      P.events.push({ type:"wallcorner", nx, nz, speed });
+    }
+  } else {
+    const hit = city.raycast(x, y + P.chest, z, -nx, 0, -nz, r + .05, HIT);
+    if (hit?.collider !== box || hit.nx * nx + hit.nz * nz < .99) {
+      leaveWall(P, { out:0, up:vy }, "edge");
+      return true;
+    }
+    const adjust = clamp(r - hit.t, -.8 * h, .8 * h);
+    x += nx * adjust; z += nz * adjust;
+  }
+  if (y + P.chest > box.maxY || y + P.chest < box.minY || y < city.groundY(x,z) ||
+      city.collideSphere(x, y + P.chest, z, c.chestRadius - .001) ||
+      city.collideSphere(x, y + .5, z, c.kneeRadius - .001) ||
+      city.collideSphere(x, y + cc.head, z, cc.headR)) {
+    leaveWall(P, { out:0, up:vy }, "edge");
+    return true;
+  }
+  w.nx = nx; w.nz = nz;
+  const dx = x - pos.x, dz = z - pos.z;
+  const scale = speed / Math.max(.00001, len2(dx, dz));
+  P.vel.x = dx * scale; P.vel.z = dz * scale; P.vel.y = vy;
+  pos.x = x; pos.y = y; pos.z = z;
+  P.stepSpeed = len2(speed, vy); P.airT = 0;
+  return true;
+}
+
+// Resolve a free climb, a vertical run or a sideways run in the wall frame.
 function climb(P, h, inp) {
   const cc = P.cfg.climb, w = P.wall, pos = P.pos, city = P.city, rad = P.cfg.chestRadius;
-  const run = P.wallRun, RN = cc.run;
+  const RN = cc.run;
+  let run = P.wallRun;
   if (inp && inp.jump) {
     // off a wall run: a big leap, more the faster the run
     if (run) {
@@ -282,6 +422,27 @@ function climb(P, h, inp) {
   }
   const cl = inp && inp.climb;
   let up = cl ? clamp(cl.up || 0, -1, 1) : 0, side = cl ? clamp((cl.x || 0) * -w.nz + (cl.z || 0) * w.nx, -1, 1) : 0;
+  const strafe = cl?.strafe || 0;
+  if (run?.lateral) {
+    const wish = cl?.strafe != null ? strafe * run.axis : side;
+    if (traverse(P, h, up, wish * Math.sign(run.side))) return;
+    run = null;
+  }
+  if ((!run || run.dir > 0) && cc.traverse && canTraverse(w)) {
+    const wish = Math.abs(strafe) > Math.abs(side) ? (side ? Math.sign(side) * Math.abs(strafe) : -strafe) : side;
+    if (Math.abs(wish) > .82 && Math.abs(up) < .4) {
+      w.drive = (Math.sign(w.drive) === Math.sign(wish) ? w.drive : 0) + Math.sign(wish) * h;
+      if (Math.abs(w.drive) > cc.traverse.hold + 1e-6) {
+        // A runner can bank sideways before the upward stride ends.
+        // Keep the rising velocity and any speed already in that direction.
+        const direction = Math.sign(wish);
+        const along = -w.nz * P.vel.x + w.nx * P.vel.z;
+        startTraverse(P, direction * Math.max(cc.speed, direction * along), strafe);
+        traverse(P, h, up, Math.abs(wish));
+        return;
+      }
+    } else w.drive = 0;
+  }
   const l = len2(up, side);
   const scale = cc.speed / Math.max(1, l);
   up *= scale; side *= scale;
@@ -316,6 +477,7 @@ function climb(P, h, inp) {
   // the wall at the new chest height, straight in
   const hit = city.raycast(nx, ny + P.chest, nz, -w.nx, 0, -w.nz, rad + cc.reach, HIT);
   if (hit && Math.abs(hit.ny) < cc.wallY) {
+    w.collider = hit.collider;
     // At a corner the inward ray can hit either adjoining plane. Follow
     // the closest point of the rounded body instead of snapping by one radius.
     const radius = rad + cc.gap, probe = radius + .02;
@@ -699,8 +861,12 @@ export function step(P, h, inp) {
     const steer = -(mx * t.nx + mz * t.nz);
     const live = P.ropes.some((r, i) => r.state !== "idle" && hands?.[i]?.holding);
     if (t.into > 2 && !P.wallHit) P.wallHit = { nx:t.nx, nz:t.nz, into:t.into, age:0 };
-    if (!live && P.wallCool <= 0 && (P.onGround ? steer > .5 : t.speed < cc.brushSpeed || direct || steer > .6)) {
-      grab(P, vx, vy, vz);
+    const along = -t.nz * vx + t.nx * vz, strafe = inp?.climb?.strafe || 0;
+    const drive = -t.nz * mx + t.nx * mz;
+    const lateral = cc.traverse && !P.onGround && Math.abs(along) >= cc.traverse.enter &&
+      vy > -12 && drive * Math.sign(along) > .4 && (Math.abs(strafe) > .35 || !direct);
+    if (!live && P.wallCool <= 0 && (P.onGround ? steer > .5 : lateral || t.speed < cc.brushSpeed || direct || steer > .6)) {
+      grab(P, vx, vy, vz, lateral, strafe);
       return;
     }
   }

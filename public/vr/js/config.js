@@ -2,7 +2,7 @@
 // Plain data with no imports, so the Node tests and the page share it.
 // Units are metres and seconds. Y is up, street level is y = 0, and the lake lies to the south (+z).
 
-export const VERSION = "2.3.2";
+export const VERSION = "2.4.0";
 export const SAVE_KEY = "plungerd.vr.v1";
 export const PACKAGE_ID = "com.cottagearcade.fullswing";
 
@@ -93,6 +93,8 @@ export const CLIMB = {
   ropeOff: { out: 2, up: 2 }, // a rope fired from the wall pushes off this hard (m/s)
   regrab: 0.4, // after you leave a wall, you do not grab one for this long (s)
   // At speed, keep moving past the wall unless the approach is direct or the rider steers in.
+  // Full lateral input builds to a run. A brief coast leaves time to cast.
+  traverse: { enter: 8, hold: .5, cruise: 16, accel: 18, coast: .32, lead: 2.1 },
   brushSpeed: 8, headOn: .66, slideKeep: .96, lineLift: .46,
   head: 1.7, headR: 0.25, // the head sphere over the feet: a ceiling it meets on the way up is an overhang
   lip: 1, lipReach: 40, // under an overhang you move out to its face (found up to lipReach m out) and up lip m
@@ -270,7 +272,7 @@ export const LINES_DESKTOP = {
   tutorial: ["Hold the left mouse button.", "Swing out. Let go when the ring says GO.", "Swing again before you land.", "Hold Shift to reel in.", "Press F to yank.", "Move the mouse to look around.", "Your score is at the top of the screen.", "That green light is a clog. Look at it and swing."],
   clog: ["That's a clog. Look at it and swing.", "Press F three times to pump.", "Flushed.", "The city thanks you. Quietly."],
   king: LINES.king, splash: LINES.splash,
-  wall: ["On the wall. W and S climb, A and D go along it. Space jumps off."],
+  wall: ["On the wall. W and S climb. Hold A or D to run around corners. Click to swing off."],
 };
 // A game pad. The words fit an Xbox pad and a PlayStation pad: trigger, bumper, stick and "the bottom button".
 export const LINES_PAD = {
@@ -278,7 +280,7 @@ export const LINES_PAD = {
   tutorial: ["Hold the right trigger.", "Swing out. Let go when the ring says GO.", "Swing again before you land.", "Hold the left bumper to reel in.", "Press the right bumper to yank.", "Push the right stick to look around.", "Your score is at the top of the screen.", "That green light is a clog. Look at it and swing."],
   clog: ["That's a clog. Look at it and swing.", "Press the right bumper three times to pump.", "Flushed.", "The city thanks you. Quietly."],
   king: LINES.king, splash: LINES.splash,
-  wall: ["On the wall. Push the left stick to climb. Press the bottom button to jump off."],
+  wall: ["Push the stick sideways to run around corners. Pull a trigger to swing off."],
 };
 // Phone play: one tap swings, the rope lets go by itself, and a rope on a clog plunges by itself.
 export const LINES_PHONE = {
@@ -286,5 +288,5 @@ export const LINES_PHONE = {
   tutorial: ["Hold Swing or tap a building.", "Release on gold. Swipe up to flip or down to dive.", "Swing again before you land.", "The rope reels you in by itself.", "Tap the next building while you fly.", "Drag on the right side to look around.", "Your score is at the top of the screen.", "That green light is a clog. Tap it to plunge."],
   clog: ["That's a clog. Tap it to plunge.", "Hold on. The line pulls you through.", "Flushed.", "The city thanks you. Quietly."],
   king: LINES.king, splash: LINES.splash,
-  wall: ["On the wall. Left thumb climbs. JUMP jumps off."],
+  wall: ["On the wall. Left thumb climbs. Hold sideways to run."],
 };

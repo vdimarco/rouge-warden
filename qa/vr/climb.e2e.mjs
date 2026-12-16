@@ -192,7 +192,8 @@ try {
     const sideF = await page.evaluate(() => {
       QA.flyIn(QA.B.maxY / 2, QA.B.maxZ - 1);
       const n = Math.min(120, Math.floor(((QA.B.maxZ - QA.B.minZ - 3) / 6) * 60));
-      QA.key('KeyD', true); const F = QA.record(n); QA.key('KeyD', false); return F;
+      // A shallow stick still traverses hand over hand. Full input now runs.
+      QA.analog(.75, 0); const F = QA.record(n); QA.analog(); return F;
     });
     const side = gait(sideF);
     gaitOk(side, 'going along the wall', 3);

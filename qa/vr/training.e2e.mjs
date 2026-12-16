@@ -76,7 +76,8 @@ try {
   // look around with the mouse (the lock is faked, as the mouse tests do)
   const r4 = await page.evaluate(() => {
     G.desktop.locked = true;
-    for (let i = 0; i < 4; i++) { window.dispatchEvent(new MouseEvent('mousemove', { movementX: 150, movementY: 0 })); __t.step(1); }
+    // Keep each sample below the post-lock jump filter. The total turn is still 600 px.
+    for (let i = 0; i < 20; i++) { window.dispatchEvent(new MouseEvent('mousemove', { movementX: 30, movementY: 0 })); __t.step(1); }
     G.desktop.locked = false; __t.step(1);
     return { look: __t.done('look') };
   });
@@ -181,7 +182,7 @@ try {
     return { kind: t && t.kind, n: t && t.items.length, cardShown: getComputedStyle(card).display !== 'none' && !card.hidden, nowShown: !now.hidden && getComputedStyle(now).display !== 'none', nowText: now.textContent, nowBox: r(now), said: document.querySelector('.fs-sub').textContent, wide: document.documentElement.scrollWidth > innerWidth, tops: [...document.querySelectorAll('.fs-top .fs-pill')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => Math.round(e.getBoundingClientRect().top)) };
   });
   await ph.screenshot({ path: out + '/training-phone.png' });
-  assert(q.kind === 'touch' && q.n === 7 && !q.cardShown && q.nowShown && /gold ring/i.test(q.nowText) && q.nowBox.r <= 390 && !q.wide && Math.max(...q.tops) - Math.min(...q.tops) <= 4, 'a phone in portrait shows the training chip in the score row, which stays one row: ' + JSON.stringify(q));
+  assert(q.kind === 'touch' && q.n === 7 && !q.cardShown && q.nowShown && /Tap the right side to swing/i.test(q.nowText) && q.nowBox.r <= 390 && !q.wide && Math.max(...q.tops) - Math.min(...q.tops) <= 4, 'a phone in portrait shows the training chip in the score row, which stays one row: ' + JSON.stringify(q));
   assert.equal(q.said, LP, 'the first line on a phone is the phone tutorial line');
   assert.equal(ph.errors.length, 0, JSON.stringify(ph.errors));
   console.log('PASS a phone in portrait: the training chip in the one-row score row, the phone line said, no runtime errors');

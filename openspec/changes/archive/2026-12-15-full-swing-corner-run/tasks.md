@@ -1,0 +1,4 @@
+- [x] Keep lateral input and momentum continuous from the wall to an adjacent face.
+- [x] Match body animation, camera and real swing targets to the direction of travel.
+- [x] Explain the controls, check both directions on desktop and phones, and run the Gauntlet.
+- [x] Check the tapered line in both game modes against bright sky and dark buildings, including cast and release.

@@ -1,6 +1,5 @@
-// The easy web in the 3D scene: a world-space ink line, about 2 CSS px wide at 1280 both near the hand
-// and farther along, sagging at the start, fading over 150 ms. The paper speed lines stay on the overlay.
-// Run from the repo root: NODE_PATH=qa/browser/node_modules node qa/vr/web-line.e2e.mjs
+// Exercise the easy swing, the shaded, tapered world-space strand and its release.
+// Run from the repo root with VR_GPU=1 node qa/vr/web-line.e2e.mjs
 import { mkdir } from "node:fs/promises";
 import { newPage, open, close, checker, watchdog } from "./lib.mjs";
 
@@ -19,128 +18,148 @@ try {
   await open(page, "?nosw&skipintro");
   await page.waitForFunction(() => window.G && G.viewDone, null, { timeout: 300000 });
   await page.locator("#playFlat").click();
-  await page.waitForFunction(() => G.state === "play", null, { timeout: 120000 });
-  await page.evaluate(() => { G.renderer.setAnimationLoop(null); G.test.hold(true); G.test.settings({ verse: "off", bloom: "off" }); });
+  await page.waitForFunction(() => G.state === "play" && G.hero?.model === "glb", null, { timeout: 120000 });
 
   const shot = await page.evaluate(() => {
-    const building = G.city.colliders.find(c => c.type === "box" && c.tag === "building" && c.maxY > 100);
-    if (!building) throw Error("No real building for web fixture");
-    const spot = { x: building.minX - 35, z: (building.minZ + building.maxZ) / 2 };
-    G.test.teleport(spot.x, 40, spot.z);
-    G.rigYaw = -Math.PI / 2;
-    // The draw leans the camera and then puts it back. With the lean off, the pixels and the
-    // projection are the same camera, so a sample lands on the thread.
-    if (G.flatcam) { G.flatcam.bankOn = false; G.flatcam.shakeOn = false; G.flatcam.reset(-Math.PI / 2, -0.2); }
-    G.P.vel.x = 4; G.P.vel.y = 0; G.P.vel.z = 0; G.P.onGround = false; G.P.wall = null;
-    G.test.press(0, true);
-    let attached = false, state = "";
-    for (let n = 0; n < 20; n++) {
-      G.test.step(1 / 60, 1);
-      state = G.P.ropes[0].state;
-      if (state === "attached" && G.P.ropes[0].easy) { attached = true; break; }
-    }
-    G.test.render(1 / 60);
+    const { test, P, renderer, city, camera, flatcam } = G;
+    renderer.setAnimationLoop(null);
+    test.hold(true);
+    test.settings({ verse: "off", bloom: "off", cue: false });
+    G.game.skipTutorial();
+    test.step(1 / 60, 20);
+    // Fire from the avenue at the marked tower, allowing easy aim to pick the contact.
+    const ring = city.goldRing;
+    const tower = city.colliders.find(c => c.type === "box" && c.tag === "building" &&
+      c.minX === ring.x && ring.z > c.minZ && ring.z < c.maxZ && ring.y < c.maxY);
+    if (!tower) throw Error("Missing gold-ring tower");
+    const z = (tower.minZ + tower.maxZ) / 2;
+    test.teleport(tower.minX - 26, ring.y - 7, z);
+    test.face(tower.minX, z);
+    flatcam.shakeOn = flatcam.bankOn = false;
+    flatcam.reset(G.rigYaw, -.2);
+    Object.assign(P.vel, { x: 4, y: 0, z: 0 });
+    test.step(1 / 60, 2); // Let the camera and hand effects catch up after teleporting.
+    test.press(0, true);
+    const r = P.ropes[0];
+    for (let i = 0; i < 20 && r.state !== "attached"; i++) test.step(1 / 60, 1);
+    // A slight side view exposes the bow and keeps both ends in frame.
+    G.rigYaw += .18;
+    flatcam.reset(G.rigYaw, .21);
+    test.step(1 / 60, 5);
     const mesh = G.scene.getObjectByName("easyWeb");
+    if (!mesh?.visible || !mesh.count) throw Error("Missing strand on " + r.state + " rope");
+    const a = r.anchor;
+    const gap = Math.max(tower.minX - a.x, a.x - tower.maxX, tower.minY - a.y,
+      a.y - tower.maxY, tower.minZ - a.z, a.z - tower.maxZ);
+
+    // Compare two renders of the exact same pose. This excludes the wall, shadows
+    // and hero from the count even where their colors match the strand.
+    const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    const pixels = () => {
+      test.render(0);
+      const data = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return data;
+    };
+    mesh.visible = false;
+    const bare = pixels();
+    mesh.visible = true;
+    const shown = pixels();
+    camera.updateMatrixWorld(true);
+    const matrix = mesh.instanceMatrix.array;
+    const points = [];
+    for (let i = 0; i <= mesh.count; i++) {
+      // Each instance stores its start and span in the fourth and second columns.
+      const at = 16 * Math.min(i, mesh.count - 1);
+      const pos = camera.position.clone().fromArray(matrix, at + 12);
+      if (i === mesh.count) pos.add(camera.position.clone().fromArray(matrix, at + 4));
+      const v = pos.clone().project(camera);
+      const t = i === mesh.count ? 1 : matrix[at + 3];
+      points.push({ x: (v.x + 1) * innerWidth / 2, y: (v.y + 1) * innerHeight / 2, pos, t });
+    }
+    const first = points[0], last = points.at(-1);
+    const dx = last.x - first.x, dy = last.y - first.y;
+    // Measure the actual bend relative to the world-space chord. The same bow
+    // can cover very different pixel distances as the chase camera turns.
+    const sag = Math.max(...points.map(p => p.pos.distanceTo(first.pos.clone().lerp(last.pos, p.t))));
+    const sagPx = Math.max(...points.map(p => Math.sign(dx) *
+      ((p.x - first.x) * dy - (p.y - first.y) * dx) / Math.hypot(dx, dy)));
+    const near = { rows: 0, width: 0 }, far = { rows: 0, width: 0 };
+    let rows = 0, visible = 0, pearl = 0, shaded = 0;
+    const sx = w / innerWidth, sy = h / innerHeight;
+    for (let i = 1; i < points.length; i++) {
+      const p = points[i - 1], q = points[i];
+      if (p.t < .02 || q.t > .95) continue; // Skip the wrist and the contact.
+      const group = q.t <= .2 ? near : p.t >= .55 ? far : null;
+      const slope = (q.x - p.x) / (q.y - p.y);
+      // One profile per framebuffer row, projected onto the local normal in CSS pixels.
+      for (let y = Math.ceil(p.y * sy - .5); y + .5 < q.y * sy; y++) {
+        const x = Math.floor((p.x + ((y + .5) / sy - p.y) * slope) * sx);
+        let count = 0, light = false, dark = false;
+        for (let j = -Math.ceil(4 * sx); j <= Math.ceil(4 * sx); j++) {
+          const k = 4 * (y * w + x + j);
+          const red = shown[k], green = shown[k + 1], blue = shown[k + 2];
+          if (Math.max(Math.abs(red - bare[k]), Math.abs(green - bare[k + 1]), Math.abs(blue - bare[k + 2])) < 20) continue;
+          count++;
+          if (red > 130 && green > 155 && blue > 165 && blue >= red - 30) light = true;
+          if (Math.max(red, green, blue) < 145) dark = true;
+        }
+        rows++;
+        if (count) visible++;
+        if (light) pearl++;
+        if (light && dark) shaded++;
+        if (group) {
+          group.rows++;
+          group.width += count / (sx * Math.hypot(1, slope));
+        }
+      }
+    }
+    for (const g of [near, far]) g.width /= g.rows;
     const cv = document.getElementById("webLine");
-    const hand = G.hero.hand(0);
-    const r = G.P.ropes[0];
-    const A = r.anchor;
-    G.camera.updateMatrixWorld(true);
-    const glc = G.renderer.getContext();
-    const bw = glc.drawingBufferWidth, bh = glc.drawingBufferHeight;
-    const sx = bw / innerWidth, sy = bh / innerHeight;
-    const buf = new Uint8Array(4);
-    const read = (x, y) => {
-      const px = Math.max(0, Math.min(bw - 1, Math.round(x * sx)));
-      const py = Math.max(0, Math.min(bh - 1, Math.round(bh - 1 - y * sy)));
-      glc.readPixels(px, py, 1, 1, glc.RGBA, glc.UNSIGNED_BYTE, buf);
-      return [buf[0], buf[1], buf[2]];
-    };
-    const scratch = G.camera.position.clone();
-    const proj = (x, y, z) => {
-      const v = scratch.set(x, y, z).project(G.camera);
-      return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - v.y * 0.5) * innerHeight, behind: v.z > 1 };
-    };
-    // The drawn segments, not a second copy of the sag formula. Each instance is a unit cylinder
-    // standing on its start, so local y = 0.5 is the middle of that piece of web.
-    const segs = [];
-    if (mesh && mesh.count > 0) {
-      const M = new mesh.matrix.constructor();
-      for (let i = 0; i < mesh.count; i++) {
-        mesh.getMatrixAt(i, M);
-        const e = M.elements;
-        const wx = e[4] * 0.5 + e[12], wy = e[5] * 0.5 + e[13], wz = e[6] * 0.5 + e[14];
-        segs.push({ p: proj(wx, wy, wz), dist: Math.hypot(wx - G.camera.position.x, wy - G.camera.position.y, wz - G.camera.position.z) });
-      }
-    }
-    const widthAt = (i) => {
-      const p = segs[i].p, q = segs[Math.min(segs.length - 1, i + 1)].p;
-      if (p.behind || p.x < 6 || p.y < 6 || p.x > innerWidth - 6 || p.y > innerHeight - 6) return { onScreen: false, p, dist: segs[i].dist };
-      let tx = q.x - p.x, ty = q.y - p.y, tl = Math.hypot(tx, ty) || 1;
-      tx /= tl; ty /= tl;
-      let center = null, best = 1e9, width = 0, run = 0;
-      for (let s = -12; s <= 12; s++) {
-        const c = read(p.x - ty * s, p.y + tx * s);
-        const d = Math.hypot(c[0] - 43, c[1] - 42, c[2] - 51);
-        const on = d < 22;
-        if (on) { run++; width = Math.max(width, run); } else run = 0;
-        if (d < best) { best = d; center = c; }
-      }
-      return { onScreen: true, width, center, inkD: best, p, dist: segs[i].dist };
-    };
-    const hits = [];
-    for (let i = 0; i < segs.length; i++) {
-      const m = widthAt(i);
-      if (m.onScreen && m.width >= 1 && m.width <= 4 && m.inkD < 22) hits.push({ onScreen: true, width: m.width, center: m.center, inkD: +m.inkD.toFixed(1), dist: +m.dist.toFixed(2), y: +m.p.y.toFixed(1) });
-    }
-    const near = hits[0] || { onScreen: false, width: 0, center: null, dist: 0 };
-    const far = hits.length > 1 ? hits[hits.length - 1] : { onScreen: false, width: 0, center: null, dist: 0 };
-    // The sag the player sees: how far the on-screen line leaves the straight chord through its own ends.
-    const shown = segs.filter((s) => !s.p.behind && s.p.x > 4 && s.p.y > 4 && s.p.x < innerWidth - 4 && s.p.y < innerHeight - 4);
-    let sagPx = 0;
-    if (shown.length >= 3) {
-      const a = shown[0].p, b = shown[shown.length - 1].p;
-      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
-      let nx = -dy / len, ny = dx / len;
-      if (ny < 0) { nx = -nx; ny = -ny; }
-      for (let i = 1; i < shown.length - 1; i++) {
-        const p = shown[i].p;
-        sagPx = Math.max(sagPx, (p.x - a.x) * nx + (p.y - a.y) * ny);
-      }
-    }
     return {
-      spot, attached, state, easy: !!r.easy, tag: r.target?.tag, tension: r.tension, offscreen: !!(window.__test && window.__test.swing && window.__test.swing.anchor.offscreen),
-      mesh: mesh ? { visible: mesh.visible, count: mesh.count, name: mesh.name } : null,
-      canvasHidden: !cv || cv.hidden,
-      near, far, hits: hits.length, sagPx, speed: Math.hypot(G.P.vel.x, G.P.vel.y, G.P.vel.z),
+      attached: r.state === "attached" && r.easy,
+      supported: r.target?.tag === "building" && r.target.id === tower.id && Math.abs(gap) < .01,
+      framed: points.every(p => p.x > 5 && p.x < innerWidth - 5 && p.y > 5 && p.y < innerHeight - 5),
+      canvasHidden: !cv || cv.hidden, speed: Math.hypot(P.vel.x, P.vel.y, P.vel.z),
+      reach: last.pos.distanceTo(a), rows, visible, pearl, shaded, sag, sagPx, near, far,
     };
   });
-  console.log("INFO web-line", JSON.stringify({ near: shot.near, far: shot.far, hits: shot.hits, sagPx: shot.sagPx, speed: shot.speed, mesh: shot.mesh, offscreen: shot.offscreen, canvasHidden: shot.canvasHidden, tension: shot.tension }));
+  console.log("INFO web-line", JSON.stringify(shot));
   await page.screenshot({ path: out + "/web-line-1280.png" });
+
   const fade = await page.evaluate(() => {
-    G.test.press(0, false);
+    const mesh = G.scene.getObjectByName("easyWeb"), m = mesh.instanceMatrix.array;
+    const anchor = G.camera.position.clone().copy(G.P.ropes[0].anchor);
+    const point = anchor.clone(), span = point.fromArray(m, 12).distanceTo(anchor);
     const trace = [];
-    for (let i = 0; i < 14; i++) {
+    G.test.press(0, false);
+    for (let i = 1; i <= 10; i++) {
       G.test.step(1 / 60, 1);
-      const m = G.scene.getObjectByName("easyWeb");
-      trace.push({ i, st: G.P.ropes[0].state, n: m ? m.count : -1, f: m && m.userData.fade, v: !!(m && m.visible) });
+      if (!mesh.visible || !mesh.count) continue;
+      const k = 16 * (mesh.count - 1);
+      const end = point.fromArray(m, k + 12).add(anchor.clone().fromArray(m, k + 4));
+      const gap = end.distanceTo(anchor);
+      const remaining = point.fromArray(m, 12).distanceTo(anchor) / span;
+      trace.push({ i, gap, remaining, alpha: mesh.geometry.attributes.aFade.getX(0) });
     }
-    const mid = trace[3], end = trace[trace.length - 1];
-    return { trace, fadeCount: mid ? mid.n : 0, goneCount: end ? end.n : -1, goneVisible: !!(end && end.v) };
+    return { trace, idle: G.P.ropes[0].state === "idle", gone: !mesh.visible && !mesh.count };
   });
   console.log("INFO web-fade", JSON.stringify(fade));
 
-  check(shot.attached && shot.easy, "the easy web attaches in the 3D scene", shot);
-  check(shot.mesh && shot.mesh.visible && shot.mesh.count > 0 && shot.mesh.name === "easyWeb", "the web is the world-space mesh, not a screen stroke", shot.mesh);
-  check(shot.canvasHidden || shot.speed > 12, "the overlay stays hidden until the paper speed lines come on", { hidden: shot.canvasHidden, speed: shot.speed });
-  check(shot.tag === "building", "the web attaches to a real building", shot.tag);
-  check(shot.near.onScreen && shot.near.width >= 1 && shot.near.width <= 5, "near the hand the line is about 2 px (" + (shot.near.width) + ")", shot.near);
-  check(shot.far.onScreen && shot.far.width >= 1 && shot.far.width <= 5, "farther along, the line is still about 2 px (" + (shot.far.width) + ")", shot.far);
-  check(shot.near.onScreen && shot.far.onScreen && Math.abs(shot.near.width - shot.far.width) <= 2, "the width does not change with distance", { near: shot.near.width, far: shot.far.width });
-  check(shot.sagPx > 8 && shot.sagPx < 28, "the line sags about 16 px at the start (" + shot.sagPx.toFixed(1) + ")", shot.sagPx);
-  const nearInk = shot.near.center && Math.hypot(shot.near.center[0] - 43, shot.near.center[1] - 42, shot.near.center[2] - 51) < 36;
-  check(nearInk, "the line is ink #2B2A33", shot.near.center);
-  check(fade.fadeCount > 0 && (fade.goneCount === 0 || !fade.goneVisible), "the line is still out 4 frames after release and gone after 150 ms", fade);
+  check(shot.attached && shot.supported && shot.reach < .002, "easy swing reaches the actual tower face", shot);
+  check(shot.canvasHidden || shot.speed > 12, "the overlay stays hidden until the paper speed lines come on", shot);
+  check(shot.framed && shot.rows > 150 && shot.visible > .95 * shot.rows, "a continuous strand is visible in the 3D scene", shot);
+  check(shot.pearl > .7 * shot.rows && shot.shaded > .25 * shot.rows, "the strand has a pearl core and shaded rim", shot);
+  const { near, far } = shot;
+  check(near.rows > 30 && far.rows > 15 && near.width < 3.6 && far.width > 1.1 && near.width > far.width + .15,
+    "the strand tapers from wrist to building in CSS pixels", { near, far });
+  check(shot.sag > .1 && shot.sag < 1 && shot.sagPx > 1, "the initial bow is visible and under a metre", shot);
+  const { trace } = fade;
+  check(fade.idle && trace.length === 8 && trace.every((s, j) => s.i === j + 1 && s.gap < .002),
+    "the released strand stays pinned to the building", fade);
+  check(trace.length === 8 && fade.gone && trace.at(-1).remaining < .1 && trace.every((s, j) =>
+    s.remaining < (trace[j - 1]?.remaining ?? 1) && s.alpha < (trace[j - 1]?.alpha ?? 1)),
+    "the free end retracts and fades over 150 ms", fade);
   check(page.errors.length === 0, "no page errors", page.errors);
 } finally {
   await close();
