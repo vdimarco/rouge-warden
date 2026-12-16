@@ -817,7 +817,7 @@ function placeHack(s, fr, vp) {
   if (portrait) sole -= Math.max(0, -Math.cos(yr)) * 1.5;
   const yTop = yForNdc(vp, x, z, 1 - 2 * (top - 1) / artH);
   const yBot = yForNdc(vp, x, z, 1 - 2 * sole / artH);
-  const aTop = 1 - 5 / 32, aBot = 1 - 29 / 32;
+  const aBot = 1 - 26.4 / 32, aTop = 1 - 5 / 32;
   const scale = Math.max(0.05, (yTop - yBot) / ((aTop - aBot) * 32 * px));
   const wide = portrait ? 0.9 : 1.15;
   s.hx = 12 * px * scale * wide;
@@ -833,12 +833,12 @@ function stackKey() {
   if (pose === "run" || (pose !== "idle" && moving)) return "runner_stack_run_" + (Math.floor(time * 8) % 2);
   return "runner_stack_idle";
 }
-function pushStack(runner) {
+function pushStack(runner, shadowOnly) {
   const fr = world.frames[stackKey()];
   const px = (TILE / 16) * RUNNER_SCALE;
   const x = player.x * TILE;
   const z = player.y * TILE;
-  for (let i = 0; i < STACK_N; i++) {
+  for (let i = shadowOnly ? SHADOW_SLICE : 0; i < STACK_N; i += shadowOnly ? STACK_N : 1) {
     const s = stackSlots[i];
     const x0 = fr.x + i * 12;
     s.x = x;
@@ -852,7 +852,7 @@ function pushStack(runner) {
     s.uv[3] = 1 - fr.y / 1024;
     // 0 at the feet, 1 at the hood: the shader shades the low slices so the stack has volume.
     s.sign = i / (STACK_N - 1);
-    runner.push(s);
+    if (!shadowOnly) runner.push(s);
   }
   const top = stackSlots[SHADOW_SLICE];
   const sh = shadowSlot;
@@ -863,6 +863,7 @@ function pushStack(runner) {
   sh.hx = top.hx * 1.15;
   sh.hz = top.hz * 1.15;
   sh.uv = top.uv;
+  sh.sign = shadowOnly ? -2 : -1;
   runner.push(sh);
 }
 const lids = new Map();
@@ -1102,7 +1103,8 @@ function scene() {
       rest.push(ringSlot);
     }
   }
-  if (!flatPose() && !hideRunner) pushStack(runner);
+  if (!hideRunner && !flatPose()) pushStack(runner);
+  else if (!hideRunner && runName === "runner_hack") pushStack(runner, 1);
   // Searchlight pools for the clean look: x, y in tiles, the catch radius, and how red the meter has it.
   const spots = new Float32Array(16);
   let spotN = 0;
