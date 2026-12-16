@@ -44,7 +44,7 @@ void main() {
   vOrient = i2.w;
   vCorner = aC;
   gl_Position = uVP * vec4(vW, 1.0);
-  if (abs(i2.y - 1.0) < 0.25 && upright < 0.5) gl_Position.z -= 0.02 * gl_Position.w;
+  if (abs(i2.y - 1.0) < 0.25) gl_Position.z -= (i2.z < -1.5 ? 0.012 : 0.02) * gl_Position.w;
 }`;
 
 const FRAG = `#version 300 es
@@ -306,7 +306,7 @@ void main() {
   // halo on the 12x10 cells stacks into a solid sign-coloured fill, so transparent texels discard.
   if (runner > 0.5 && vSign < -0.5) {
     if (t.a < 0.5) discard;
-    o = vec4(vec3(18.0, 18.0, 26.0) / 255.0, 1.0);
+    o = vSign < -1.5 ? vec4((vCorner.y < 0.32 ? vec3(22.0, 22.0, 29.0) : vec3(23.0, 23.0, 30.0)) / 255.0, 1.0) : vec4(vec3(18.0, 18.0, 26.0) / 255.0, 1.0);
     return;
   }
   if (t.a < 0.5) discard;
@@ -337,13 +337,10 @@ void main() {
     if (vOrient < 0.5) col *= mix(0.86, 1.0, smoothstep(0.0, 0.5, vSign));
     if (vOrient > 0.5 && vUV.x > 0.186 && vUV.x < 0.212 && vUV.y > 0.702 && vUV.y < 0.735) {
       if (vUV.x < 0.1924 || vUV.x >= 0.2041) discard;
-      // Hood only, narrowed to idle's dome. vSign above 1.5 is landscape.
-      if (vUV.y > 0.7217 && abs(vUV.x - 0.19775) > 0.004395 * (vSign > 1.5 ? 0.8 : vSign > 0.5 ? 0.87 : 0.96)) discard;
+      if (vUV.y > 0.7217 && abs(vUV.x - 0.19775) > 0.004395 * (vSign > 1.5 ? 0.714 : vSign > 0.5 ? 0.776 : 0.856)) discard;
       bool skin = abs(col.r - 0.753) < 0.06 && abs(col.g - 0.541) < 0.06 && abs(col.b - 0.416) < 0.06;
       bool cyan = col.g > 0.6 && col.b > 0.6 && col.r < 0.45;
       bool shoe = col.r < 0.16 && col.g < 0.16 && col.b < 0.2;
-      // Yaw 270 only: drop the bottom shoe row and the rim on it. 0.7 is 390, above 2.5 is 1280.
-      if (vSign > 0.55 && vSign < 0.85 && vUV.y < 0.712 || vSign > 2.5 && vUV.y < 0.710) discard;
       if (shoe) col = vec3(66.0, 64.0, 73.0) / 255.0;
       else if (vUV.y < 0.7217 && !skin && !cyan) {
         float du = 1.0 / 1024.0;

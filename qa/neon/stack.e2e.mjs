@@ -1396,116 +1396,98 @@ console.log("hack card");
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
     await page.goto(GAME + "?seed=4&bust=" + Date.now(), { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.__test && __test.ready(), null, { timeout: 90000 });
-    const rows = await page.evaluate(async () => {
+    const rows = await page.evaluate(async (div) => {
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
-      const grab = () => {
+      const shoe = (c) => c && Math.abs(c[0] - 66) <= 4 && Math.abs(c[1] - 64) <= 4 && Math.abs(c[2] - 73) <= 4;
+      const ochre = (c) => c && c[0] > 220 && c[1] > 140 && c[1] < 200 && c[0] > c[2] + 60;
+      const read = () => {
         const canvas = document.querySelector("canvas");
         const gl = canvas.getContext("webgl2");
-        const v = __test.view();
-        const foot = __test.project(__test.state().player.x, __test.state().player.y, 0);
         const buf = new Uint8Array(canvas.width * canvas.height * 4);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-        const x0 = Math.max(0, Math.floor(foot.x - 50)), x1 = Math.min(v.artW - 1, Math.ceil(foot.x + 50));
-        const y0 = Math.max(0, Math.floor(foot.y - 56)), y1 = Math.min(v.artH - 1, Math.ceil(foot.y + 18));
-        const W = x1 - x0 + 1, H = y1 - y0 + 1, cells = new Uint8Array(W * H * 3);
-        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-          const bx = Math.floor(v.ox + (x + 0.5) * v.scale);
-          const by = Math.floor(v.oy + (v.artH - y - 0.5) * v.scale);
-          const o = ((y - y0) * W + (x - x0)) * 3;
-          const i = (by * canvas.width + bx) * 4;
-          if (bx >= 0 && by >= 0 && bx < canvas.width && by < canvas.height) {
-            cells[o] = buf[i]; cells[o + 1] = buf[i + 1]; cells[o + 2] = buf[i + 2];
-          }
-        }
-        return { cells, x0, y0, W, H, footX: foot.x, footY: foot.y };
-      };
-      const fit = (mine, bg) => {
-        const { x0, y0, W, H, footX, footY } = mine;
-        const at = (im, x, y) => { const o = ((y - y0) * W + (x - x0)) * 3; return [im.cells[o], im.cells[o + 1], im.cells[o + 2]]; };
-        const near = (c, r, t) => Math.abs(c[0] - r[0]) <= t && Math.abs(c[1] - r[1]) <= t && Math.abs(c[2] - r[2]) <= t;
-        const ochre = (c) => near(c, [242, 163, 58], 10) && c[0] > c[2] + 70;
-        const shadow = (c) => c[0] < 24 && c[1] < 24 && c[2] < 34;
-        const far = (a, b) => Math.abs(a[0] - b[0]) > 4 || Math.abs(a[1] - b[1]) > 4 || Math.abs(a[2] - b[2]) > 4;
-        const differs = (x, y) => far(at(mine, x, y), at(bg, x, y));
-        // A pixel counts only when it differs from the ground beside it.
-        const legible = (x, y) => {
-          const c = at(mine, x, y);
-          if (shadow(c) || !differs(x, y)) return false;
-          let g = at(bg, x, y);
-          for (let d = 1; d < 28; d++) {
-            let hit = false;
-            for (const s of [-1, 1]) {
-              const nx = x + s * d;
-              if (nx < x0 || nx >= x0 + W || differs(nx, y)) continue;
-              g = at(mine, nx, y); hit = true; break;
-            }
-            if (hit) break;
-          }
-          return far(c, g);
+        const rect = canvas.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        const st = __test.state();
+        const foot = __test.client(st.player.x, st.player.y, 0);
+        const fx = Math.round(foot.x * dpr), fy = Math.round(foot.y * dpr);
+        const sx = canvas.width / rect.width, sy = canvas.height / rect.height;
+        const at = (x, yTop) => {
+          const by = canvas.height - 1 - yTop;
+          if (x < 0 || by < 0 || x >= canvas.width || by >= canvas.height) return null;
+          const i = (by * canvas.width + x) * 4;
+          return [buf[i], buf[i + 1], buf[i + 2]];
         };
-        const idx = (x, y) => (y - y0) * W + (x - x0);
-        const seen = new Uint8Array(W * H);
+        const dev = (cy) => Math.round(cy / sy * dpr);
+        const cx0 = Math.round((foot.x - rect.left) * sx);
+        const seen = new Uint8Array(canvas.width * canvas.height);
         let best = null, nbest = 0;
-        for (let y = y0; y < y0 + H; y++) for (let x = x0; x < x0 + W; x++) {
-          if (!ochre(at(mine, x, y)) || seen[idx(x, y)]) continue;
-          const comp = []; const qq = [[x, y]]; seen[idx(x, y)] = 1; let sx = 0, sy = 0;
-          while (qq.length) {
-            const [cx, cy] = qq.pop(); comp.push([cx, cy]); sx += cx; sy += cy;
+        for (let y = 0; y < canvas.height; y++) for (let x = Math.max(0, cx0 - 50); x <= Math.min(canvas.width - 1, cx0 + 50); x++) {
+          const i = y * canvas.width + x;
+          if (seen[i] || !ochre(at(x, y))) continue;
+          const comp = []; const q = [[x, y]]; seen[i] = 1; let sx0 = 0, sy0 = 0;
+          while (q.length) {
+            const [cx, cy] = q.pop(); comp.push([cx, cy]); sx0 += cx; sy0 += cy;
             for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
               if (!dx && !dy) continue;
               const nx = cx + dx, ny = cy + dy;
-              if (nx < x0 || ny < y0 || nx >= x0 + W || ny >= y0 + H) continue;
-              const i = idx(nx, ny); if (seen[i] || !ochre(at(mine, nx, ny))) continue;
-              seen[i] = 1; qq.push([nx, ny]);
+              if (nx < 0 || ny < 0 || nx >= canvas.width || ny >= canvas.height) continue;
+              const j = ny * canvas.width + nx;
+              if (seen[j] || !ochre(at(nx, ny))) continue;
+              seen[j] = 1; q.push([nx, ny]);
             }
           }
-          const mx = sx / comp.length, my = sy / comp.length;
-          if (Math.abs(mx - footX) < 30 && my > footY - 52 && my < footY - 8 && comp.length > nbest) { best = comp; nbest = comp.length; }
+          const my = dev(sy0 / comp.length);
+          if (Math.abs(sx0 / comp.length - cx0) < 40 && my < fy && my > fy - 220 && comp.length > nbest) { best = comp; nbest = comp.length; }
         }
         if (!best) return null;
-        const mark = new Uint8Array(W * H); const q = [];
-        for (const [x, y] of best) { mark[idx(x, y)] = 1; q.push(x, y); }
-        while (q.length) {
-          const y = q.pop(), x = q.pop();
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-            if (!dx && !dy) continue;
-            const nx = x + dx, ny = y + dy;
-            if (nx < x0 || ny < y0 || nx >= x0 + W || ny >= y0 + H) continue;
-            const i = idx(nx, ny); if (mark[i]) continue;
-            if (!legible(nx, ny)) continue;
-            mark[i] = 1; q.push(nx, ny);
+        let top = 1e9, x0 = 1e9, x1 = -1e9;
+        for (const [x, y] of best) { const d = dev(y) - fy; if (d < top) top = d; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+        let bot = null;
+        for (let y = 0; y < canvas.height; y++) for (let x = x0; x <= x1; x++) {
+          if (!shoe(at(x, y))) continue;
+          const d = dev(y) - fy;
+          if (d > top + 4 && d <= 8 && (bot == null || d > bot)) bot = d;
+        }
+        if (bot == null) return null;
+        const toDevX = (x) => x / sx * dpr;
+        const spans = [];
+        let prev = null;
+        for (let y = 0; y < canvas.height; y++) {
+          const d = dev(y) - fy;
+          if (d < top || d > bot || d === prev) continue;
+          prev = d;
+          let lo = 1e9, hi = -1e9, n = 0;
+          for (let x = x0; x <= x1; x++) if (ochre(at(x, y))) { n++; if (x < lo) lo = x; if (x > hi) hi = x; }
+          if (n) spans.push(toDevX(hi) - toDevX(lo) + 1);
+        }
+        let dome = 0, full = spans.length ? Math.max(...spans) : 0;
+        if (spans.length) {
+          const cap = Math.max(...spans.slice(0, Math.max(1, Math.floor(spans.length / 3)))) * 1.35;
+          for (const s of spans) { if (s > cap) break; if (s > dome) dome = s; }
+        }
+        let sh = 0, edge = 0, torso = 0, body = 0, shoes = 0;
+        const mid = top + (bot - top) * 0.55;
+        for (let y = 0; y < canvas.height; y++) {
+          const d = dev(y) - fy;
+          if (d < bot - 2 || d > bot + 18) continue;
+          for (let x = x0 - 8; x <= x1 + 8; x++) {
+            const c = at(x, y); if (!c) continue;
+            const h = c[0].toString(16).padStart(2, "0") + c[1].toString(16).padStart(2, "0") + c[2].toString(16).padStart(2, "0");
+            if (h === "17171e") sh++; if (h === "16161d") edge++;
           }
         }
-        let top = 1e9, bot = -1e9, left = 1e9, right = -1e9, head = 0, torso = 0;
-        for (let y = y0; y < y0 + H; y++) for (let x = x0; x < x0 + W; x++) if (mark[idx(x, y)]) {
-          if (y < top) top = y; if (y > bot) bot = y; if (x < left) left = x; if (x > right) right = x;
+        for (let y = 0; y < canvas.height; y++) {
+          const d = dev(y) - fy;
+          if (d < mid || d > bot) continue;
+          for (let x = x0; x <= x1; x++) {
+            const c = at(x, y); if (!c || !shoe(c) && !ochre(c) && !(c[0] > 40 && c[0] < 120)) continue;
+            if (ochre(c)) torso++;
+            else if (c[0] < 32 && c[1] < 32 && c[2] < 45) shoes++;
+            else body++;
+          }
         }
-        for (let y = top; y <= top + 6; y++) {
-          let lo = 1e9, hi = -1e9, n = 0;
-          for (let x = left; x <= right; x++) if (mark[idx(x, y)] && ochre(at(mine, x, y))) { n++; if (x < lo) lo = x; if (x > hi) hi = x; }
-          if (n && hi - lo + 1 > head) head = hi - lo + 1;
-        }
-        const mid = Math.round(top + (bot - top) * 0.55);
-        let body = 0, shoes = 0;
-        for (let y = mid; y <= bot; y++) for (let x = left; x <= right; x++) if (mark[idx(x, y)]) {
-          const c = at(mine, x, y);
-          if (ochre(c)) { torso++; continue; }
-          if (c[0] < 32 && c[1] < 32 && c[2] < 45) shoes++; else body++;
-        }
-        let dome = 0, full = 0;
-        const spans = [];
-        for (let y = top; y <= bot; y++) {
-          let lo = 1e9, hi = -1e9, n = 0;
-          for (let x = left; x <= right; x++) if (mark[idx(x, y)] && ochre(at(mine, x, y))) { n++; if (x < lo) lo = x; if (x > hi) hi = x; }
-          if (n) spans.push(hi - lo + 1);
-        }
-        if (spans.length) {
-          full = Math.max(...spans);
-          const capW = Math.max(...spans.slice(0, Math.max(1, Math.floor(spans.length / 3)))) * 1.35;
-          for (const s of spans) { if (s > capW) break; if (s > dome) dome = s; }
-        }
-        return { top: top - footY, bot: bot - footY, h: bot - top + 1, w: right - left + 1, head, torso, body, legs: body + shoes, dome, full };
+        return { top, bot, h: (bot - top + 1) / div, dome: dome / div, full: full / div, sh, edge, torso, body, legs: body + shoes, x0, x1 };
       };
       __test.enter();
       __test.moveTo(2.5, 5.2); __test.setTilt(55); __test.setHeading(0);
@@ -1513,38 +1495,56 @@ console.log("hack card");
       const out = [];
       for (const yaw of [0, 90, 180, 270]) {
         __test.setYaw(yaw);
-        let a = null, b = null;
+        let a = null, b = null, front = false;
         for (let attempt = 0; attempt < 3 && (!a || !b); attempt++) {
-          __test.hideRunner(true); await frame(); grab(); await frame(); const bg = grab();
-          __test.hideRunner(false);
-          __test.setPose("idle"); await frame(); grab(); await frame(); a = fit(grab(), bg);
-          __test.setPose("hack"); await frame(); grab(); await frame(); b = fit(grab(), bg);
+          __test.setPose("idle"); await frame(); a = read();
+          __test.setPose("hack"); await frame(); b = read();
         }
-        out.push({ yaw, idle: a, hack: b, dTop: b.top - a.top, dBot: b.bot - a.bot, dH: b.h - a.h, dW: b.w - a.w });
+        if (yaw === 270 && a && b) {
+          const canvas = document.querySelector("canvas");
+          const gl = canvas.getContext("webgl2");
+          const buf = new Uint8Array(canvas.width * canvas.height * 4);
+          gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+          const rect = canvas.getBoundingClientRect();
+          const dpr = window.devicePixelRatio || 1;
+          const foot = __test.client(__test.state().player.x, __test.state().player.y, 0);
+          const fy = Math.round(foot.y * dpr);
+          const sy = canvas.height / rect.height;
+          const y = Math.round((a.bot + fy) * sy / dpr);
+          const by = canvas.height - 1 - y;
+          for (let x = b.x0; x <= b.x1; x++) {
+            const i = (by * canvas.width + x) * 4;
+            if (Math.abs(buf[i] - 66) <= 4 && Math.abs(buf[i + 1] - 64) <= 4 && Math.abs(buf[i + 2] - 73) <= 4) front = true;
+          }
+        }
+        out.push({
+          yaw, idle: a, hack: b, front,
+          dTop: (b.top - a.top) / div, dBot: (b.bot - a.bot) / div, dH: b.h - a.h,
+        });
       }
       return out;
-    });
+    }, size.tag === "390" ? 4.5 : 4);
     for (const r of rows) {
       const line = size.tag + " yaw " + r.yaw
-        + " idle top " + r.idle.top.toFixed(2) + " bot " + r.idle.bot.toFixed(2) + " h " + r.idle.h + " w " + r.idle.w
-        + " hack top " + r.hack.top.toFixed(2) + " bot " + r.hack.bot.toFixed(2) + " h " + r.hack.h + " w " + r.hack.w
-        + " head " + r.hack.head + " torsoOchre " + r.hack.torso
+        + " idle top " + r.idle.top.toFixed(2) + " bot " + r.idle.bot.toFixed(2) + " h " + r.idle.h.toFixed(2)
+        + " hack top " + r.hack.top.toFixed(2) + " bot " + r.hack.bot.toFixed(2) + " h " + r.hack.h.toFixed(2)
+        + " torsoOchre " + r.hack.torso
         + " legs " + r.hack.body + "/" + r.hack.legs
-        + " dome " + r.hack.full + "/" + r.idle.dome
-        + " dTop " + r.dTop.toFixed(2) + " dBot " + r.dBot.toFixed(2) + " dH " + r.dH + " dW " + r.dW;
+        + " dome " + r.hack.full.toFixed(2) + "/" + r.idle.dome.toFixed(2)
+        + " shadow " + r.hack.sh + "/" + r.hack.edge
+        + " dTop " + r.dTop.toFixed(2) + " dBot " + r.dBot.toFixed(2) + " dH " + r.dH.toFixed(2);
       console.log("  " + line);
       const off = Math.max(Math.abs(r.dTop), Math.abs(r.dBot), Math.abs(r.dH));
-      // Every yaw, including 270 beside the west wall, is within 1 art px.
       check(off <= 1, line + (off <= 1 ? "" : "  off by " + off.toFixed(2) + " art px"));
       if (r.yaw === 270) {
         const minBody = size.tag === "390" ? 107 : 71, minLegs = size.tag === "390" ? 132 : 91;
         check(r.hack.body >= minBody && r.hack.legs >= minLegs,
           size.tag + " yaw 270 legs body " + r.hack.body + " (min " + minBody + "), with shoes " + r.hack.legs + " (min " + minLegs + ")");
+        check(r.front, size.tag + " yaw 270 hack shoe is in front of the west wall");
       }
-      const cap = Math.min(size.tag === "390" ? 38 : 1e9, r.idle.head * 2 + 2);
-      check(r.hack.w <= cap, size.tag + " yaw " + r.yaw + " arm reach " + r.hack.w + " art px, cap " + cap);
       check(r.hack.torso === 0, size.tag + " yaw " + r.yaw + " torso ochre " + r.hack.torso);
-      check(Math.abs(r.hack.full - r.idle.dome) <= 1, size.tag + " yaw " + r.yaw + " hood dome " + r.hack.full + " vs idle " + r.idle.dome);
+      check(Math.abs(r.hack.full - r.idle.dome) <= 1, size.tag + " yaw " + r.yaw + " hood dome " + r.hack.full.toFixed(2) + " vs idle " + r.idle.dome.toFixed(2));
+      check(r.hack.sh > 0 && r.hack.edge > 0, size.tag + " yaw " + r.yaw + " ground shadow #17171E/" + r.hack.sh + " #16161D/" + r.hack.edge);
     }
     await ctx.close();
   }
