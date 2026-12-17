@@ -21,6 +21,18 @@ The game pits the player and AI teammates against bots. Practice teaches the con
 - The Node suites, 146 motion samples, Chromium title and practice, full 3v3 and 5v5, result and replay, touch play, inventory, HUD, colour cues, lighting, fog, audio, recovery, camera and cabinet checks were exercised. The hidden-page sound suite passed all 35 checks. See the individual scripts under `qa/hollow-crown`. Set `SITE_URL` to the served public directory. Run `SIZE=5 SEED=3 node qa/hollow-crown/match.e2e.mjs` for the larger match.
 - The browser performance run uses a desktop RTX 4090. Mobile viewport and controller tests use emulation. No physical phone, laptop GPU, physical pad or human listening test was available.
 
+## Illustrated Ardenmere and touch update
+
+The new opening and arcade cover show a knight above the waterfalls. The draft, roster and shop use portraits for all 16 heroes, 64 spell icons and 25 item icons. Five original WebP illustrations in `public/hollow-crown/game/art` come from OpenAI image generation. The title lettering, moving sparks, controls and 3D battlefield are rendered by the game. The final five art files total 264,438 bytes and load from the game origin.
+
+The river now carries turquoise reflections past gold and jade groves. Carved lanes lead from each faction's circular crest. Warmer lanterns replace the blue cast around Mossvault. Across a separate set of 12 captures, reduced glare lowered mean actor contrast from 0.204 to 0.189. Check the night samples and real names in motion alongside this measure.
+
+On phones and tablets a match begins on the field. Tap a new spell to learn it, use + to upgrade, and tap the coin or wagon to shop. Desktop still opens the shop at the start. The new title, draft, shop and controls support both orientations. The first movement tip clears a second after a move on touch.
+
+- `qa/hollow-crown/phone-art.e2e.mjs` follows the title through team selection, draft, shop and attacks with cancellation, screen cutouts and six changes of viewport.
+- `draft-shop.test.mjs` covers 14 layouts. `mobile.e2e.mjs` passed all 147 checks at pixel ratios 1, 2 and 3. The 3v3 and 5v5 browser simulations reached their result screens.
+- Desktop Chromium provided hardware WebGL and touch emulation. Physical phone heat, sustained frame rate and browser chrome still need a device pass.
+
 ## Remaining work
 
 An idle player's team won 11/30 matches against the 25% target. The experimental change to catch-up gold could reward the richer team, so it was left out. Normal last hits averaged 11 against an older 18–24 goal. The 16-hero statistical win bands still require a larger sweep. The place suite flagged the historic palette reference comparisons and long areas of a single ground shade at dusk. The current look retains the quieter ground and stronger average fighter contrast. On a small phone a banner can briefly cover bodies while their names remain visible.

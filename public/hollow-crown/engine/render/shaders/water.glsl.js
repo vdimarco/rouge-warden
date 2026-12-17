@@ -260,6 +260,23 @@ void main() {
       if (dx >= 0.0 && dx < len && abs(dz) < 0.5) glint = 1.0;
     }
   }
+  // Broken light on flowing water (Pixelblog 10). Each group has a long
+  // crest and a much shorter broken echo. The groups drift downstream in
+  // discrete steps, and only the sun-facing sliver catches the sky.
+  if (vision >= 0.5 && foam == 0.0) {
+    float slide = full ? floor(t * 3.0) / 48.0 : 0.0;
+    vec2 meander = waterXZ * vec2(0.63, 1.75) - vec2(slide, slide * 0.35);
+    meander.x += hash21(vec2(floor(meander.y), 7.0));
+    vec2 cell = floor(meander), uv = fract(meander);
+    float spray = hash21(cell + vec2(26.0, 5.0));
+    if (spray > 0.62) {
+      float d = uv.x - 0.5;
+      float y = uv.y - 0.45 + d * d * 0.43;
+      if (abs(d) < (spray - 0.62) * 0.73 + 0.06 && abs(y) < 0.058) col = band > 1 ? B0 : vec3(0.61, 0.84, 0.87);
+      if (spray > 0.84 && abs(d - 0.14) < 0.085 && abs(y - 0.22) < 0.045) col = B0;
+    }
+    if (band < 2) col = max(col, (band == 0 ? B0 : B1) * mix(0.73, 1.0, uSunDir.w));
+  }
   vec3 lightCol = key + uSky.rgb * 0.3;
   // Foam color follows the mood's light, with a floor so at night it stays clearly lighter than the
   // shallow band and the line keeps its read (CR-style R0b 5).

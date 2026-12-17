@@ -76,6 +76,7 @@ const inRect = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r
 
 // layout: from touchLayout or G5. opts: { abilityInfo(slot) -> { shape, range }, hero() -> [x,z],
 //   blocked(x, y) -> true over a HUD block of the app (css px),
+//   canLevel(slot) -> show the + button, canLearn(slot) -> a tap on the unlearned skill buys rank 1,
 //   pitchDeg, mouse (also take mouse pointers, for desktop tests) }
 export function createTouchControls(layout, opts = {}) {
   const info = opts.abilityInfo || (() => ({ shape: 'line', range: 6 }));
@@ -83,6 +84,7 @@ export function createTouchControls(layout, opts = {}) {
   const held = new Map(); // pointer id -> { role, ... }
   let L = layout;
   let stickMoved = false;
+  let currentTick = 0;
 
   // Level-up buttons are over everything else while they show (they never cover a control in the layout).
   const levelShown = (lv) => !!(opts.canLevel && opts.canLevel(lv.slot));
@@ -130,10 +132,24 @@ export function createTouchControls(layout, opts = {}) {
     reset() { held.clear(); stickMoved = false; },
     get aiming() { const h = aiming(); return h ? { slot: h.slot, ...aimState(h), shape: info(h.slot).shape } : null; },
     get stick() { for (const h of held.values()) if (h.role === 'stick') return { x0: h.x0, y0: h.y0, x: h.x, y: h.y }; return null; },
+    pressed(id) {
+      for (const h of held.values()) if (h.id === id) {
+        if (h.role === 'button') return inRect(h.button, h.x, h.y);
+        if (h.role === 'level') return inRect(h.level, h.x, h.y);
+        return h.role !== 'stick' && (h.role !== 'item' || !h.dragged);
+      }
+      return false;
+    },
+    // -1 at rest, 0..1 as the attack hold progresses to a hero lock.
+    get attackHold() {
+      for (const h of held.values()) if (h.role === 'attack') return Math.min(1, (currentTick - h.tick0) / HOLD_TICKS);
+      return -1;
+    },
     hit: (px, py) => hit(px, py, !!aiming()),
     // input: from createInput; frame: { tick } -> commands
     update(input, frame) {
       const tick = frame.tick | 0;
+      currentTick = tick;
       const out = [];
       for (const ev of input.events) {
         if (!ev.type.startsWith('pointer') || (ev.ptype !== 'touch' && !opts.mouse)) continue;
@@ -141,8 +157,14 @@ export function createTouchControls(layout, opts = {}) {
         if (kind === 'down') {
           const id = hit(ev.x, ev.y, !!aiming()) || 'tap';
           if (id === 'cancel' || id === 'hud') continue;
-          const h = { role: id, x0: ev.x, y0: ev.y, x: ev.x, y: ev.y, dragged: false };
+          const h = { id, role: id, x0: ev.x, y0: ev.y, x: ev.x, y: ev.y, dragged: false };
           if (SLOTS.includes(id)) {
+            // Don't turn a cast into a purchase if a level is gained mid-gesture.
+            if (opts.canLearn?.(id)) {
+              h.role = 'learn'; h.slot = id;
+              held.set(ev.id, h);
+              continue;
+            }
             h.role = 'ability'; h.slot = id;
             out.push({ type: 'aim', slot: id, state: 'start', dir: null, power: 0, shape: info(id).shape, cancel: false, tick, src: 'touch' });
           } else if (id === 'attack') { h.role = 'attack'; h.tick0 = tick; }
@@ -155,6 +177,9 @@ export function createTouchControls(layout, opts = {}) {
           if (!h) continue;
           h.x = ev.x; h.y = ev.y;
           if (Math.hypot(h.x - h.x0, h.y - h.y0) > DEAD) h.dragged = true;
+          // A separate + tap can learn the spell between finger-down and the
+          // first move (the HUD catches up on the next sim step). Honor that drag.
+          if (h.role === 'learn' && h.dragged && !opts.canLearn(h.slot)) h.role = 'ability';
           // A + that sits in the stick's half: a drag that starts on it is the stick, not a level-up.
           if (h.role === 'level' && h.dragged && inRect(L.stickZone, h.x0, h.y0)) h.role = 'stick';
           if (kind === 'move') { if (h.role === 'minimap') out.push(look(ev.x, ev.y, tick)); continue; }
@@ -163,7 +188,9 @@ export function createTouchControls(layout, opts = {}) {
             if (h.info) out.push({ type: 'itemInfo', slot: h.slot, on: false, tick, src: 'touch' });
             continue;
           }
-          if (h.role === 'ability') {
+          if (h.role === 'learn') {
+            if (!h.dragged && opts.canLearn(h.slot) && hit(h.x, h.y) === h.slot) out.push({ type: 'levelUp', slot: h.slot, tick, src: 'touch' });
+          } else if (h.role === 'ability') {
             if (h.dragged && inRect(L.cancel, h.x, h.y)) out.push({ type: 'cancel', slot: h.slot, tick, src: 'touch' });
             else out.push(castCmd(h, tick));
           } else if (h.role === 'attack') { if (!h.locked) out.push({ type: 'attack', auto: true, tick, src: 'touch' }); }
@@ -171,7 +198,11 @@ export function createTouchControls(layout, opts = {}) {
           else if (h.role === 'item' && h.info) out.push({ type: 'itemInfo', slot: h.slot, on: false, tick, src: 'touch' });
           else if (h.role === 'item' && !h.dragged) out.push({ type: 'item', slot: h.slot, auto: true, tick, src: 'touch' });
           else if (h.role === 'button' && h.button && inRect(h.button, h.x, h.y)) out.push({ type: h.button.cmd, tick, src: 'touch' });
-          else if ((h.role === 'tap' || h.role === 'stick') && !h.dragged) out.push({ type: 'tap', x: h.x0, y: h.y0, tick, src: 'touch' });
+          else if ((h.role === 'tap' || h.role === 'stick') && !h.dragged) {
+            // Resting on the docked stick mustn't order a move into the HUD.
+            if (L.compass?.dock && inRect(L.compass, h.x0, h.y0)) continue;
+            out.push({ type: 'tap', x: h.x0, y: h.y0, tick, src: 'touch' });
+          }
         }
       }
       // Held controls send each frame: the stick's move order and the aim preview.

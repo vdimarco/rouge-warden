@@ -19,7 +19,9 @@
 export const HEAD = { w: 18, h: 24, gap: 2 }; // one ally or enemy slot: 18 px head, HP bar, mana strip
 // Portrait phones (Mobile package): slim heads, the 16 px head and a 3 px HP bar, 1 px apart.
 export const SLIM = { w: 16, h: 19, gap: 1 };
-const slimW = (n) => n * (SLIM.w + SLIM.gap) - SLIM.gap;
+// Use the native 12 px heads (also used by the feed) for tight 5v5 score strips.
+export const TINY = { w: 12, h: 15, gap: 0 };
+const slimW = (n, spec = SLIM) => n * (spec.w + spec.gap) - spec.gap;
 export const TOAST_H = 13; // R6 P6F: the toast row (refused casts, the tower warning) in the HUD band
 export const SLOT = 18; // ability and item slot (16 px icon in a 1 px frame)
 export const MAX_ALLIES = 4, MAX_ENEMIES = 5;
@@ -51,10 +53,11 @@ export const isTouchLayout = (L, touch) => (touch === undefined ? L.name !== 'de
 // Landscape (CR-game R1 13): the six items are a 3 x 2 block in the right margin, under the minimap
 // and over the ability arc, so no control crosses the middle of the world view. Portrait keeps the
 // item row over the abilities at the bottom.
-function touchControls(L) {
-  if (L.name === 'portrait-phone') return portraitControls(L);
-  const s = L.cssSafe, m = 8, G = 8, portrait = false;
-  const T = 72, A = 56, I = 44, B = 44, IG = 6;
+function touchControls(L, nE) {
+  if (L.name === 'portrait-phone') return portraitControls(L, nE);
+  const s = L.cssSafe, m = 8, G = 8;
+  const roomy = s.h >= 520;
+  const T = roomy ? 84 : 72, A = roomy ? 64 : 56, I = roomy ? 52 : 44, B = roomy ? 50 : 44, IG = 6;
   const right = s.x + s.w - m, bottom = s.y + s.h - m;
   const attack = { id: 'attack', x: right - T, y: bottom - T, w: T, h: T };
   const Q = { x: attack.x - G - A, y: bottom - A };
@@ -65,24 +68,14 @@ function touchControls(L) {
   const abilities = ['Q', 'W', 'E', 'R'].map((slot) => ({ id: slot, slot, x: pos[slot].x, y: pos[slot].y, w: A, h: A }));
   const top = Math.min(W.y, E.y);
   const items = [];
-  let mm = L.name === 'desktop' ? 160 : L.name === 'landscape-phone' ? 120 : 104;
-  if (portrait) {
-    const rowW = 6 * I + 5 * IG;
-    for (let i = 0; i < 6; i++) items.push({ id: 'item' + (i + 1), slot: i + 1, x: right - rowW + i * (I + IG), y: top - G - I, w: I, h: I });
-  } else {
-    // 3 x 2 block, right-aligned; the minimap shrinks so the block fits above E. Phone controls fix
-    // (2026-12-14, F5): on short screens (320 to 342 css tall) a 96 css floor pushed the block down onto W
-    // and E; the minimap now gives way down to 56 css (still a 44 css target) and the block never covers them.
-    const bw = 3 * I + 2 * IG, bh = 2 * I + IG;
-    mm = Math.max(56, Math.min(mm, top - G - bh - G - (s.y + m)));
-    const by = Math.max(s.y + m + mm + G, top - G - bh);
-    for (let i = 0; i < 6; i++) items.push({ id: 'item' + (i + 1), slot: i + 1, x: right - bw + (i % 3) * (I + IG), y: by + Math.floor(i / 3) * (I + IG), w: I, h: I });
-  }
-  const minimap = portrait ? { id: 'minimap', x: s.x + m, y: s.y + m, w: mm, h: mm } : { id: 'minimap', x: right - mm, y: s.y + m, w: mm, h: mm };
+  // The minimap shrinks first on short screens, leaving a 3 x 2 block clear of E.
+  const bw = 3 * I + 2 * IG, bh = 2 * I + IG;
+  const mm = Math.max(44, Math.min(roomy ? 160 : 120, top - G - bh - G - (s.y + m)));
+  const by = top - G - bh;
+  for (let i = 0; i < 6; i++) items.push({ id: 'item' + (i + 1), slot: i + 1, x: right - bw + (i % 3) * (I + IG), y: by + Math.floor(i / 3) * (I + IG), w: I, h: I });
+  const minimap = { id: 'minimap', x: right - mm, y: s.y + m, w: mm, h: mm };
   // Recall (desktop B) is the fourth button of the row (phone controls fix, 2026-12-14: phones had none).
-  const buttons = [['holdFast', 'holdFast'], ['shop', 'shop'], ['pause', 'pause'], ['recall', 'recall']].map(([id, cmd], i) => (portrait
-    ? { id, cmd, x: right - B, y: s.y + m + i * (B + G), w: B, h: B }
-    : { id, cmd, x: s.x + m + i * (B + G), y: s.y + m, w: B, h: B }));
+  const buttons = ['holdFast', 'shop', 'pause', 'recall'].map((id, i) => ({ id, cmd: id, x: s.x + m + i * (B + G), y: s.y + m, w: B, h: B }));
   return { name: L.name, attack, abilities, items, buttons, minimap, aimRadius: 80, stickRadius: 48 };
 }
 
@@ -93,12 +86,14 @@ function touchControls(L) {
 // with the width but never under 44 css px. Short screens (under 700 css px) fold the items behind a
 // bag at the left of the ability row.
 export const TOP_ROWS = 2 + 2 * SLIM.h + 1; // UI px of the top band: margin, ally row, 1 px, enemy row
-function portraitControls(L) {
-  const s = L.cssSafe, m = 8, G = 6, I = 44, B = 44, IG = 4;
+function portraitControls(L, nE) {
+  const s = L.cssSafe, m = 8, G = 6, IG = 4;
+  const roomy = s.w > 550 && s.h >= 850;
+  const I = roomy ? 52 : 44, B = roomy ? 50 : 44;
   const right = s.x + s.w - m, bottom = s.y + s.h - m;
   const folded = s.h < 700;
   const avail = s.w - 2 * m - (folded ? B + G : 0);
-  const A = Math.max(44, Math.min(56, Math.floor((avail - 8 - 4 * G) / 5)));
+  const A = Math.max(44, Math.min(roomy ? 64 : 56, Math.floor((avail - 8 - 4 * G) / 5)));
   const T = A + (s.h < 600 ? 0 : 8); // the attack button is taller than Q W E R where there is room
   const attack = { id: 'attack', x: right - T, y: bottom - T, w: T, h: T };
   const ay = bottom - T + (T - A) / 2;
@@ -109,7 +104,7 @@ function portraitControls(L) {
   for (let i = 0; i < 6; i++) items.push({ id: 'item' + (i + 1), slot: i + 1, x: right - rowW + i * (I + IG), y: attack.y - G - I, w: I, h: I });
   // The minimap fills the top band's height (at most a fifth of the width, so the score fits).
   const [, bandB] = L.toCss(0, L.safe.y + TOP_ROWS);
-  const mm = Math.max(56, Math.min(Math.floor(bandB - (s.y + m)), Math.floor(s.w * 0.2))); // 320 px: 64
+  const mm = nE >= 5 && s.w < 350 ? 56 : Math.max(56, Math.min(Math.floor(bandB - (s.y + m)), Math.floor(s.w * 0.2)));
   const minimap = { id: 'minimap', x: s.x + m, y: s.y + m, w: mm, h: mm };
   // Pause in the top right corner; recall (phone controls fix, 2026-12-14), Hold Fast and shop are placed
   // by buildLayout on the hero strip row (track H, 2026-12-14: recall moved there from under the top band).
@@ -154,7 +149,7 @@ function buildLayout(L, touch, nA, nE) {
     ui.toast = R(ui.hero.x, ui.hero.y - 2 - TOAST_H, rightOf(ui.items) - ui.hero.x, TOAST_H);
     return { touch, ui, tl: null, clear: null, slim: false };
   }
-  const tl = touchControls(L);
+  const tl = touchControls(L, nE);
   const U = (c) => toUiRect(L, c);
   const portrait = L.name === 'portrait-phone';
   // the top-left row (landscape) and the right column of the first version hold Hold Fast, shop and pause;
@@ -163,19 +158,21 @@ function buildLayout(L, touch, nA, nE) {
   const btnBox = { x: Math.min(...btns.map((b) => b.x)), y: Math.min(...btns.map((b) => b.y)), w: 0, h: 0 };
   btnBox.w = Math.max(...btns.map(rightOf)) - btnBox.x; btnBox.h = Math.max(...btns.map(bottomOf)) - btnBox.y;
   const itemsTop = tl.itemsFolded ? Math.min(...[tl.attack, ...tl.abilities].map((c) => U(c).y)) : Math.min(...itemsRow.map((r) => r.y));
-  let cancelUi, clear;
+  let cancelUi, clear, tiny = false;
   if (portrait) {
     // Top band (R4 P4E fix): minimap, score, heads in two rows (enemies over allies), pause. Bottom
     // band: the hero strip with Hold Fast and shop at its right end, then the items and the abilities.
     const pause = btns[2], topY = s.y + m;
-    const aw = slimW(nA), ew = slimW(nE), hw = Math.max(aw, ew);
     const gapL = rightOf(mm) + 2, gapR = pause.x - 2;
-    let sw = Math.min(S.score.w, gapR - gapL - hw - 4), twoRows = sw >= 40;
+    tiny = gapR - gapL - slimW(Math.max(nA, nE)) - 4 < 36;
+    const spec = tiny ? TINY : SLIM;
+    const aw = slimW(nA, spec), ew = slimW(nE, spec), hw = Math.max(aw, ew);
+    let sw = Math.min(S.score.w, gapR - gapL - hw - 4), twoRows = sw >= 31;
     let topBottom;
     if (twoRows) {
       const hx = gapR - hw;
-      ui.enemies = R(hx + hw - ew, topY, ew, SLIM.h); // the enemies on top, level with pause
-      ui.allies = R(hx + hw - aw, topY + SLIM.h + 1, aw, SLIM.h);
+      ui.enemies = R(hx + hw - ew, topY, ew, spec.h); // the enemies on top, level with pause
+      ui.allies = R(hx + hw - aw, topY + spec.h + 1, aw, spec.h);
       ui.score = R(gapL + Math.max(0, (hx - 2 - gapL - sw) >> 1), topY, sw, S.score.h);
       topBottom = Math.max(bottomOf(ui.allies), bottomOf(mm), bottomOf(ui.score), bottomOf(pause));
     } else {
@@ -183,9 +180,9 @@ function buildLayout(L, touch, nA, nE) {
       sw = Math.max(0, Math.min(S.score.w, gapR - gapL - 4));
       ui.score = R(gapL + ((gapR - gapL - sw) >> 1), topY, sw, S.score.h);
       const y = Math.max(bottomOf(mm), bottomOf(ui.score), bottomOf(pause)) + 2;
-      ui.allies = R(s.x + m, y, aw, SLIM.h);
+      ui.allies = R(s.x + m, y, aw, spec.h);
       const ex = Math.max(rightOf(ui.allies) + 4, s.x + s.w - m - ew);
-      ui.enemies = ex + ew <= s.x + s.w - m ? R(ex, y, ew, SLIM.h) : R(s.x + s.w - m - ew, bottomOf(ui.allies) + 1, ew, SLIM.h);
+      ui.enemies = ex + ew <= s.x + s.w - m ? R(ex, y, ew, spec.h) : R(s.x + s.w - m - ew, bottomOf(ui.allies) + 1, ew, spec.h);
       topBottom = Math.max(bottomOf(ui.allies), bottomOf(ui.enemies));
     }
     const fw = Math.min(S.feed.w, s.w - 2 * m);
@@ -193,7 +190,7 @@ function buildLayout(L, touch, nA, nE) {
     const bw = Math.min(S.banner.w, s.w - 2 * m);
     // The banner goes under the kill feed (both show over the world for a few seconds).
     ui.banner = R(s.x + (s.w - bw) / 2, bottomOf(ui.feed) + 6, bw, S.banner.h);
-    const sh = L.uiLen(44); // slim: the shortest a touch target may be
+    const sh = L.uiLen(tl.buttons[0].h);
     // Recall, Hold Fast and shop sit at the right end of the hero strip row (css px, 6 px apart). Track H
     // (2026-12-14): recall joined this row; under the top band it added a third band of 44 css rows and
     // the HUD covered 32.5 to 37% of the height (limit 30%).
@@ -204,7 +201,10 @@ function buildLayout(L, touch, nA, nE) {
     const rcl = U(hb[3]);
     ui.hero = R(s.x + m, itemsTop - 3 - sh, rcl.x - 3 - (s.x + m), sh);
     const cw = L.uiLen(96), ch = L.uiLen(48);
-    cancelUi = R(s.x + (s.w - cw) / 2, bottomOf(ui.banner) + 6, cw, ch);
+    // Put cancel above the upgrade row on the casting thumb's side, leaving
+    // a full drag radius between any skill and the cancel target.
+    const folded = tl.itemsFolded ? L.uiLen(54) : 0;
+    cancelUi = R(s.x + s.w - cw - 4, ui.hero.y - Math.max(folded, TOAST_H + 5) - L.uiLen(50) - ch, cw, ch);
     // R6 P6F: the toast row sits on the hero strip, inside the bottom band; the clear world ends above it.
     ui.toast = R(s.x + m, ui.hero.y - 2 - TOAST_H, s.w - 2 * m, TOAST_H);
     clear = R(s.x, topBottom + 2, s.w, ui.toast.y - 2 - topBottom - 2);
@@ -213,13 +213,15 @@ function buildLayout(L, touch, nA, nE) {
       for (const it of tl.items) it.y = sy - 6 - it.h;
     }
   } else {
-    ui.enemies = R(mm.x - 4 - headsW(nE), s.y + m, headsW(nE), HEAD.h);
+    tiny = mm.x - 4 - headsW(nE) - rightOf(btnBox) < 42;
+    const ew = tiny ? slimW(nE, TINY) : headsW(nE);
+    ui.enemies = R(mm.x - 4 - ew, s.y + m, ew, tiny ? TINY.h : HEAD.h);
     const gapL = rightOf(btnBox), gapR = ui.enemies.x;
     const sw = Math.min(S.score.w, gapR - gapL - 4);
     ui.score = R(gapL + (gapR - gapL - sw) / 2, s.y + m, sw, S.score.h);
     // The hero panel sits under the buttons and the score, so it may be wider than the button row.
     ui.hero = R(btnBox.x, Math.max(bottomOf(btnBox), bottomOf(ui.score)) + 4, 124, S.strip.h);
-    ui.allies = R(btnBox.x, bottomOf(ui.hero) + 4, headsW(nA), HEAD.h);
+    ui.allies = R(btnBox.x, bottomOf(ui.hero) + 4, tiny ? slimW(nA, TINY) : headsW(nA), tiny ? TINY.h : HEAD.h);
     const itemsLeft = Math.min(...itemsRow.map((r) => r.x));
     ui.feed = R(ui.enemies.x, bottomOf(ui.enemies) + 4, Math.min(S.feed.w, Math.min(mm.x, itemsLeft) - 4 - ui.enemies.x), feedH);
     const cw = L.uiLen(96), ch = L.uiLen(48);
@@ -246,21 +248,26 @@ function buildLayout(L, touch, nA, nE) {
   const [, zb] = portrait ? L.toCss(0, bottomOf(clear)) : [0, L.cssSafe.y + L.cssSafe.h];
   tl.stickZone = { id: 'stick', x: L.cssSafe.x, y: zy, w: Math.floor(L.cssSafe.w / 2), h: zb - zy };
   ui.cancel = cancelUi;
-  tl.levels = placeLevels(L, tl, ui, clear);
+  tl.levels = placeLevels(L, tl, ui);
+  // A little compass suggests the left-thumb drag. Tall portrait has an
+  // unused corner beside the pack where steering won't hide the battlefield.
+  // On a folded HUD put the compass just above the strip instead.
+  const css = L.cssSafe;
+  const gap = Math.min(tl.items[0].x, tl.abilities[0].x) - css.x;
+  const dock = portrait && !tl.itemsFolded && gap >= 54;
+  const d = dock ? Math.min(76, gap - 10) : portrait ? 44 : 68;
+  const px = !portrait ? css.x + 16 : dock ? css.x + Math.min(24, (gap - d) / 2) : css.x + 6;
+  const py = !portrait ? zb - d - 20 : dock ? tl.items[0].y + (44 - d / 2) : zb - d - 6;
+  tl.compass = { x: px, y: py, w: d, h: d, dock };
+  if (dock) tl.stickZone.h = css.y + css.h - zy;
   // clear: the part of the world view no HUD block covers (UI px), for the camera focus; slim: slim heads.
-  return { touch, ui, tl, clear, slim: portrait };
+  return { touch, ui, tl, clear, slim: portrait, tiny };
 }
 
-// Level-up buttons (phone controls fix, 2026-12-14: the + of the desktop ability icons was never drawn on
-// phones). One 44 css px button per ability, shown while that ability can take a free skill point. Each sits
-// as near its ability as it can without covering any touch control or HUD block (hero strip, heads, score,
-// toast row): above the ability where that is free, else beside the ability arc (landscape), else above the
-// bottom HUD band (portrait, where the item row and the hero strip fill the row above the abilities). The four
-// are placed together, so any set of them is free of each other. Search: every spot on a 4 css px grid round
-// the ability, cost = distance to the ability centre (more in the move stick's half), for each order of the
-// four abilities; the order with the lowest total wins.
+// One 44 css px button per available skill. Keep a single row whenever possible.
+// A constrained window can fall back to the nearest free spots on a 4 css px grid.
 export const LEVEL_SIZE = 44;
-function placeLevels(L, tl, ui, clear) {
+function placeLevels(L, tl, ui) {
   const S = L.cssSafe, C = LEVEL_SIZE, gap = 4, clr = 3;
   const css = (r) => toCssRect(L, r);
   const obst = [tl.attack, ...tl.abilities, ...tl.items, ...tl.buttons, tl.minimap];
@@ -270,33 +277,19 @@ function placeLevels(L, tl, ui, clear) {
     for (const o of list) if (x < o.x + o.w + clr && o.x < x + C + clr && y < o.y + o.h + clr && o.y < y + C + clr) return false;
     return true;
   };
-  // The tidy places first. Portrait: a row right above the bottom HUD band, each + over its own ability.
-  // Landscape: a column just left of the ability arc, from the bottom edge up, the lowest ability lowest.
+  // A single labelled strip in Q W E R order, reachable by the casting thumb.
+  // The title and the controls share a baseline, leaving the middle of the field clear.
   const tidy = [];
-  if (L.name === 'portrait-phone') {
-    const band = Math.min(...obst.filter((o) => o.y > S.y + S.h / 2).map((o) => o.y));
-    for (const a of tl.abilities) tidy.push({ x: Math.round(a.x + (a.w - C) / 2), y: Math.floor(band - gap - C), w: C, h: C });
-  } else {
-    const left = Math.min(...[tl.attack, ...tl.abilities].map((o) => o.x));
-    const bottom = S.y + S.h - 8;
-    // where the camera keeps the player's hero (the middle of the clear world part, hudLayout `clear`)
-    const heroX = clear ? L.toCss(clear.x + clear.w / 2, 0)[0] : S.x + S.w / 2;
-    if (left - 8 - C >= heroX + 40) {
-      const order = tl.abilities.map((a, k) => k).sort((p, q) => {
-        const A = tl.abilities[p], B = tl.abilities[q];
-        return (B.y + B.h / 2) - (A.y + A.h / 2) || A.x - B.x;
-      });
-      order.forEach((k, n) => { tidy[k] = { x: Math.floor(left - 8 - C), y: Math.floor(bottom - C - n * (C + gap)), w: C, h: C }; });
-    } else {
-      // narrow screens (568 x 320): the column would stand on the hero; a row along the bottom edge instead,
-      // in the abilities' left-to-right order
-      const order = tl.abilities.map((a, k) => k).sort((p, q) => tl.abilities[p].x - tl.abilities[q].x || tl.abilities[q].y - tl.abilities[p].y);
-      const n = order.length;
-      order.forEach((k, j) => { tidy[k] = { x: Math.floor(left - 8 - (n - j) * (C + gap) + gap), y: Math.floor(bottom - C), w: C, h: C }; });
-    }
-  }
+  const portrait = L.name === 'portrait-phone';
+  const end = portrait ? S.x + S.w - 8 : Math.min(...tl.abilities.map((o) => o.x)) - 8;
+  const base = portrait ? Math.min(css(ui.toast).y, tl.items[0].y) - gap : S.y + S.h - 8;
+  tl.abilities.forEach((a, i) => {
+    const x = Math.floor(end - (tl.abilities.length - i) * (C + gap) + gap);
+    tidy.push({ x, y: Math.floor(base - C), w: C, h: C });
+  });
   const inside = (r) => r.x >= S.x && r.y >= S.y && r.x + r.w <= S.x + S.w && r.y + r.h <= S.y + S.h;
   if (tidy.length === tl.abilities.length && tidy.every((r, k) => inside(r) && free(r.x, r.y, obst) && free(r.x, r.y, tidy.filter((_, j) => j !== k)))) {
+    tl.levelRow = true;
     return tl.abilities.map((a, k) => ({ id: 'level' + a.slot, slot: a.slot, ...tidy[k] }));
   }
   const stickX = S.x + S.w / 2;

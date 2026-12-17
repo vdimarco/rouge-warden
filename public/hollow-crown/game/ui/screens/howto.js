@@ -11,7 +11,9 @@ export const screen = {
     p.page = Math.max(0, Math.min(HOWTO.length - 1, p.page | 0));
     if (backButton(ui, L, 'howto:back') || ui.back) return { back: true };
     const top = heading(ui, L, 'How to play', { id: 'howto:heading' }) + 4;
-    const S = L.safe, page = HOWTO[p.page], bh = btnH(L);
+    // Lead with the relevant controls. All pages remain available.
+    const index = L.name === 'desktop' ? p.page : ([0, 3, 1, 2][p.page] ?? p.page);
+    const S = L.safe, page = HOWTO[index], bh = btnH(L);
     const w = Math.min(S.w - 8, 240), x = S.x + Math.floor((S.w - w) / 2);
     const h = Math.min(S.y + S.h - top - bh - 8, 120);
     ui.panel(x, top, w, h, { id: 'howto:panel' });

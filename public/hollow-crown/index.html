@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="preload" href="./game/art/ardenmere.webp" as="image" fetchpriority="high">
+<link rel="preload" href="./game/art/heroes.webp" as="image">
+<link rel="preload" href="./game/art/dawn.webp" as="image">
+<link rel="preload" href="./game/art/dusk.webp" as="image">
+<link rel="preload" href="./game/art/items.webp" as="image">
 <script src="/arcade/quiet.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
@@ -25,12 +30,17 @@
   .note a { color: inherit; display: inline-block; min-height: 44px; line-height: 44px; padding: 0 8px; }
   /* The arcade's game list (/arcade/switch.js): a GAMES button in the HUD's colors, on the title screen only
      (main.js marks the screen on the canvas), so it never covers the match HUD. */
-  #games { position: fixed; z-index: 5; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left));
-           display: none; min-width: 44px; min-height: 44px; padding: 0 10px; margin: 0; border: 2px solid #e8a15a; border-radius: 0;
-           background: #192737; color: #fff1c9; font: bold 13px/1 ui-monospace, monospace; letter-spacing: 1px; cursor: pointer;
-           box-shadow: 0 0 0 2px #0b0e24; touch-action: manipulation; }
+  #arrival { position: fixed; inset: 0; pointer-events: none; display: grid; place-items: end center;
+             padding-bottom: max(8dvh, env(safe-area-inset-bottom)); color: #fff0c1; letter-spacing: .18em;
+             font: bold 13px ui-monospace, monospace; background: linear-gradient(transparent 60%, #061c29 100%),
+               #061c29 url("./game/art/ardenmere.webp") 72% top / cover no-repeat; image-rendering: pixelated; }
+  #game[data-screen] ~ #arrival, body:has(#fail:not([hidden])) #arrival { display: none; }
+  #games { position: fixed; z-index: 5; top: calc(6px + env(safe-area-inset-top)); left: calc(6px + env(safe-area-inset-left));
+           display: none; min-width: 44px; min-height: 44px; padding: 0 10px; margin: 0; border: 1px solid #bd9152; border-radius: 3px;
+           background: #061c29e6; color: #ffdf96; font: bold 13px/1 ui-monospace, monospace; letter-spacing: 1px; cursor: pointer;
+           box-shadow: inset 0 0 0 2px #091828, 0 2px 0 #061220; touch-action: manipulation; }
   #games:hover, #games:focus-visible { background: #232e43; color: #ffd27a; outline: none; }
-  canvas[data-screen="title"] ~ #games { display: block; }
+  canvas[data-screen="title"]:not([data-profile]) ~ #games { display: block; }
 </style>
 <script>
   // Give the address its trailing slash, so the game list knows which cabinet this is.
@@ -40,6 +50,7 @@
 </head>
 <body>
 <canvas id="game" tabindex="0" aria-label="Hollow Crown game view"></canvas>
+<div id="arrival" role="status">ENTERING ARDENMERE</div>
 <button id="games" type="button" aria-label="Other games" title="Other games" data-switch>GAMES</button>
 <noscript><div class="note">Hollow Crown needs JavaScript and WebGL2.</div></noscript>
 <div class="note" id="fail" hidden></div>

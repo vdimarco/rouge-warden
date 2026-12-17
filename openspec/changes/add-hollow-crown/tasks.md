@@ -580,3 +580,10 @@ The records above are the original design and iteration log. See `games/hollow-c
 - [x] Review combat scoring, siege outcomes and pacing on seeded runs.
 - [x] Check the revised world and fighter lighting, terrain and fog in a browser.
 - [x] Validate the release, cabinet placement, sound, practice, full matches and replay.
+
+## Illustrated Ardenmere and touch play
+
+- [x] Art-direct the title and all sixteen portraits, with working fallback and recovery.
+- [x] Give paths, foliage and water their own silhouettes. Compare captures and test camera stability.
+- [x] Check selection, controls, cancellation, shopping, and rotation on phone-sized viewports.
+- [x] Check the updated artwork and launch the game from a local arcade cabinet at three viewport widths.

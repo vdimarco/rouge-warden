@@ -12,6 +12,7 @@ const BUTTON_BIT = [1, 4, 2, 8, 16];
 // opts: { win (key and focus events, default window), getPads (default navigator.getGamepads), prevent(code) }
 export function createInput(target, opts = {}) {
   const win = opts.win || (typeof window !== 'undefined' ? window : target);
+  const doc = target.ownerDocument || win.document;
   const getPads = opts.getPads || (() => (typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : []));
   const prevent = opts.prevent || ((code) => PREVENT.has(code));
 
@@ -93,17 +94,20 @@ export function createInput(target, opts = {}) {
       if (target.setPointerCapture && ev.pointerId !== undefined) try { target.setPointerCapture(ev.pointerId); } catch { /* synthetic events have no capture */ }
       if (type === 'touch' && ev.preventDefault) ev.preventDefault();
     }
-    if (kind === 'up' || kind === 'cancel') p.down = type === 'mouse' ? (p.buttons !== 0) : false;
+    if (kind === 'up' || kind === 'cancel') p.down = kind === 'up' && type === 'mouse' && p.buttons !== 0;
     // Shift with a click queues the order (P3A M-QUEUE).
     events.push({ type: 'pointer' + kind, id, ptype: type, x, y, button: ev.button ?? 0, buttons: p.buttons, shift: !!ev.shiftKey, ctrl: !!(ev.ctrlKey || ev.metaKey) });
+  }
+  function cancelPointer(p) {
+    if (!p?.down) return; // lostpointercapture normally follows a successful pointerup
+    p.down = false;
+    p.buttons = 0;
+    events.push({ type: 'pointercancel', id: p.id, ptype: p.type, x: p.x, y: p.y, buttons: 0 });
   }
   // Losing focus releases held keys (with keyup events, so holds end) and stops edge pan.
   function blur() {
     input.focused = false;
-    for (const p of pointers.values()) if (p.down) {
-      p.down = false;
-      events.push({ type: 'pointercancel', id: p.id, ptype: p.type, x: p.x, y: p.y, buttons: 0 });
-    }
+    for (const p of pointers.values()) cancelPointer(p);
     mouse.seen = false;
     mouse.buttons = 0;
     for (const [code, k] of keys) if (k.down) { k.down = false; k.released = true; events.push({ type: 'keyup', code, cancelled: true, ctrl: false, alt: false, shift: false }); }
@@ -117,6 +121,16 @@ export function createInput(target, opts = {}) {
     pointermove: (ev) => pointerEvent(ev, 'move'),
     pointerup: (ev) => pointerEvent(ev, 'up'),
     pointercancel: (ev) => pointerEvent(ev, 'cancel'),
+    lostpointercapture: (ev) => cancelPointer(pointers.get(ev.pointerId)),
+    // Touch identifiers and Pointer Events ids are unrelated. Partial cancels go
+    // through pointercancel; when the last finger is gone no touch may stay held.
+    touchcancel: (ev) => {
+      if (!ev.touches?.length) for (const p of pointers.values()) if (p.type === 'touch') cancelPointer(p);
+    },
+    visibilitychange: () => {
+      if (doc.hidden) blur();
+      else input.focused = !doc.hasFocus || doc.hasFocus();
+    },
     pointerleave: (ev) => { if ((TYPES[ev.pointerType] || 'mouse') === 'mouse') mouse.inside = false; },
     wheel: (ev) => {
       if (ev.preventDefault) ev.preventDefault();
@@ -128,8 +142,15 @@ export function createInput(target, opts = {}) {
     blur,
     focus: () => { input.focused = true; },
   };
-  const on = (t, type) => { const f = (ev) => HANDLERS[type](ev); t.addEventListener(type, f, { passive: false }); ls.push([t, type, f]); };
-  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerleave', 'wheel', 'contextmenu']) on(target, type);
+  const on = (t, type, f = HANDLERS[type]) => { t.addEventListener(type, f, { passive: false }); ls.push([t, type, f]); };
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture', 'touchcancel', 'wheel', 'contextmenu']) on(target, type);
+  if (doc) on(doc, 'visibilitychange');
+  // If capture failed, a release outside the canvas must stop the gesture
+  // without casting a spell. Normal bubbled releases have already cleared down.
+  if (win !== target) for (const type of ['pointerup', 'pointercancel']) on(win, type, (ev) => {
+    const p = pointers.get(ev.pointerId);
+    if (p?.type === 'touch') cancelPointer(p);
+  });
   for (const type of ['keydown', 'keyup', 'blur', 'focus']) on(win, type);
   return input;
 }

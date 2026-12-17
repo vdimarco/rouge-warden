@@ -469,12 +469,19 @@ function cachedLut(p) {
   return l;
 }
 
-// places: [ ['#hex', ...] | { id, colors: [...], ramps: [...] } ] (index = place id, at most 16).
+// places: [ ['#hex', ...] | { id, colors: [...], ramps: [...], display?: [...] } ] (index = place id, at most 16).
 // -> { atlas, colorTex, labTex, count(place), colors(place), ramps(place), luts }
 // The textures are made with the given texture factory (engine/gl tex2D / dataTexture).
 export function buildPaletteAtlas(gl, places, { tex2D, dataTexture }) {
   if (!places.length || places.length > MAX_PLACES) throw new Error(`1 to ${MAX_PLACES} place palettes`);
   const luts = places.map(cachedLut);
+  // An optional display palette re-inks the slots after quantisation. Lighting
+  // and material lookups continue to use the original (paint) colour space.
+  const display = places.map((place, i) => {
+    if (!place.display) return luts[i].colors;
+    if (place.display.length !== luts[i].n) throw new Error('palette output size mismatch');
+    return place.display.map(toRgb);
+  });
   const atlasH = TILE_H * places.length;
   const atlasData = new Uint8Array(ATLAS_W * atlasH * 4);
   const colData = new Uint8Array(MAX_COLORS * MAX_PLACES * 4);
@@ -489,9 +496,9 @@ export function buildPaletteAtlas(gl, places, { tex2D, dataTexture }) {
     put(packHomeTile(lut), p, HOME_TILE);
     for (let i = 0; i < INFO_COL; i++) {
       const k = Math.min(i, lut.n - 1), o = (p * MAX_COLORS + i) * 4;
-      colData[o] = Math.round(lut.colors[k][0] * 255); colData[o + 1] = Math.round(lut.colors[k][1] * 255); colData[o + 2] = Math.round(lut.colors[k][2] * 255); colData[o + 3] = 255;
-      // OKLab of the stored 8-bit color, so the shader compares like with like.
-      const L = toOklab([colData[o] / 255, colData[o + 1] / 255, colData[o + 2] / 255]);
+      colData[o] = Math.round(display[p][k][0] * 255); colData[o + 1] = Math.round(display[p][k][1] * 255); colData[o + 2] = Math.round(display[p][k][2] * 255); colData[o + 3] = 255;
+      // Use the original 8-bit paint for matching, including custom float palettes.
+      const L = toOklab(lut.colors[k].map(c => Math.round(c * 255) / 255));
       labData[o] = L[0]; labData[o + 1] = L[1]; labData[o + 2] = L[2]; labData[o + 3] = 0;
     }
     const o = (p * MAX_COLORS + INFO_COL) * 4;
@@ -506,7 +513,7 @@ export function buildPaletteAtlas(gl, places, { tex2D, dataTexture }) {
   return {
     atlas, colorTex, labTex, luts,
     count: (p) => (luts[p] ? luts[p].n : 0),
-    colors: (p) => (luts[p] ? luts[p].colors.map((c) => c.slice()) : []),
+    colors: (p) => (luts[p] ? display[p].map((c) => c.slice()) : []),
     ramps: (p) => (luts[p] ? luts[p].ramps.map((r) => ({ name: r.name, members: r.members.slice(), water: r.water, tail: r.tail })) : []),
   };
 }

@@ -81,13 +81,15 @@ async function main() {
       await move(1, x + 30, y); await move(1, x + 60, y); await step(2);
       const st = await page.evaluate(() => window.__hc.touch().stick);
       assert(st && Math.abs(st.x - st.x0 - 60) < 1, 'stick ' + JSON.stringify(st));
-      const shown = (await page.evaluate(() => window.__hc.ui())).some((w) => w.id === 'touch:knob');
+      const knob = (await page.evaluate(() => window.__hc.ui())).find((w) => w.id === 'touch:knob');
       await up(1); await step(1);
       const c = await cmds(), mv = c.filter((k) => k.type === 'move');
       assert(mv.length >= 2, 'move orders ' + mv.length);
       assert(mv.every((k) => k.dir[0] > 0.99), 'move dir ' + JSON.stringify(mv[0].dir));
       assert(c.some((k) => k.type === 'stop'), 'no stop after the thumb lifts');
-      assert(shown, 'stick knob not drawn');
+      assert(knob, 'stick knob not drawn');
+      const [kx, ky] = mid(knob.css);
+      assert(Math.abs(kx - x - tl.stickRadius) <= 2 && Math.abs(ky - y) <= 2, 'stick knob escaped its ring');
       return `${mv.length} move orders dir ${mv[0].dir.map((v) => v.toFixed(2))}, then stop`;
     });
 
@@ -240,6 +242,12 @@ async function liveMatch(browser) {
       assert(atk.length, 'no attack from the attack button');
       n = await count();
       const [qx, qy] = mid(panelOf('touch:Q').css);
+      // A fresh match starts with a point and no spells. Tapping the marked
+      // skill learns it. The next gesture can actually cast it.
+      await down(3, qx, qy); await up(3);
+      const learned = (await since(n)).map((c) => c.command || c);
+      assert(learned.some((c) => c.type === 'levelUp' && c.slot === 'Q') && !learned.some((c) => c.type === 'cast'), 'first tap must only learn Q');
+      n = await count();
       await down(3, qx, qy); await move(3, qx - 20, qy - 30); await move(3, qx - 40, qy - 60); await up(3);
       const casts = (await since(n)).filter((c) => (c.command || c).type === 'cast');
       assert(casts.length, 'no cast from drag-to-aim Q');

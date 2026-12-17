@@ -769,8 +769,15 @@ export function createRenderer(canvas, opts = {}) {
     drawEffects(fxList) { fx = fxList; },
     drawUI(batch) { ui = batch; },
 
-    endFrame() {
+    endFrame(opaqueUI = false) {
       if (lost || gl.isContextLost()) return stats;
+      if (opaqueUI && ui && (!debug.pass || debug.pass === 'final')) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        timed('ui', drawUiNow);
+        stats.cpuMs = performance.now() - frameStart;
+        stats.gpuMs = timer.results();
+        return stats;
+      }
       const q = QUALITY[qualityName];
       const dl = drawList || EMPTY;
       scaleUnits(dl);

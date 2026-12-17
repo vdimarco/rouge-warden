@@ -1,21 +1,8 @@
-// Choose a hero (BIBLE 16 step 3), package G5; the draft by P5C (R5). Sixteen heroes, own faction first,
-// as head cards in two rows of five (three rows of four on a portrait phone). The info panel shows the
-// role, a one-line pitch and the four abilities, each with its numbers (cooldown, mana, range and
-// damage, heal or shield; content/draft.js statLine) and, where there is room, its short text.
-// Then the enemy bots' difficulty (Easy, Normal, Hard), the allied bots' difficulty (P4C), an optional
-// ban (3v3 only), team size (3v3 default, D2) and READY.
-// Ban: BAN turns the cards into ban cards; the next card clicked is banned (crossed out, it cannot be
-// picked by either team) or, if it was banned, freed. The enemy bots answer a ban with one of their own
-// on the loading card (content/draft.js matchDraft).
-// Enter or a click on a card picks the hero and moves focus to READY.
-// Actions: { start: { side, hero, difficulty, allies, size, bans, draftSeed } }, { back: true }.
-// draftSeed: a new seed for the bots' draft each time READY is pressed, so lineups vary between matches.
-// The choices live on s.params (hero, difficulty, allies, size, ban), so "Change hero" returns to them.
 import { HERO_IDS, HEROES, ROLE_TEXT } from '../../content/heroes.js';
 import { statLine, maxBans } from '../../content/draft.js';
-import { text, icon, fit, box, FIT } from '../widgets.js';
+import { text, textW, icon, box, sigil } from '../widgets.js';
 import { abilityName, abilityLine, ROLE_NAME, DIFFICULTY, FACTIONS, styleOf, up } from '../text.js';
-import { backButton, heading, btnH, isTouch, defaultFocus, wrap } from './common.js';
+import { backButton, btnH, isTouch, defaultFocus, wrap } from './common.js';
 
 export function heroOrder(side) {
   const own = HERO_IDS.filter((h) => HEROES[h].faction === side);
@@ -26,229 +13,268 @@ function statsFit(ui, aid, w) {
   for (let level = 0; level < 3; level++) { const t = statLine(aid, level); if (ui.fonts.word.measure(up(t)).w <= w) return t; }
   return statLine(aid, 2);
 }
-const gridFits = (ui, H, w) => w > 40 && ['Q', 'W', 'E', 'R'].every((k) => ui.fonts.word.measure(up(statLine(H.slots[k], 2))).w <= w);
-const newSeed = () => (Math.random() * 4294967296) >>> 0;
+
+// A desktop has room for two pages side by side. Phones keep the whole roster at
+// the top, with match options beside (landscape) or below (portrait) the hero.
+function layout(L) {
+  const S = L.safe, bh = btnH(L), big = S.w >= 460 && S.h >= 290;
+  const w = Math.min(600, S.w - 6), x = S.x + ((S.w - w) >> 1);
+  const head = big ? 37 : Math.max(20, bh + (S.h < 245 ? 3 : 5));
+  const portrait = S.h > S.w;
+  const h = Math.min(!portrait && w >= 382 ? 340 : 525, S.h - head - 3);
+  const y = S.y + head + ((S.h - head - h - 3) >> 1);
+  const desktop = !portrait && w >= 382 && h >= 218;
+  const compact = !desktop && (portrait ? w < 170 || h < 300 : w < 352 || h < 158);
+  const row = Math.max(bh, desktop ? 23 : 22) + 2;
+  const ch = (compact ? 3 : 4) * row - 2;
+  const common = { big, head, top: y - head, desktop, compact, row };
+  if (desktop) {
+    const gutter = big ? 10 : 4;
+    const gw = Math.min(277, Math.floor(w * 0.47));
+    const gh = h - row - 17 - gutter;
+    return { ...common, grid: { x, y, w: gw, h: gh, cols: 4 },
+      info: { x: x + gw + gutter, y, w: w - gw - gutter, h: gh },
+      options: { x, y: y + gh + gutter, w, h: h - gh - gutter } };
+  }
+  // A short browser window can lose a row to the address bar. Move all
+  // options into one or two rows so the buttons keep their touch size.
+  if (portrait ? h < 226 : w < 274) {
+    const oh = portrait ? 2 * row - 2 : row - 2;
+    const gh = portrait ? 4 * (bh + 1) - 1 : 2 * (bh + 1) - 1;
+    const base = y + h + 2;
+    return { ...common, inline: !portrait, double: portrait,
+      grid: { x, y, w, h: gh, cols: portrait ? 4 : 8 },
+      info: { x, y: y + gh + 2, w, h: base - oh - y - gh - 4 },
+      options: { x, y: base - oh, w, h: oh } };
+  }
+  if (portrait) {
+    const gh = Math.max(4 * (bh + 1) - 1, Math.floor((h - ch - 6) * 0.56));
+    return { ...common, grid: { x, y, w, h: gh, cols: 4 },
+      info: { x, y: y + gh + 3, w, h: h - ch - gh - 6 },
+      options: { x, y: y + h - ch, w, h: ch } };
+  }
+  const cw = compact ? Math.min(143, w - 174) : Math.max(168, Math.floor(w * 0.41));
+  const lower = Math.max(ch, Math.floor((h - 3) * 0.57));
+  return { ...common, grid: { x, y, w, h: h - 3 - lower, cols: 8 },
+    info: { x, y: y + h - lower, w: w - cw - 3, h: lower },
+    options: { x: x + w - cw, y: y + h - lower + ((lower - ch) >> 1), w: cw, h: ch } };
+}
+
+function roster(ui, order, p, grid) {
+  const { x, y, w, h, cols } = grid;
+  const rows = order.length / cols;
+  const gap = h >= rows * 32 ? 2 : 1;
+  const names = Math.floor((w + gap) / cols) - gap >= 45 && Math.floor((h + gap) / rows) - gap >= 31;
+  order.forEach((hero, i) => {
+    const c = i % cols, r = Math.floor(i / cols);
+    const left = Math.floor(c * (w + gap) / cols), top = Math.floor(r * (h + gap) / rows);
+    const cw = Math.floor((c + 1) * (w + gap) / cols) - left - gap;
+    const ch = Math.floor((r + 1) * (h + gap) / rows) - top - gap;
+    const cx = x + left, cy = y + top, mid = cx + (cw >> 1);
+    const id = 'pick:hero:' + i, H = HEROES[hero], banned = p.ban === hero;
+    if (ui.button(id, cx, cy, cw, ch, null, { style: styleOf(H.faction) })) {
+      if (p.banMode) {
+        p.ban = banned ? null : hero;
+        p.banMode = false;
+        if (p.ban === p.hero) p.hero = order.find(o => o !== p.ban);
+        ui.setFocus('pick:ban');
+      } else if (!banned) {
+        p.hero = hero;
+        ui.setFocus('pick:ready');
+      }
+    }
+    const selected = p.hero === hero, light = FACTIONS[H.faction].color;
+    const space = ch - (names ? 11 : 0);
+    const size = Math.min(64, cw - 6, space - 4);
+    const tx = mid - (size >> 1), ty = cy + ((space - size) >> 1) + (names ? 1 : 0);
+    ui.rect(cx + 2, cy + 2, cw - 4, ch - 4, selected ? '#58422a' : H.faction === 'emberhold' ? '#332137' : '#112d3b');
+    icon(ui, 'portrait:' + hero, tx, ty, size, 'pick:head:' + hero, banned);
+    if (names) {
+      ui.rect(cx + 2, cy + ch - 12, cw - 4, 10, selected ? '#58422a' : 'ink');
+      text(ui, H.name.split(' ')[0], mid, cy + ch - 10,
+        { align: 'center', color: banned ? 'enemy' : selected ? 'gold' : 'text', id: 'pick:name:' + hero });
+    }
+    const accent = banned || p.banMode ? 'enemy' : selected ? 'gold' : light;
+    if (selected || banned || p.banMode) box(ui, cx, cy, cw, ch, accent);
+    if (selected) box(ui, cx + 1, cy + 1, cw - 2, ch - 2, accent);
+    if (ui.focus === id || ui.hot === id) box(ui, cx, cy, cw, ch, 'text');
+    ui.rect(cx + 3, cy + 3, 3, 3, accent);
+    if (banned) for (let j = 0; j < size; j++) {
+      ui.rect(tx + j, ty + j, 2, 2, 'enemy');
+      ui.rect(tx + j, ty + size - j - 1, 2, 2, 'enemy');
+    }
+  });
+}
+
+function profile(ui, hero, rect) {
+  const H = HEROES[hero], { x, y, w, h } = rect;
+  const color = FACTIONS[H.faction].color;
+  ui.panel(x, y, w, h, { style: styleOf(H.faction), id: 'pick:info' });
+  const rowH = h >= 194 ? Math.min(39, (h - 75) >> 2) : h >= 110 ? Math.min(29, (h - 37) >> 2)
+    : Math.max(8, Math.min(16, (h - 30) >> 2));
+  const rowY = y + h - 4 - rowH * 4;
+  const size = Math.min(64, rowY - y - 9);
+  const face = size >= 16 ? size : 0;
+  if (face) {
+    box(ui, x + 4, y + 4, face + 2, face + 2, color);
+    icon(ui, 'portrait:' + hero, x + 5, y + 5, face, 'pick:portrait');
+  }
+  const left = x + (face ? face + 11 : 5), width = x + w - left - 5;
+  const tag = ROLE_NAME[H.role] || ROLE_TEXT[H.role] || H.role;
+  const level = tag + ' - ' + (H.difficulty || 'normal');
+  const name = H.name + ' ' + (H.title || '');
+  const title = face >= 25 && textW(ui, H.name, 'title') <= width;
+  const story = !title && textW(ui, name) <= width;
+  const nameY = y + (face >= 44 ? 8 : h < 50 ? 2 : 5);
+  const large = title && face === 64 && rowY - y >= 90 && textW(ui, H.name, 'title', 2) <= width;
+  text(ui, story ? name : textW(ui, H.name) <= width ? H.name : H.name.split(' ')[0], left, nameY,
+    { color: 'gold', font: title ? 'title' : 'word', scale: large ? 2 : 1, id: 'pick:info:name' });
+  let ty = nameY + (large ? 27 : title ? 15 : 10);
+  if (ty + 7 <= rowY) {
+    text(ui, textW(ui, level) <= width ? level : tag, left, ty, { color, id: 'pick:info:role' });
+    ty += 12;
+  }
+  const lines = wrap(ui, H.pitch || '', width);
+  if (ty + 10 * lines.length <= rowY) for (const line of lines) {
+    text(ui, line, left, ty, { color: 'text', id: 'pick:info:pitch:' + ty });
+    ty += 10;
+  }
+  if (ty + 11 <= rowY) {
+    const st = H.kind.stats, base = 'HP ' + st.hpMax + '   Mana ' + st.manaMax + '   Attack ' + st.damage;
+    if (textW(ui, base) <= width) text(ui, base, left, ty + 1, { color: 'dim', id: 'pick:info:base' });
+    if (H.trait && rowY - y >= 96 && ty + 23 < rowY) {
+      const t = 'Trait: ' + abilityName(H.trait);
+      const detail = t + ' - ' + abilityLine(H.trait);
+      text(ui, textW(ui, detail) < w - 14 ? detail : t, x + 7, rowY - 14, { color, id: 'pick:info:trait' });
+    }
+  }
+  ['Q','W','E','R'].forEach((k, i) => {
+    const aid = H.slots[k], top = rowY + i * rowH;
+    const min = textW(ui, statLine(aid, 2));
+    const multi = rowH >= 18, symbol = rowH >= 29 ? 24 : 16;
+    const art = multi && min + symbol + 14 <= w;
+    const sx = x + 5 + (art ? symbol + 4 : 0);
+    const avail = x + w - 4 - sx, line = abilityLine(aid);
+    const detail = rowH >= 29 && line && textW(ui, line) <= avail;
+    const py = top + ((rowH - (detail ? 26 : multi ? 16 : 7)) >> 1);
+    if (rowH >= 11) ui.rect(x + 4, top, w - 8, 1, 'mid');
+    if (art) icon(ui, aid, x + 5, top + ((rowH - symbol) >> 1), symbol, 'pick:ab:' + k);
+    const name = k + ' ' + abilityName(aid);
+    const full = multi || textW(ui, name) + min + 6 <= avail;
+    const key = full ? name : k;
+    const gap = multi ? 0 : min + textW(ui, key) + 4 <= avail ? textW(ui, key) + 4 : 0;
+    if (multi || gap) text(ui, key, sx, py, { color: 'gold', id: 'pick:ab:name:' + k });
+    text(ui, statsFit(ui, aid, avail - gap), sx + gap, py + (multi ? 9 : 0), { id: 'pick:ab:stats:' + k });
+    if (detail) text(ui, line, sx, py + 18, { color: 'dim', id: 'pick:ab:line:' + k });
+  });
+}
+
+function controls(ui, p, plan, side, canBan) {
+  const { desktop, compact, row, options: { x, y, w } } = plan;
+  const bh = row - 2, offset = desktop ? 14 : 0;
+  if (desktop) ui.rect(x, y, w, bh + offset, 'ink');
+  const packed = plan.inline || plan.double;
+  const tierW = plan.inline ? Math.floor((w - 130) / 2) : Math.floor((w - 4) / 3);
+  const group = desktop ? Math.max(121, Math.floor(w * 0.28)) : w;
+  const labelW = desktop ? 0 : 40;
+  const dw = Math.floor((group - labelW - 4) / 3);
+  const button = (id, bx, by, bw, words, selected, tint) => {
+    const clicked = ui.button(id, bx, by, bw, bh, up(words), { color: selected ? tint : 'text' });
+    if (selected) box(ui, bx, by, bw, bh, tint);
+    return clicked;
+  };
+  for (let i = 0; i < 2; i++) {
+    const id = i ? 'pick:allies' : 'pick:diff', key = i ? 'allies' : 'difficulty';
+    const color = i ? 'ally' : 'enemy', label = i ? 'Allies' : 'Foes';
+    if (compact) {
+      const width = packed ? tierW : (w - 2) >> 1, bx = x + i * (width + 2);
+      if (ui.button(id, bx, y, width, bh, null)) p[key] = DIFFICULTY[(DIFFICULTY.indexOf(p[key]) + 1) % DIFFICULTY.length];
+      text(ui, label, bx + (width >> 1), y + 3, { color, align: 'center', id: id + ':label' });
+      text(ui, p[key], bx + (width >> 1), y + 12, { align: 'center', id: id + ':value' });
+    } else {
+      const bx = x + (desktop ? i * (group + 3) : 0), by = y + (desktop ? 0 : i * row);
+      ui.rect(bx, by, desktop ? group : labelW - 1, desktop ? 12 : bh, 'ink');
+      text(ui, desktop ? i ? 'Allied bots' : 'Enemy bots' : label, bx + 2, by + (desktop ? 2 : (bh - 7) >> 1),
+        { color, id: id + ':label' });
+      DIFFICULTY.forEach((d, j) => {
+        if (button(id + ':' + d, bx + labelW + j * (dw + 2), by + offset, dw, d, p[key] === d, color)) p[key] = d;
+      });
+    }
+  }
+  const bx = desktop ? x + 2 * (group + 3) : packed ? x + 2 * (tierW + 2) : x;
+  const by = y + (desktop ? offset : packed ? 0 : compact ? row : 2 * row);
+  const sw = desktop ? Math.floor(w * 0.061) : (w >> 2) - 2;
+  const bw = plan.inline ? 43 : plan.double ? tierW : desktop ? 2 * sw + 2 : compact ? w - 2 * (sw + 2) : w;
+  const name = p.ban ? HEROES[p.ban].name.split(' ')[0] : null;
+  let words = p.banMode ? 'Cancel' : !canBan ? 'No bans' : name ? 'Ban ' + name : bw >= 112 ? 'Optional ban' : 'Ban a hero';
+  if (textW(ui, words) > bw - 6) words = name || (canBan ? 'Ban' : 'Off');
+  if (ui.button('pick:ban', bx, by, bw, bh, up(words), { color: p.ban || p.banMode ? 'enemy' : 'text', disabled: !canBan })) {
+    p.banMode = !p.banMode;
+    if (p.banMode) ui.setFocus('pick:hero:' + heroOrder(side).indexOf(p.ban || p.hero));
+  }
+  const sy = plan.double ? y + row : desktop || compact ? by : by + row;
+  const sx = plan.double ? x : compact || desktop ? bx + bw + 2 : bx;
+  if (desktop) {
+    text(ui, 'Draft', bx + 2, y + 2, { color: 'gold', outline: true, id: 'pick:banlabel' });
+    text(ui, 'Teams', sx + 2, y + 2, { color: 'gold', outline: true, id: 'pick:teams' });
+  }
+  const teamW = plan.inline ? bh : desktop ? Math.max(22, Math.floor(w * 0.06)) : sw;
+  [3,5].forEach((n, i) => {
+    if (button('pick:size:' + n, sx + i * (teamW + 2), sy, teamW, n + 'V' + n, p.size === n, 'gold')) {
+      p.size = n; p.banMode = false;
+      if (!maxBans(n)) p.ban = null;
+    }
+  });
+  const rx = compact && !packed ? x : sx + 2 * (teamW + 2), ry = compact && !packed ? sy + row : desktop ? y : sy;
+  const rw = x + w - rx, rh = bh + offset;
+  const ready = ui.button('pick:ready', rx, ry, rw, rh, 'READY',
+    { style: styleOf(side), color: 'gold', font: rw >= 55 ? 'title' : 'word', disabled: p.banMode });
+  if (!p.banMode && rw >= 68) {
+    const tint = ui.focus === 'pick:ready' || ui.hot === 'pick:ready' ? 'text' : 'gold';
+    box(ui, rx, ry, rw, rh, tint);
+    for (const dir of [-1,1]) {
+      const cx = rx + (rw >> 1) + dir * Math.floor(rw * 0.38), cy = ry + (rh >> 1);
+      for (let k = -3; k <= 3; k++) ui.rect(cx - 3 + Math.abs(k), cy + k, 7 - 2 * Math.abs(k), 1, tint);
+      ui.rect(cx - 1, cy - 1, 3, 3, FACTIONS[side].color);
+    }
+  }
+  return ready;
+}
 
 export const screen = {
   id: 'pick',
   draw(ui, L, s) {
-    const p = s.params || (s.params = {});
-    const side = p.side || 'emberhold';
-    const order = heroOrder(side);
-    if (!p.hero) p.hero = order[0];
-    if (!p.difficulty) p.difficulty = 'normal';
-    if (!p.allies) p.allies = 'normal';
-    if (!p.size) p.size = 3;
-    if (p.ban === undefined) p.ban = (p.bans && p.bans[0]) || null;
+    const p = s.params ||= {};
+    const side = p.side || 'emberhold', order = heroOrder(side);
+    p.hero ||= order[0];
+    p.difficulty ||= 'normal';
+    p.allies ||= 'normal';
+    p.size ||= 3;
+    if (p.ban === undefined) p.ban = p.bans?.[0] || null;
     const canBan = maxBans(p.size) > 0;
     if (!canBan) { p.ban = null; p.banMode = false; }
-    if (backButton(ui, L, 'pick:back') || ui.back) { if (p.banMode) p.banMode = false; else return { back: true }; }
-    const top = heading(ui, L, p.banMode ? 'Ban a hero' : 'Choose a hero', { id: 'pick:heading', color: p.banMode ? 'enemy' : 'gold' }) + 2;
-    const S = L.safe, portrait = S.h > S.w, bh = btnH(L);
+    if (backButton(ui, L, 'pick:back') || ui.back) {
+      if (p.banMode) p.banMode = false;
+      else return { back: true };
+    }
     defaultFocus(ui, 'pick:hero:' + order.indexOf(p.hero));
-    let act = null;
-    // Controls column (right) or rows (portrait bottom).
-    // compact (phones under 190 UI px wide, or under 200 tall): the bot tiers are one cycling button each
-    // ('pick:diff', 'pick:allies'), with no label rows, so the ten cards and the info keep their room.
-    const compact = S.w < 190 || S.h < 190;
-    // R6 P6F: sixteen heroes. On a phone the tier rows keep their buttons but lose the label rows,
-    // so the cards and the info panel (with every ability's numbers) fit.
-    const tight = isTouch(L) && !compact;
-    // Wide enough for NORMAL inside its button frame (it overran its frame at 1280x720).
-    const diffW = Math.max(...DIFFICULTY.map((d) => ui.fonts.word.measure(up(d)).w)) + 8;
-    const cycW = ui.fonts.word.measure('ALLIES NORMAL').w + 12;
-    // tight: the row's name sits left of its three tier buttons ('FOES', 'ALLIES') instead of above them
-    const labW = tight ? Math.max(ui.fonts.word.measure('FOES').w, ui.fonts.word.measure('ALLIES').w) + 6 : 0;
-    const ctlW = portrait ? S.w - 8 : compact ? Math.max(cycW, ui.fonts.word.measure('3V3').w * 2 + ui.fonts.word.measure('READY').w + 36) : Math.max(Math.min(132, Math.floor(S.w * 0.32)), 3 * diffW + 4 + labW);
-    const dw = Math.floor((ctlW - 4 - labW) / 3);
-    const labelH = compact || tight ? 0 : 10, rowH = bh + (compact ? 3 : tight ? 2 : 4) + labelH; // a (labelled) row of buttons
-    const ctlH = 3 * rowH + bh; // enemy row, allied row, ban row, then size and READY share one row
-    // Cards: two rows of five, or rows of four on a portrait phone (names need about 42 px). Cards too
-    // narrow for a name show the head only; the info panel names the hero.
-    let nameW = 0;
-    for (const h of order) nameW = Math.max(nameW, ui.fonts.word.measure(up(HEROES[h].name.split(' ')[0])).w);
-    // NAME_PAD: the card frame and one clear px each side, so a name never sits on the frame (R5 P5C fix:
-    // BRANNOC ran over its frame at 390x844 with 4 columns). A portrait phone takes the most columns whose
-    // cards fit the longest name: 5, 4, else 3.
-    const NAME_PAD = 8;
-    // The most columns from a list whose cards keep the longest name (R6 P6F: sixteen heroes).
-    const fitCols = (w, list) => list.find((n) => Math.min(64, Math.floor((w - 4 - (n - 1) * 2) / n)) - NAME_PAD >= nameW);
-    // big heads only where the info panel keeps room for the four abilities
-    const big = !portrait && S.h >= 200;
-    // A short landscape screen (a phone on its side): the controls go beside the cards, from the top.
-    // Cards across the whole width (R6 P6F): up to 8 a row on a phone on its side, so they take two rows.
-    const wideCols = !portrait && tight ? Math.max(5, fitCols(S.w, [8, 7, 6]) || 5) : 5;
-    // a phone on its side: the name row is the compact one (15 px), so two rows of cards and the controls fit
-    const nameRow = compact || (tight && !portrait) ? 15 : 18;
-    const beside = !portrait && (compact || top + Math.ceil(order.length / wideCols) * ((big ? 32 : 16) + nameRow + 3) + 2 + ctlH > S.y + S.h - 4);
-    const areaW = beside ? S.w - ctlW - 8 : S.w, areaX = S.x;
-    // A small portrait phone (heads only): as many 22 px cards a row as fit, so the info panel keeps the numbers.
-    const cols = portrait && !compact ? (fitCols(S.w, [5, 4]) || 3) : portrait ? Math.max(5, Math.floor((S.w - 5) / 25))
-      : beside ? (fitCols(areaW, [8, 7, 6]) || 5) : wideCols;
-    const rows = Math.ceil(order.length / cols);
-    let gap = 3, cw = Math.min(64, Math.floor((areaW - 8 - (cols - 1) * gap) / cols));
-    if (cw - NAME_PAD < nameW) { gap = 2; cw = Math.min(64, Math.floor((areaW - 4 - (cols - 1) * gap) / cols)); }
-    const names = cw - NAME_PAD >= nameW;
-    const nameRoom = cw - NAME_PAD;
-    const ch = (big ? 32 : 16) + (names ? nameRow : 8);
-    const gx = areaX + Math.floor((areaW - (cols * cw + (cols - 1) * gap)) / 2);
-    order.forEach((h, i) => {
-      const x = gx + (i % cols) * (cw + gap), y = top + Math.floor(i / cols) * (ch + gap);
-      const id = 'pick:hero:' + i, H = HEROES[h], banned = p.ban === h;
-      if (ui.button(id, x, y, cw, ch, null, { style: styleOf(H.faction) })) {
-        if (p.banMode) { p.ban = banned ? null : h; p.banMode = false; if (p.ban === p.hero) p.hero = order.find((o) => o !== p.ban); ui.setFocus('pick:ban'); }
-        else if (!banned) { p.hero = h; ui.setFocus('pick:ready'); }
-      }
-      const on = p.hero === h;
-      ui.panel(x, y, cw, ch, { style: styleOf(H.faction), strip: on, focus: ui.focus === id });
-      const is = big ? 32 : 16;
-      icon(ui, (big ? 'portrait:' : 'head:') + h, x + Math.floor((cw - is) / 2), y + 4, is, 'pick:head:' + h, banned); // one art px per UI px
-      if (names) text(ui, fit(ui, H.name.split(' ')[0], nameRoom), x + Math.floor(cw / 2), y + ch - (nameRow === 15 ? 10 : 11), { align: 'center', color: banned ? 'enemy' : on ? 'gold' : 'dim', id: 'pick:name:' + h });
-      if (banned) {
-        // a red cross over the head: two stepped diagonals, 2 px thick
-        const cx = x + Math.floor(cw / 2), cy = y + 4 + Math.floor(is / 2), r = Math.floor(is / 2);
-        for (let k = -r; k < r; k++) { ui.rect(cx + k, cy + k, 2, 2, 'enemy'); ui.rect(cx + k, cy - k - 1, 2, 2, 'enemy'); }
-        box(ui, x - 1, y - 1, cw + 2, ch + 2, 'enemy');
-      } else if (on) box(ui, x - 1, y - 1, cw + 2, ch + 2, 'gold');
-      else if (p.banMode) box(ui, x, y, cw, ch, 'enemy');
-    });
-    const cardsBottom = top + rows * (ch + gap);
-    const H = HEROES[p.hero];
-    const cx = portrait ? S.x + 4 : S.x + S.w - 4 - ctlW;
-    const cy = portrait ? S.y + S.h - 4 - ctlH : beside ? top : cardsBottom + 2;
-    const label = (words, x, y, id) => text(ui, fit(ui, words, ctlW), x, y, { color: 'dim', id });
-    const next = (d) => DIFFICULTY[(DIFFICULTY.indexOf(d) + 1) % DIFFICULTY.length];
-    if (compact) {
-      if (ui.button('pick:diff', cx, cy, ctlW, bh, 'ENEMY ' + up(p.difficulty), { color: 'gold' })) p.difficulty = next(p.difficulty);
-      if (ui.button('pick:allies', cx, cy + rowH, ctlW, bh, 'ALLIES ' + up(p.allies), { color: 'gold' })) p.allies = next(p.allies);
-    } else {
-      const ty = (bh - 7) >> 1, bx = cx + labW;
-      if (tight) { ui.rect(cx, cy, labW - 2, bh, 'ink'); label('Foes', cx + 1, cy + ty, 'pick:bots'); } else label('Enemy bots', cx, cy, 'pick:bots');
-      DIFFICULTY.forEach((d, i) => {
-        const id = 'pick:diff:' + d, on = p.difficulty === d;
-        if (ui.button(id, bx + i * (dw + 2), cy + labelH, dw, bh, up(d), { color: on ? 'gold' : 'dim' })) p.difficulty = d;
-        if (on) box(ui, bx + i * (dw + 2), cy + labelH, dw, bh, 'gold');
-      });
-      // P4C: the allied bots' tier (they used to be fixed at Normal)
-      if (tight) { ui.rect(cx, cy + rowH, labW - 2, bh, 'ink'); label('Allies', cx + 1, cy + rowH + ty, 'pick:allies'); } else label('Allied bots', cx, cy + rowH, 'pick:allies');
-      DIFFICULTY.forEach((d, i) => {
-        const id = 'pick:allies:' + d, on = p.allies === d;
-        if (ui.button(id, bx + i * (dw + 2), cy + rowH + labelH, dw, bh, up(d), { color: on ? 'gold' : 'dim' })) p.allies = d;
-        if (on) box(ui, bx + i * (dw + 2), cy + rowH + labelH, dw, bh, 'gold');
-      });
-    }
-    // P5C: the optional ban (3v3). The button names the banned hero, or asks for one in ban mode.
-    const by = cy + 2 * rowH;
-    if (!compact && !tight) label(canBan ? 'Ban (enemy bans one too)' : 'No bans at 5v5', cx, by, 'pick:banlabel');
-    const banName = p.ban ? HEROES[p.ban].name.split(' ')[0] : null;
-    const short = compact || tight;
-    const banWords = p.banMode ? 'Pick one' : !canBan ? (short ? 'No ban 5v5' : 'Ban a hero') : banName ? (short ? 'Ban ' + banName : banName) : 'Ban a hero';
-    if (ui.button('pick:ban', cx, by + labelH, ctlW, bh, fit(ui, banWords, ctlW - 8), { color: p.banMode || p.ban ? 'enemy' : 'dim', disabled: !canBan })) p.banMode = !p.banMode;
-    if (p.banMode) box(ui, cx, by + labelH, ctlW, bh, 'enemy');
-    // Team size left of READY on the last row.
-    const ry = by + rowH;
-    const sw = Math.max(ui.fonts.word.measure('5V5').w + 8, Math.floor((ctlW - 4) / 4));
-    [3, 5].forEach((n, i) => {
-      const id = 'pick:size:' + n, on = p.size === n;
-      if (ui.button(id, cx + i * (sw + 2), ry, sw, bh, `${n}V${n}`, { color: on ? 'gold' : 'dim' })) { p.size = n; p.banMode = false; }
-      if (on) box(ui, cx + i * (sw + 2), ry, sw, bh, 'gold');
-    });
-    const rx = cx + 2 * (sw + 2);
-    if (ui.button('pick:ready', rx, ry, cx + ctlW - rx, bh, 'READY', { style: styleOf(side) }) && !p.banMode) {
-      act = { start: { side, hero: p.hero, difficulty: p.difficulty, allies: p.allies, size: p.size, bans: p.ban && canBan ? [p.ban] : [], draftSeed: newSeed() } };
-    }
-    // Info panel
-    const ix = S.x + 4, iy = cardsBottom + 2;
-    const iw = portrait ? S.w - 8 : cx - 4 - ix, ih = (portrait ? cy - 4 : S.y + S.h - 4) - iy;
-    if (ih > 24) {
-      ui.panel(ix, iy, iw, ih, { style: styleOf(H.faction), id: 'pick:info' });
-      let y = iy + 6;
-      const tag = `${ROLE_NAME[H.role] || ROLE_TEXT[H.role] || H.role} - ${H.difficulty || 'normal'}`;
-      // R6 P6F: a short panel (a phone on its side) puts the name and the role on one line, so the four
-      // abilities' number lines fit under it.
-      if (y + 19 + 2 + 4 * 10 > iy + ih - 3) { // one header line saves 10 px
-        const rw = ui.fonts.word.measure(up(tag)).w;
-        text(ui, fit(ui, H.name + ' ' + (H.title || ''), iw - 12 - rw - 6), ix + 6, y, { color: 'gold', id: 'pick:info:name' });
-        text(ui, tag, ix + iw - 6 - rw, y, { color: FACTIONS[H.faction].color, id: 'pick:info:role' });
-        y += 9;
-      } else {
-        text(ui, fit(ui, H.name + ' ' + (H.title || ''), iw - 12), ix + 6, y, { color: 'gold', id: 'pick:info:name' });
-        y += 9;
-        text(ui, fit(ui, tag, iw - 12), ix + 6, y, { color: FACTIONS[H.faction].color, id: 'pick:info:role' });
-        y += 10;
-      }
-      // The whole pitch, then the four abilities: name, numbers and short text in 28 px rows where there
-      // is room, name and numbers in 20 px rows, else one row of icons with the slot keys.
-      let lines = wrap(ui, H.pitch || '', iw - 12);
-      const bottom = iy + ih - 3;
-      const tw = iw - 34;
-      const rowFull = 28, rowNum = 19, rowLine = 10;
-      const pick = (n) => (y + n * 9 + 2 + 4 * rowFull <= bottom && tw >= 90 ? 'full'
-        : y + n * 9 + 2 + 4 * rowNum <= bottom && tw >= 90 ? 'numbers'
-          : y + n * 9 + 2 + 2 * rowNum <= bottom && gridFits(ui, H, Math.floor((iw - 12) / 2) - 24) ? 'grid'
-            // R5 P5C fix: one text line of numbers per ability (a phone on its side, a narrow portrait
-            // panel), under a row of icons where there is room. Before, these fell back to icons only.
-            : y + n * 9 + 2 + 20 + 4 * rowLine <= bottom ? 'iconLines'
-              : y + n * 9 + 2 + 4 * rowLine <= bottom ? 'lines'
-                : y + n * 9 + 2 + 18 <= bottom ? 'icons' : 'none');
-      let mode = pick(lines.length);
-      // R6 P6F: the four abilities' numbers come before the pitch; drop pitch lines until they fit.
-      while (lines.length && (mode === 'icons' || mode === 'none')) { lines = lines.slice(0, -1); mode = pick(lines.length); }
-      for (const l of lines) {
-        if (y + 7 > bottom) { FIT.cuts++; break; }
-        text(ui, l, ix + 6, y, { color: 'dim', id: 'pick:info:pitch:' + y }); y += 9;
-      }
-      y += 2;
-      if (mode === 'full' || mode === 'numbers') {
-        for (const key of ['Q', 'W', 'E', 'R']) {
-          const aid = H.slots[key];
-          ui.rect(ix + 5, y, 18, 18, 'ink');
-          icon(ui, aid, ix + 6, y + 1, 16, 'pick:ab:' + key);
-          text(ui, fit(ui, key + ' ' + abilityName(aid), tw), ix + 27, y + 1, { id: 'pick:ab:name:' + key });
-          text(ui, fit(ui, statsFit(ui, aid, tw), tw), ix + 27, y + 10, { color: 'gold', id: 'pick:ab:stats:' + key });
-          if (mode === 'full') text(ui, fit(ui, abilityLine(aid), tw), ix + 27, y + 19, { color: 'dim', id: 'pick:ab:line:' + key });
-          y += mode === 'full' ? rowFull : rowNum;
-        }
-        // Base numbers and the trait, where the panel has room for them.
-        const st = H.kind.stats;
-        const base = `HP ${st.hpMax}  Mana ${st.manaMax}  Armor ${st.armor}  Attack ${st.damage} every ${st.atkInterval}s  Range ${st.range}  Move ${st.speed}`;
-        if (y + 2 + 9 <= bottom && ui.fonts.word.measure(up(base)).w <= iw - 12) { y += 2; text(ui, base, ix + 6, y, { color: 'text', id: 'pick:info:base' }); y += 10; }
-        if (H.trait && abilityName(H.trait) !== H.trait && y + 9 <= bottom) {
-          const long = 'Trait: ' + abilityName(H.trait) + (abilityLine(H.trait) ? ' - ' + abilityLine(H.trait) : '');
-          const words = ui.fonts.word.measure(up(long)).w <= iw - 12 ? long : 'Trait: ' + abilityName(H.trait);
-          if (ui.fonts.word.measure(up(words)).w <= iw - 12) text(ui, words, ix + 6, y, { color: 'dim', id: 'pick:info:trait' });
-        }
-      } else if (mode === 'grid') {
-        // two abilities a row (a phone on its side): icon, name and the shortest numbers
-        const colW = Math.floor((iw - 12) / 2), gw = colW - 24;
-        ['Q', 'W', 'E', 'R'].forEach((key, i) => {
-          const aid = H.slots[key], ax = ix + 5 + (i % 2) * colW, ay = y + Math.floor(i / 2) * rowNum;
-          ui.rect(ax, ay, 18, 18, 'ink');
-          icon(ui, aid, ax + 1, ay + 1, 16, 'pick:ab:' + key);
-          text(ui, fit(ui, key + ' ' + abilityName(aid), gw), ax + 22, ay + 1, { id: 'pick:ab:name:' + key });
-          text(ui, statsFit(ui, aid, gw), ax + 22, ay + 10, { color: 'gold', id: 'pick:ab:stats:' + key });
-        });
-      } else if (mode === 'icons' || mode === 'iconLines' || mode === 'lines') {
-        if (mode !== 'lines') {
-          ['Q', 'W', 'E', 'R'].forEach((key, i) => {
-            const ax = ix + 5 + i * 30;
-            ui.rect(ax, y, 18, 18, 'ink');
-            icon(ui, H.slots[key], ax + 1, y + 1, 16, 'pick:ab:' + key);
-            text(ui, key, ax + 21, y + 6, { id: 'pick:ab:key:' + key });
-          });
-          y += 20;
-        }
-        if (mode !== 'icons') {
-          const kw = ui.fonts.word.measure('Q ').w, lw = iw - 12 - kw;
-          for (const key of ['Q', 'W', 'E', 'R']) {
-            text(ui, key, ix + 6, y, { id: 'pick:ab:line:key:' + key });
-            text(ui, fit(ui, statsFit(ui, H.slots[key], lw), lw), ix + 6 + kw, y, { color: 'gold', id: 'pick:ab:stats:' + key });
-            y += rowLine;
-          }
-        }
-      } else FIT.cuts++;
-    }
-    return act;
+    const plan = layout(L), S = L.safe, scale = plan.big ? 2 : 1;
+    const font = S.w >= 190 ? 'title' : 'word';
+    text(ui, p.banMode ? 'Ban a hero' : 'Choose a hero', S.x + (S.w >> 1), plan.top + ((plan.head - scale * (font === 'title' ? 11 : 7)) >> 1),
+      { id: 'pick:heading', color: p.banMode ? 'enemy' : 'gold', align: 'center', font, scale, bevel: S.w > 270, outline: true });
+    // Both rosters are available. Keep the chosen team visible even when
+    // inspecting a character from the opposing faction.
+    const badgeX = S.x + S.w - 16, badgeY = plan.top + (plan.head >> 1);
+    sigil(ui, side, badgeX, badgeY, plan.big ? 11 : 8);
+    if (S.w >= 350) text(ui, FACTIONS[side].name, badgeX - 16, badgeY - 3,
+      { id: 'pick:team', color: FACTIONS[side].color, align: 'right', outline: true });
+    roster(ui, order, p, plan.grid);
+    profile(ui, p.hero, plan.info);
+    if (controls(ui, p, plan, side, canBan) && !p.banMode) return {
+      start: { side, hero: p.hero, difficulty: p.difficulty, allies: p.allies, size: p.size,
+        bans: p.ban && maxBans(p.size) ? [p.ban] : [], draftSeed: (Math.random() * 4294967296) >>> 0 },
+    };
+    return null;
   },
 };
 export { isTouch };

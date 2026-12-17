@@ -450,6 +450,76 @@ function touchRig(name, w, h, opts = {}) {
   return { input, tl, tc, frame, touch, center };
 }
 
+test('touch: an interrupted stick stops once, without a ghost tap or cast', () => {
+  const t = touchRig('landscape-phone', 844, 390);
+  const [x, y] = t.center(t.tl.stickZone);
+  t.touch('pointerdown', 7, x, y); t.touch('pointermove', 7, x + 52, y);
+  t.touch('pointerdown', 8, ...t.center(t.tl.abilities[0]));
+  assert(t.frame().some((e) => e.type === 'move'));
+  t.touch('lostpointercapture', 7, x + 52, y);
+  assert.deepEqual(types(t.frame()), ['stop']);
+  assert(t.tc.aiming, 'second finger still aims');
+  t.touch('touchcancel', 8, 0, 0);
+  t.touch('pointerup', 7, x + 52, y);
+  t.touch('pointerup', 8, ...t.center(t.tl.abilities[0]));
+  assert.deepEqual(t.frame(), []);
+  assert(!t.tc.aiming && !t.tc.stick);
+});
+
+test('touch: window release, hidden tab and lost capture disarm a touch', () => {
+  const canvas = fakeTarget(), win = fakeTarget(), doc = fakeTarget();
+  canvas.ownerDocument = doc;
+  const input = createInput(canvas, { win });
+  const ev = { pointerId: 4, pointerType: 'touch' };
+  canvas.fire('pointerdown', ev);
+  win.fire('pointerup', ev);
+  assert.deepEqual(types(input.events), ['pointerdown', 'pointercancel']);
+  input.consume();
+  canvas.fire('pointerdown', ev);
+  doc.hidden = true; doc.fire('visibilitychange');
+  assert(!input.focused && !input.pointers.get(4).down);
+  doc.hidden = false; doc.fire('visibilitychange');
+  assert(input.focused);
+  input.consume();
+  canvas.fire('pointerdown', ev);
+  canvas.fire('pointerup', ev); win.fire('pointerup', ev);
+  canvas.fire('lostpointercapture', ev);
+  assert.deepEqual(types(input.events), ['pointerdown', 'pointerup'], 'ordinary capture loss after a release is inert');
+  input.destroy();
+  assert(!win.count('pointerup') && !doc.count('visibilitychange'));
+});
+
+test('touch: a marked first rank learns on tap only, the next tap casts', () => {
+  let canLearn = true;
+  const t = touchRig('portrait-phone', 390, 844, { canLearn: () => canLearn });
+  const [x, y] = t.center(t.tl.abilities[0]);
+  t.touch('pointerdown', 7, x, y); t.frame();
+  assert(t.tc.pressed('Q'));
+  t.touch('pointermove', 7, x, y - 70); t.touch('pointerup', 7, x, y);
+  assert.deepEqual(t.frame(), [], 'dragging cannot spend a point');
+  t.touch('pointerdown', 8, x, y); t.touch('pointerup', 8, x, y);
+  assert.deepEqual(types(t.frame()), ['levelUp']);
+  canLearn = false;
+  t.touch('pointerdown', 9, x, y); t.touch('pointerup', 9, x, y);
+  assert.deepEqual(types(t.frame()), ['aim', 'cast']);
+  assert(!t.tc.pressed('Q'));
+});
+
+test('touch: attack feedback tracks a held hero lock, with one order', () => {
+  const t = touchRig('portrait-phone', 390, 844);
+  const pos = t.center(t.tl.attack);
+  t.touch('pointerdown', 4, ...pos); t.frame();
+  assert.equal(t.tc.attackHold, 0);
+  t.frame();
+  assert(t.tc.attackHold > 0 && t.tc.attackHold < 1);
+  const held = Array.from({ length: 15 }, () => t.frame()).flat();
+  assert.equal(t.tc.attackHold, 1);
+  assert.equal(held.length, 1); assert.equal(held[0].hero, true);
+  t.touch('pointerup', 4, ...pos);
+  assert.deepEqual(t.frame(), []);
+  assert.equal(t.tc.attackHold, -1);
+});
+
 test('touch: drag to aim gives a direction, release casts, drag onto the cancel zone cancels, tap auto-casts', () => {
   for (const [name, w, h] of [['landscape-phone', 844, 390], ['portrait-phone', 390, 844]]) {
     const t = touchRig(name, w, h);
@@ -551,6 +621,33 @@ test('touch layouts: every control at least 44 css px, inside the safe area, no 
       const ov = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
       assert.ok(!ov, `${layout.name}: ${a.id} overlaps ${b.id}`);
     }
+  }
+});
+
+test('match HUD: 3v3 and 5v5 controls stay distinct on narrow phones and tablets', async () => {
+  const { hudLayout, toUiRect } = await import('../../public/hollow-crown/game/ui/hud-layout.js');
+  const shapes = [[320, 568], [360, 640], [390, 844], [430, 932], [768, 1024], [1024, 1366]];
+  for (const [short, long] of shapes) for (const portrait of [true, false]) for (const size of [3, 5]) {
+    const w = portrait ? short : long, h = portrait ? long : short;
+    const safe = short !== 390 ? {} : portrait ? { top: 47, bottom: 34 } : { left: 47, right: 47, bottom: 21 };
+    const L = computeLayout({ w, h, dpr: 2, touch: true, safe });
+    const { tl: t, ui } = hudLayout(L, { touch: true, allies: size - 1, enemies: size });
+    const controls = [t.attack, ...t.abilities, ...t.items, ...t.buttons, ...t.levels, t.minimap, t.cancel];
+    if (t.bag) controls.push(t.bag);
+    assert(t.levelRow && t.levels.length === 4, 'all the skills share a strip');
+    for (const c of controls) assert(c.w >= 44 && c.h >= 44, c.id);
+    const rects = controls.map((c) => ({ id: c.id, ...toUiRect(L, c) }));
+    for (const id of ['hero', 'enemies', 'allies', 'score']) rects.push({ id, ...ui[id] });
+    for (const r of rects) {
+      assert(L.inside(r), `${w}x${h} ${r.id} outside`);
+      for (const b of rects) if (r !== b) {
+        const hit = r.x < b.x + b.w && r.x + r.w > b.x && r.y < b.y + b.h && r.y + r.h > b.y;
+        assert(!hit, `${w}x${h} ${size}v${size}: ${r.id} over ${b.id}`);
+      }
+    }
+    const tc = createTouchControls(t, { canLevel: () => true });
+    const p = t.compass;
+    assert.equal(tc.hit(p.x + p.w / 2, p.y + p.h / 2), 'stick');
   }
 });
 

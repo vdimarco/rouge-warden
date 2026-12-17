@@ -47,7 +47,8 @@ export async function startPreview(canvas, opts = {}) {
     ui = createUI(gl);
     input = createInput(canvas);
   }
-  setupUi(ui, gl);
+  const artwork = setupUi(ui, gl);
+  await artwork.ready;
 
   const settings = createSettings().load();
   const pad = createPadControls({ menu: true });
@@ -208,8 +209,27 @@ export async function startPreview(canvas, opts = {}) {
       const w = canvas.width, h = canvas.height, px = new Uint8Array(w * h * 4);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
       const allowed = new Set([...ALLOWED, ...Object.values(UI_COLORS).map((c) => String(c).toLowerCase())]);
+      // Only pixels inside an actual icon may use an illustrated atlas colour.
+      // Text, borders and background pixels still require the original UI palette.
+      const atlasColors = new Set(), regions = new Uint8Array(w * h);
+      for (let i = 0; i < artwork.w * 512 * 4; i += 4) {
+        const d = artwork.data;
+        if (d[i + 3]) atlasColors.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+      }
+      const k = ui.layout.k;
+      for (const box of ui.widgets) if (box.kind === 'icon') {
+        for (let y = box.y * k; y < (box.y + box.h) * k; y++) {
+          const start = (h - 1 - y) * w + box.x * k;
+          regions.fill(1, start, start + box.w * k);
+        }
+      }
       const seen = new Map();
-      for (let i = 0; i < px.length; i += 4) { const c = hex((px[i] << 16) | (px[i + 1] << 8) | px[i + 2]); seen.set(c, (seen.get(c) || 0) + 1); }
+      for (let i = 0; i < px.length; i += 4) {
+        const rgb = (px[i] << 16) | (px[i + 1] << 8) | px[i + 2];
+        if (regions[i / 4] && atlasColors.has(rgb)) continue;
+        const c = hex(rgb);
+        seen.set(c, (seen.get(c) || 0) + 1);
+      }
       const off = [...seen].filter(([c]) => !allowed.has(c)).sort((a, b) => b[1] - a[1]);
       return { distinct: seen.size, off: off.slice(0, 12), offPixels: off.reduce((a, b) => a + b[1], 0), pixels: w * h };
     },

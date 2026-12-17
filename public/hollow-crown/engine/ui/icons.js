@@ -39,7 +39,9 @@ export function createIconAtlas(gl, opts = {}) {
       if (!opts.render) throw new Error('icon atlas: no renderer given');
       return atlas.add(id, opts.render(recipe, size));
     },
-    rebuild() { tex = null; dirty = true; },
+    // Keep the allocation when only the pixels change (minimap resize, artwork load).
+    // The getter recreates the texture itself after a context loss.
+    rebuild() { dirty = true; },
   };
   return atlas;
 }

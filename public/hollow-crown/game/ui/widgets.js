@@ -5,6 +5,7 @@
 // Per-frame garbage (CR-perf R1 10a, CR-code R1 14): colors are passed as numbers (a string color
 // makes engine/ui build a cache key each call), option objects are reused, and ids are built once.
 import { createUiIcons, ICON, P, drawRingSigil, drawCrescentSigil, paintHead, HEAD_IDS, dimColor, SMALL_HEAD_Y } from './art.js';
+import { illuminate } from './illustration.js';
 import { UI_COLORS } from '../../engine/ui/index.js';
 import { up } from './text.js';
 
@@ -64,6 +65,7 @@ function addSmallHeads(atlas) {
 export function setupUi(ui, gl) {
   const atlas = createUiIcons(gl);
   addSmallHeads(atlas);
+  atlas.ready = illuminate(atlas);
   ui.setIcons(atlas);
   ART.set(ui, atlas);
   return atlas;

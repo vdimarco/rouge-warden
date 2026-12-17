@@ -126,7 +126,9 @@ async function phone() {
       const { HOWTO } = await import('/hollow-crown/game/ui/text.js');
       const { wrap } = await import('/hollow-crown/game/ui/screens/common.js');
       const h = window.__hc, ui = window.__hcApp.ui;
-      return HOWTO.map((page, i) => {
+      // Phones teach touch immediately after the objective. Still check every chapter.
+      const [goal, mouse, keys, touch, ...rest] = HOWTO;
+      return [goal, touch, mouse, keys, ...rest].map((page, i) => {
         h.goto('howto', { page: i });
         const widgets = ui.widgets;
         const panel = widgets.find((w) => w.id === 'howto:panel');

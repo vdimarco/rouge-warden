@@ -205,7 +205,7 @@ export function boot(canvas, opts = {}) {
   const selection = createSelection();
   const debug = createDebug({ renderer, lighting });
   const ui = createUI(gl);
-  setupUi(ui, gl);
+  const uiArt = setupUi(ui, gl);
   const audio = createAudio({ seed: o.seed });
   const input = createInput(canvas);
   const settings = createSettings();
@@ -538,13 +538,13 @@ export function boot(canvas, opts = {}) {
     start: 'title',
     onAction(a, fl) {
       events.push({ tick: st.tick, type: 'action', action: a, screen: fl.screen });
-      // R5 (P5B goal, P5D wiring): a match started from the screens opens with the shop and its picks (0:00)
+      // Touch opens on the field so that the move and learn prompts are visible. The wagon and coin both open the shop.
       // R5 P5D fix: the title's Practice (params.practice, P5F) runs the guided practice, not a plain match.
       if (a.go === 'match' && (a.params || fl.params || {}).practice) {
         practice.start(a.params || fl.params).then(() => { if (st.match) { fl.go('match'); afterFlow(); } }, (e) => log.info('practice failed: ' + (e && e.message)));
         return true;
       }
-      if (a.go === 'match') { startMatch(a.params || fl.params); fl.go('match'); afterFlow(); if (st.match) st.overlay = 'shop'; return true; }
+      if (a.go === 'match') { startMatch(a.params || fl.params); fl.go('match'); afterFlow(); if (st.match && !st.touch) st.overlay = 'shop'; return true; }
       // R6 P6E: Play again and Change hero after a Drawn Lots match open a fresh draw, not the pick screen.
       if (fl.screen === 'result' && (a.start || a.go === 'pick') && st.matchParams && st.matchParams.mode) {
         const mode = st.matchParams.mode, q = a.start || a.params || {};
@@ -1163,7 +1163,7 @@ export function boot(canvas, opts = {}) {
   const HINT_R = { x: 0, y: 0, w: 0, h: 0 };
   function drawItemHint(L, dt, out, vm) {
     // with no item bought yet: the starting draught, once the move hint has gone and 8 s have passed
-    if (!st.itemHint && !st.hint && !st.practice && st.match && st.match.time() > 8 && !itemHintOnce.seen()) {
+    if (!st.itemHint && !st.hint && !st.practice && !vm.player.fighting && st.match && st.match.time() > 8 && !itemHintOnce.seen()) {
       const it = (vm.player.items || []).find((x) => x && x.active);
       if (it) offerItemHint(it.id);
     }
@@ -1172,6 +1172,8 @@ export function boot(canvas, opts = {}) {
     if (!h) return;
     h.t += dt;
     if (h.used || h.t > ITEM_HINT_SECONDS) { st.itemHint = null; return; }
+    // Combat and the more urgent retreat cue have priority over learning the bag.
+    if (st.touch && (vm.player.fighting || st.lowHint || st.hint || st.tc?.aiming || st.itemTip)) return;
     const touch = !!out.touch, tl = out.tl;
     const folded = touch && tl && tl.itemsFolded && !tl.itemsOpen;
     const text = itemHintText(h.name, h.slot, h.id, { touch, key: itemKeys()[h.slot - 1], folded });
@@ -1224,10 +1226,11 @@ export function boot(canvas, opts = {}) {
   const LAY_T = { touch: true, allies: undefined, enemies: undefined }, LAY_D = { touch: false, allies: undefined, enemies: undefined };
   function layOpts(touch) { const o = touch ? LAY_T : LAY_D; o.allies = st.heads ? st.heads[0] : undefined; o.enemies = st.heads ? st.heads[1] : undefined; return o; }
   function relayout() {
-    st.layout = computeLayout({ w: canvas.clientWidth, h: canvas.clientHeight, dpr: dpr(), safe: readSafeArea(), scale: renderer.size.base });
+    st.layout = computeLayout({ w: canvas.clientWidth, h: canvas.clientHeight, dpr: dpr(), safe: readSafeArea(), scale: renderer.size.base, touch: coarse?.matches });
     st.tl = hudLayout(st.layout, layOpts(true)).tl;
     if (st.tc) st.tc.setLayout(st.tl);
-    else st.tc = createTouchControls(st.tl, { hero: () => playerXZ(), abilityInfo: slotInfo, mouse: false, blocked: (x, y) => overHud(x, y), canLevel: (slot) => canLevelSlot(slot) });
+    else st.tc = createTouchControls(st.tl, { hero: () => playerXZ(), abilityInfo: slotInfo, mouse: false, blocked: (x, y) => overHud(x, y), canLevel: canLevelSlot,
+      canLearn: (slot) => canLevelSlot(slot) && st.hud.m.player.abilities[SLOT_INDEX[slot]].rank === 0 });
     st.touch = st.layout.name !== 'desktop';
     heroPhone = st.layout.name !== 'desktop';
     fitCamera();
@@ -1332,9 +1335,9 @@ export function boot(canvas, opts = {}) {
     decals.push(pulseInk, pulseRing);
   }
   const HINT_MOVE_R = { x: 0, y: 0, w: 0, h: 0 }, CARD_O = { x: 0, y: 0, pinned: false, avoid: null }; // the move hint this frame, for the card
-  const HINT_TOUCH = ['Tap the ground to move', 'Tap a foe to attack'];
+  const HINT_TOUCH = ['Tap to move', 'Tap a foe to attack'];
   // with Auto attack on (the phone default) the hero hits foes in reach by itself
-  const HINT_AUTO = ['Tap the ground to move', 'Your hero attacks foes in reach'];
+  const HINT_AUTO = ['Tap to move', 'Auto attack in range'];
   const HINT_MOUSE = ['Click the ground to move', 'Q W E R cast', 'Space centers the camera'];
   const HINT_LAST = 25, HINT_AFTER = 3; // seconds shown at most; seconds after the first move
   function drawHint(L, dt) {
@@ -1343,7 +1346,7 @@ export function boot(canvas, opts = {}) {
     // R6 P6B (R5 problem 7): the guided practice teaches moving itself; its panel and this hint never show together
     if (st.practice) { st.hint = null; return; }
     h.t += dt;
-    if (h.t > HINT_LAST || (h.moved >= 0 && h.t - h.moved > HINT_AFTER)) { st.hint = null; return; }
+    if (h.t > (st.touch ? 12 : HINT_LAST) || (h.moved >= 0 && h.t - h.moved > (st.touch ? 1 : HINT_AFTER))) { st.hint = null; return; }
     const H = hudLayout(L, layOpts(st.touch));
     const area = H.clear || { x: L.safe.x, y: L.safe.y + Math.floor(L.safe.h * 0.22), w: L.safe.w, h: L.safe.h };
     // On touch the clear part can be a narrow strip (568 x 320: one word a line, over the hero). There the hint
@@ -1560,6 +1563,7 @@ export function boot(canvas, opts = {}) {
       if (r && r.catch) r.catch((e) => log.warn('full screen refused: ' + (e && e.message)));
     } catch (e) { log.warn('full screen failed: ' + (e && e.message)); }
   }
+  const menuCrop = [0, 512, 768, 432];
   function drawUI(frame) {
     const L = st.layout;
     const nav = frame.nav;
@@ -1576,11 +1580,22 @@ export function boot(canvas, opts = {}) {
     } else if (flow.screen === 'match' && st.match) {
       drawMatchHud(L, frame);
     } else {
+      // A quiet wash of the same landscape behind menus separates the
+      // controls from the world. The actual battle stays visible on pause.
+      const cover = flow.screen === 'title' && !flow.params.page;
+      if (!cover && !st.match && uiArt.valley) {
+        const span = Math.min(768, 432 * L.devW / L.devH);
+        menuCrop[0] = Math.min(768 - span, 550 - span / 2);
+        menuCrop[2] = span;
+        menuCrop[3] = span * L.devH / L.devW;
+        ui.picture(null, 0, 0, L.devW / L.k, L.devH / L.k, ...menuCrop, 0x343852ff);
+      } else if (!cover) ui.rect(0, 0, L.uiW + 1, L.uiH + 1, 'ink', 0.5);
       appInfo.unlocked = st.unlocked; appInfo.time = st.match ? st.match.time() : 0;
       appInfo.reducedMotion = settings.get('reducedMotion');
       appInfo.loaded = st.mapReady ? 1 : 0.5;
       appInfo.fullscreen = st.touch && fsAble() ? (fsElement() ? 'leave' : 'enter') : null;
       flow.draw(ui, L, frame.dt, appInfo);
+      canvas.toggleAttribute('data-profile', flow.screen === 'title' && flow.params.page === 'profile');
       afterFlow();
     }
     if (debug.flags.hud) debug.hud(ui, L, app.stats());
@@ -1739,6 +1754,7 @@ export function boot(canvas, opts = {}) {
       add(tl.attack); for (const c of tl.abilities || []) add(c); for (const c of tl.buttons || []) add(c);
       if (!(tl.itemsFolded && !tl.itemsOpen)) for (const c of tl.items || []) add(c);
       if (tl.bag) add(tl.bag);
+      if (st.tc?.aiming) add(tl.cancel);
       // the level-up + buttons that show this frame (hud.js draws them while a point is free and no spell aims)
       if (tl.levels && !(st.tc && st.tc.aiming)) for (const c of tl.levels) if (canLevelSlot(c.slot)) add(c);
     }
@@ -2194,7 +2210,9 @@ export function boot(canvas, opts = {}) {
     view.draw(alpha, drawExtra);
     uiFrame.dt = frameDt;
     renderer.drawUI(drawUIHook);
-    st.stats = renderer.endFrame();
+    // The illustrated cover is opaque. Keep the scene warm for the first
+    // frame and pass previews, then skip rendering hidden geometry.
+    st.stats = renderer.endFrame(st.mode !== 'scene' && !st.match && uiArt.valley);
     input.consume();
     if (st.pendingPause) { st.pendingPause = false; if (st.match && flow.screen === 'match') { flow.open('pause', { time: st.match.time() }); afterFlow(); } }
     if (st.uiClick) { const c = st.uiClick; st.uiClick = null; if (c === 'title') setScreen('title'); else setScreen('scene', c); }
@@ -2259,6 +2277,13 @@ export function boot(canvas, opts = {}) {
   });
 
   const onResize = () => { renderer.resize(); relayout(); };
+  // Mobile browser chrome can resize 100dvh without a window resize event.
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => {
+      if (st.layout && (canvas.clientWidth !== st.layout.w || canvas.clientHeight !== st.layout.h)) onResize();
+    }).observe(canvas);
+  }
+  coarse?.addEventListener?.('change', onResize);
   addEventListener('resize', onResize);
   renderer.onRestored(() => {
     // Everything with GL objects is rebuilt from its CPU copy: lighting, fog, the UI batch (shaders,
@@ -2359,7 +2384,7 @@ export function boot(canvas, opts = {}) {
     events.push({ tick: st.tick, type: 'mapError', message: st.mapError });
     if (typeof opts.onFail === 'function') opts.onFail('Hollow Crown could not load its map: ' + st.mapError);
   });
-  app.ready = Promise.all([tables, map, soundReady]).then(() => {
+  app.ready = Promise.all([tables, map, soundReady, uiArt.ready]).then(() => {
     if (o.scene && MAP_SCENES[o.scene] && st.mapReady) setScreen('scene', o.scene);
     if (!st.match) render(1, 0);
     return true;

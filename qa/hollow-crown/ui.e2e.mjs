@@ -64,8 +64,10 @@ const hexOf = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join(''
 
 // 1. Fonts: draw every glyph (plain, then outlined) and compare each device pixel to the bitmap.
 const BEV = [0x00ff00ff, 0x0000ffff, 0xff0000ff]; // inner, ring, outer (test colors)
+// Desktop UI scale k is round(2/3 of world scale) above 2. Request the
+// 4-pixel world grid for a true 3-pixel UI, as on 1920x1080.
 window.fontCheck = (name, k, outlined) => {
-  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: k });
+  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: k === 3 ? 4 : 2 });
   const bevel = outlined === 'bevel', R = bevel ? 3 : 1;
   clear();
   ui.begin({ layout: L });
@@ -104,7 +106,7 @@ window.fontCheck = (name, k, outlined) => {
 
 // 2. Widgets in one frame; count draw calls.
 window.widgetCheck = () => {
-  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: 3 });
+  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: 4 });
   clear(0.04, 0.05, 0.12);
   draws = 0;
   ui.begin({ layout: L });
@@ -154,7 +156,7 @@ window.widgetCheck = () => {
 
 // 2b. Title-screen mock for the style checks. Background: navy ground like title.webp.
 window.styleCheck = () => {
-  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: 3 });
+  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: 4 });
   clear(0x11 / 255, 0x19 / 255, 0x30 / 255); // #111930, a palette color
   ui.begin({ layout: L });
   const cx = Math.floor(L.uiW / 2);
@@ -192,7 +194,7 @@ window.styleCheck = () => {
 // 3. Focus: four buttons; run one UI frame after the test presses keys.
 const focusClicks = [];
 window.focusFrame = () => {
-  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: 3 });
+  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: 4 });
   clear();
   ui.begin({ layout: L, input });
   const clicked = [];
@@ -251,7 +253,7 @@ window.layoutCheck = (safe) => {
 };
 // 3b. Lose and restore the context, then draw the same frame. batch.rebuild() is never called.
 window.loseCheck = async () => {
-  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: 3 });
+  const L = U.computeLayout({ w: innerWidth, h: innerHeight, dpr, scale: 4 });
   const icons = U.createIconAtlas(gl, { cols: 2, rows: 2 });
   icons.add('dot', (set) => { for (let y = 4; y < 20; y++) for (let x = 4; x < 20; x++) set(x, y, (x + y) & 1 ? '#c8703f' : '#fff1c9'); });
   ui.setIcons(icons);
@@ -407,7 +409,7 @@ await ok('keyboard focus moves with arrows; Enter and Space activate; mouse clic
   r = await page.evaluate(() => window.focusFrame());
   assert.deepEqual(r.clicked, ['B'], 'Space activates');
   // Mouse: click on D (UI px 80..130 x 30..44 at k=3).
-  await page.mouse.click(105 * 3, 37 * 3);
+  await page.mouse.click(105 * r.k, 37 * r.k);
   r = await page.evaluate(() => window.focusFrame());
   assert.deepEqual([r.clicked, r.focus], [['D'], 'D'], 'mouse click clicks and focuses');
   await page.screenshot({ path: path.join(SHOTS, 'focus.png') });

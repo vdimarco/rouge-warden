@@ -68,6 +68,30 @@ export function drawFrame(rect, x, y, w, h, opts = NO_OPTS) {
   if (w < 4 || h < 4) { rect(x, y, w, h, UI_COLORS.ink); return; }
   const st = styleOf(opts.style, opts.state || 'normal');
   const ink = UI_COLORS.ink, big = w >= 12 && h >= 12;
+  // Interactive plates use a chamfered rim. The display-only HUD boxes
+  // keep the heavier square rail so they read differently from controls.
+  if (opts.state && w >= 12 && h >= 11) {
+    const focus = opts.focus || opts.state === 'hot';
+    const accent = opts.style === 'veil' ? UI_COLORS.teal : UI_COLORS.gold;
+    const lit = opts.state === 'disabled' ? UI_COLORS.edge : focus ? accent :
+      opts.style === 'veil' ? UI_COLORS.tealDark : opts.style === 'ember' ? UI_COLORS.cursor : UI_COLORS.tan;
+    const base = focus ? lit : opts.style === 'veil' ? UI_COLORS.tealDark : UI_COLORS.inner;
+    const face = opts.state === 'active' ? UI_COLORS.deep : focus ? UI_COLORS.mid : st.fill;
+    rect(x + 2, y, w - 4, h, ink); rect(x, y + 2, w, h - 4, ink);
+    rect(x + 1, y + 1, w - 2, h - 2, base);
+    rect(x + 2, y + 1, w - 4, 1, lit);
+    rect(x + 1, y + 2, 1, h - 5, lit);
+    rect(x + 2, y + 2, w - 4, h - 4, face);
+    if (w >= 27 && h >= 15) {
+      rect(x + 3, y + 2, w - 6, 1, focus ? UI_COLORS.inner : UI_COLORS.mid);
+      for (let side = 0; side < 2; side++) {
+        const px = side ? x + w - 5 : x + 2;
+        rect(px, y + 1, 3, 1, lit);
+        rect(px + (side ? 2 : 0), y + 2, 1, 2, lit);
+      }
+    }
+    return;
+  }
   const b = big ? 2 : 1; // border width
   rect(x, y, w, h, ink); // outer dark line
   rect(x + 1, y + 1, w - 2, h - 2, st.border);
