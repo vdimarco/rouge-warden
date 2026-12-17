@@ -8,7 +8,7 @@ export { issue, stepOrders, command, ORDER, orderName, targetable, acquireNeares
 export { STATS, STAT, armorMult, setBase, getBase, recompute, stepStats } from './stats.js';
 export { applyStatus, dispel, stepStatuses, hasFlag, statusCount, statusInfo } from './status.js';
 export {
-  loadAbilities, canCast, cast, runEffects, registerHook, scopeFor, setAbility, setRank, cooldownLeft, abilityAt, rankAt, OPS,
+  loadAbilities, canCast, cast, runEffects, registerHook, scopeFor, setAbility, setRank, cooldownLeft, abilityAt, rankAt, OPS, SLOT_COUNT,
 } from './ability.js';
 export { spawnProjectile, stepProjectiles, PKIND, REL } from './projectile.js';
 export { queueDamage, resolveDamage, stepAttacks, revive, kill, DTYPE } from './combat.js';

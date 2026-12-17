@@ -111,7 +111,7 @@ const int TERRAIN = 1;
 const uint FOLIAGE = ${MATERIALS.foliage}u;
 const float SEL_OUT = ${SEL_OUT.toFixed(3)};
 // Dusk shadow ramp: ground colors under DUSK_L (OKLab L) take the violet ramp, lit by DUSK_LIFT first.
-const float DUSK_L = 0.52, DUSK_LIFT = 1.4, DUSK_INK = 0.24, DUSK_INK_W = 0.2, DUSK_TOP = 0.4;
+const float DUSK_L = 0.52, DUSK_LIFT = 1.4, DUSK_INK = 0.24, DUSK_TOP = 0.4;
 const float POOL_INNER = ${POOL_INNER.toFixed(3)};
 const float POOL_MID = 0.62, POOL_MID_K = 0.72, POOL_MID_SOFT = 0.08; // graphics round 2: the middle band of a warm floor pool
 const float POOL_OUTER = 0.0, POOL_EDGE_SHARE = 0.1, POOL_EDGE_L = 0.08, POOL_SOFT = 0.35, POOL_EDGE_SOFT = 0.3;
@@ -293,7 +293,7 @@ void main() {
       }
       if (selOut) {
       } else if (rim) {
-        c = c * 1.18 + uKey.rgb * uSunDir.w * 0.06;
+        c = unit ? c * 1.28 + uKey.rgb * 0.14 : c * 1.18 + uKey.rgb * uSunDir.w * 0.06;
         edge.g = 1.0;
       } else if (crease == 1) {
         c *= 0.8;
@@ -334,6 +334,17 @@ void main() {
     }
   }
 
+  // Glow alpha under 0.5 marks fog (unknown 0, explored 1/255). Water
+  // replaces the lit ground but keeps its team visibility. Outside vision
+  // conceal ripples and reflections, preserving only explored banks and depth.
+  vec4 info = texelFetch(uInfo, p, 0);
+  bool fx = info.b > 0.3;
+  bool water = !fx && info.a > 0.5;
+  float seedA = texelFetch(uSeed, p, 0).a;
+  bool fogPx = !bg && seedA < 0.5, unknownPx = fogPx && seedA < 0.5 / 255.0;
+  if (water && fogPx) {
+    c = unknownPx ? vec3(0.09, 0.155, 0.225) : info.r < 0.1 ? vec3(0.19, 0.34, 0.44) : vec3(0.12, 0.22, 0.36);
+  }
   float kind = 0.0;
   if (uOpt.z != 0) {
     ivec2 A = anchored(p);
@@ -341,23 +352,17 @@ void main() {
     vec2 jit = (vec2(b, bayer4(A + ivec2(2, 1))) - 0.5) * 0.9;
     ivec2 cell = ivec2(floor((wc.xz + jit) / uPlaceInfo.z));
     int place = int(texelFetch(uPlace, clamp(cell, ivec2(0), ivec2(uPlaceInfo.xy) - 1), 0).r * 255.0 + 0.5);
-    vec4 info = texelFetch(uInfo, p, 0);
-    bool fx = info.b > 0.3;
-    bool water = !fx && info.a > 0.5;
     int ramp = -1;
     bool lit = false;   // picked in a light's ramp
     bool edgeLit = false;   // ... on a pool's outer ring
     int lrW = 255;          // the pool map's light ramp here (255 none)
     bool midBand = false;   // ... in the middle band of a warm floor pool (graphics round 2)
-    // Fog of war (2026-12-14): the light pass leaves the glow seed's alpha under 0.5 there (0 unknown,
-    // 1/255 explored). No light shows in fog, so no pool ramp is picked (lamp pools under the fog drew
-    // dark half-tile blocks), and unknown ground picks in the ramp of its flat fog color, not of its own
-    // albedo step (the blade and path pattern showed through the dark).
-    float seedA = texelFetch(uSeed, p, 0).a;
-    bool fogPx = !bg && seedA < 0.5, unknownPx = fogPx && seedA < 0.5 / 255.0;
-    if (water) ramp = int(texelFetch(uPalLab, ivec2(${INFO_COL}, place), 0).x + 0.5);
-    else if (!bg && !fx && outline == 0) {
-      ramp = homeRamp(unknownPx && id == TERRAIN ? c : alb, place);
+    if (water) {
+      ramp = unknownPx ? homeRamp(c, place) : int(texelFetch(uPalLab, ivec2(${INFO_COL}, place), 0).x + 0.5);
+    } else if (!bg && !fx && outline == 0) {
+      // Unseen ground follows the mist. Sampling its albedo here would reveal
+      // the path and blade pattern beneath it.
+      ramp = homeRamp(unknownPx && id == TERRAIN ? c * vec3(0.70, 1.10, 1.08) : alb, place);
       if (fogPx) {
       } else if (unit) {
         // Units: never ink inside, so the outline stays the darkest pixel (CR-style R0b 11).
@@ -417,10 +422,10 @@ void main() {
     if (nightW < 0.5 && !bg && !unit && !water && !fx && outline == 0 && id == TERRAIN && lit0.b >= lit0.r) {
       float sh = 1.0 - litPx.a;
       // A world-anchored hash, not the Bayer cell: Bayer cells on dark dusk ground read as a dot grid (P3E).
-      // Clustered in base texels (high-res pass): over detail 1 the hash cell is one base texel (round(D)
-      // texels), so a speck is one classic pixel, not 1-texel salt (Lucas Pope, Obra Dinn devlog, dither
+      // One base texel per hash cell, at least 2 x 2 to avoid isolated dots
+      // even at low detail (Lucas Pope, Obra Dinn devlog, dither
       // stuck to the world; Christoph Peters, "Free blue noise textures", 2016, on clustered thresholds).
-      float hb = fract(sin(dot(vec2(fdiv(A, max(1, int(uPix.x + 0.5)))), vec2(12.9898, 78.233))) * 43758.5453);
+      float hb = fract(sin(dot(vec2(fdiv(A, max(2, int(uPix.x + 0.5)))), vec2(12.9898, 78.233))) * 43758.5453);
       if (hb >= clamp((sh - LIGHT_EDGE0) / (LIGHT_EDGE1 - LIGHT_EDGE0), 0.0, 1.0)) {
         c *= 1.0 - sh;
         if (lit) { ramp = homeRamp(alb, place); lit = false; edgeLit = false; }
@@ -429,7 +434,7 @@ void main() {
     // Dither only in gradients (a neighbour's lit color differs), never on units, rims, outlines or
     // at the edge of a surface: flat areas and small parts stay one color.
     bool grad = false;
-    if (uOpt.w != 0 && !unit && !idEdge && !rim && !selOut && outline == 0 && luma(lit0) > DITHER_DARK) {
+    if (uOpt.w != 0 && !fogPx && !unit && !idEdge && !rim && !selOut && outline == 0 && luma(lit0) > DITHER_DARK) {
       for (int k = 0; k < 4; k++) {
         ivec2 o = ivec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0);
         vec3 dl = abs(texelFetch(uLitTex, clampPix(p + o), 0).rgb - lit0);
@@ -446,7 +451,7 @@ void main() {
     // The mask (the pool cell and its 4 neighbours) reads the pool map whether or not the lights are drawn,
     // so the ground round a lamp is the same with its light on and off (R4 P4A fix: with the lights off the
     // whole ground was lifted, lamp edges included, and the lifted navy read as green under the warm ring).
-    if (nightW > 0.0 && !bg && !unit && !lit && !fx && outline == 0 && lrW == 255 && litPx.a > 0.997 && !(unknownPx && id == TERRAIN)) {
+    if (nightW > 0.0 && !(water && fogPx) && !bg && !unit && !lit && !fx && outline == 0 && lrW == 255 && litPx.a > 0.997 && !(unknownPx && id == TERRAIN)) {
       // Not within a pool cell of a light either, so the ground at a pool's edge keeps its dark step and
       // the pool's rays keep their shades. Two bilinear taps of the falloff (g), half a cell to each side,
       // cover the pixel's cell and its 4 neighbours (and 2 diagonals): g > 0 there means a light reaches.
@@ -462,6 +467,11 @@ void main() {
         float toe = smoothstep(0.07, 0.09, lt) * (1.0 - smoothstep(0.13, 0.2, lt));
         c *= 1.0 + nightW * (NIGHT_TOE * toe - NIGHT_SHOULDER * smoothstep(0.2, 0.35, lt));
       }
+    }
+    // At moonrise a cast ground shadow falls below the bottom step of the
+    // material ramp. Use the cool ink ramp there so the silhouette survives.
+    if (nightW > 0.5 && !water && !unit && !fx && !fogPx && !lit && outline == 0 && id == TERRAIN && litPx.a > 0.997 && luma(c) < 0.075) {
+      ramp = homeRamp(vec3(0.09, 0.155, 0.225), place);
     }
     if (midBand && lit) c *= POOL_MID_K;
     vec3 r = pick(clamp(c, 0.0, 1.0), place, ramp, grad, water);
@@ -485,11 +495,11 @@ void main() {
     // violet ramp, not in the green or stone ramp. Lamp pools, water, units and props keep their ramps.
     // The swap is per picked color, so a run of one color stays one run. In the 20 s blend the
     // world-anchored Bayer value lets the dusk weight in a little at a time.
-    if (uPlaceInfo.w > 0.0 && ramp >= 0 && !lit && !fx && !unit && outline == 0 && id == TERRAIN && b < uPlaceInfo.w) {
+    if (uPlaceInfo.w > 0.0 && !unknownPx && !water && ramp >= 0 && !lit && !fx && !unit && outline == 0 && id == TERRAIN && b < uPlaceInfo.w) {
       int vr = int(texelFetch(uPalLab, ivec2(${INFO_COL}, place), 0).z + 0.5);
       float lh = texelFetch(uPalLab, ivec2(int(r.x), place), 0).x;
-      if (vr < 255 && vr != ramp && lh > (water ? DUSK_INK_W : DUSK_INK) && lh < DUSK_L) {
-        vec3 rv = pick(clamp(c * (water ? 1.0 : DUSK_LIFT), 0.0, 1.0), place, vr, false, false);
+      if (vr < 255 && vr != ramp && lh > DUSK_INK && lh < DUSK_L) {
+        vec3 rv = pick(clamp(c * DUSK_LIFT, 0.0, 1.0), place, vr, false, false);
         // Never the ink tail: a dark mark takes the ramp's next step, so marks and ground merge, not ink specks.
         if (texelFetch(uPalLab, ivec2(int(rv.x), place), 0).x <= DUSK_INK) rv = vec3(rv.y, rv.x, 0.0);
         float lv = texelFetch(uPalLab, ivec2(int(rv.x), place), 0).x;
@@ -500,7 +510,7 @@ void main() {
     // R3 P3E (M-DUSK): on dusk ground the threshold is a world-anchored hash, not the Bayer cell. Next to
     // the violet shadow ramp the Bayer cells read as a grid of violet dots; the hash breaks runs the same
     // way with no grid.
-    float bt = uPlaceInfo.w > 0.0 && id == TERRAIN ? fract(sin(dot(vec2(fdiv(A, max(1, int(uPix.x + 0.5)))), vec2(12.9898, 78.233))) * 43758.5453) : b;
+    float bt = uPlaceInfo.w > 0.0 && id == TERRAIN ? fract(sin(dot(vec2(fdiv(A, max(2, int(uPix.x + 0.5)))), vec2(12.9898, 78.233))) * 43758.5453) : b;
     if (grad && r.z > 0.4 && bt < (r.z - 0.4) * 5.0) sel = int(r.y); // only near the midpoint
     c = texelFetch(uPalCol, ivec2(sel, place), 0).rgb;
     // Unit kind for the cleanup pass: 1 interior, 2 outline (no match), 3 rim (a match; a lone rim
@@ -559,7 +569,12 @@ const int RING = 28, GRID = 7;
 void ringMask() {
   uvec2 mask = uvec2(0u);
   float sl = 0.0, n = 0.0, ul = 0.0, un = 0.0;
+  // Exclude the movement margin. Only the surface close to the body
+  // should influence the unit's ramp as it approaches the screen edge.
   vec2 b0 = vBox.xy, b1 = vBox.zw - 1.0;
+  vec2 padding = floor((b1 - b0) * 0.2);
+  b0 += padding;
+  b1 -= padding;
   for (int k = 0; k < RING + GRID * GRID; k++) {
     ivec2 q;
     if (k < RING) {
@@ -589,8 +604,8 @@ void ringMask() {
 void main() {
   int q = gl_VertexID / 6, k = gl_VertexID - q * 6;
   vec4 r = uRects[q];
-  float idp = floor(r.x / 4096.0);
-  r.x -= idp * 4096.0;
+  float idp = floor(abs(r.x) / 4096.0);
+  r.x = sign(r.x) * (abs(r.x) - idp * 4096.0);
   vId = int(idp) - 1;
   vBox = r;
   vMask = uvec2(0u); vLift = 0.0;

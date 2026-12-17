@@ -2,7 +2,7 @@
 // Run (site served on 8765): node qa/hollow-crown/layout.e2e.mjs
 // Env: SITE_URL (default http://127.0.0.1:8765), SHOTS=<dir> (default games/hollow-crown/log/shots/gi).
 // At 1280x720 (desktop), 390x844 and 844x390 (phones at DPR 2, touch):
-//  - the canvas fills the window; the low-res target and its whole-number scale follow lowResSize;
+//  - the canvas fills the window; the low-res target and high-detail pixel scale follow lowResSize;
 //  - the title screen's widgets sit inside the safe area and do not overlap; touch buttons are at
 //    least 44 css px on their shorter side (desktop mouse rows at least 24); both title words are whole;
 //  - PLAY opens the side screen by mouse (desktop) or by a tap (phones); BACK returns;
@@ -35,7 +35,7 @@ const assert = (ok, msg) => { if (!ok) throw new Error(msg); };
 const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 async function main() {
-  const { lowResSize } = await import(pathToFileURL(path.join(ROOT, 'public/hollow-crown/engine/render/size.js')).href);
+  const { lowResSize, canvasDpr } = await import(pathToFileURL(path.join(ROOT, 'public/hollow-crown/engine/render/size.js')).href);
   const { chromium } = require('playwright');
   const browser = await chromium.launch({ args: ARGS });
   fs.mkdirSync(SHOTS, { recursive: true });
@@ -46,20 +46,21 @@ async function main() {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    await page.goto(SITE + '/hollow-crown/?test');
+    await page.goto(SITE + '/hollow-crown/?test&pixels=high&quality=medium');
     await page.waitForFunction(() => window.__hc, null, { timeout: 60000 });
     await page.evaluate(async () => { await window.__hc.ready; window.__hc.step(1); });
 
-    await check(`${S.name}: canvas fills the window at a whole-number scale`, async () => {
+    await check(`${S.name}: canvas fills the window at the default player resolution`, async () => {
       const r = await page.evaluate(() => {
         const c = document.getElementById('game').getBoundingClientRect();
         const st = window.__hc.stats(), info = window.__hc.cameraInfo();
         return { c: { x: c.x, y: c.y, w: c.width, h: c.height }, low: st.low, scale: st.scale, info, dpr: devicePixelRatio };
       });
       assert(r.c.x === 0 && r.c.y === 0 && Math.round(r.c.w) === S.width && Math.round(r.c.h) === S.height, 'canvas rect ' + JSON.stringify(r.c));
-      const want = lowResSize(Math.round(S.width * Math.min(2, S.dpr)), Math.round(S.height * Math.min(2, S.dpr)), {});
+      const dpr = canvasDpr(S.dpr, 'medium');
+      const want = lowResSize(Math.round(S.width * dpr), Math.round(S.height * dpr), { pixelSize: 'high', quality: 'medium' });
       assert(r.low[0] === want.low[0] && r.low[1] === want.low[1] && r.scale === want.scale, `low ${r.low} x${r.scale}, want ${want.low} x${want.scale}`);
-      assert(Number.isInteger(r.scale) && r.scale >= 1, 'scale ' + r.scale);
+      assert(Number.isInteger(want.base) && r.scale >= 1 && Math.abs(r.scale * want.detail - want.base) < 1e-6, 'scale ' + r.scale);
       return `low ${r.low.join('x')} x${r.scale} (DPR ${r.dpr})`;
     });
 

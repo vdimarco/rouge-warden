@@ -9,8 +9,7 @@
 //  - the end state (hud-model endState().kills, the count result.js's reason line uses).
 // At the end the result screen shows a reason line (result:why) that names why the winner won, and
 // it must name a reason other than kills when the winner has fewer kills.
-// The rules' own team score (rules.state().score) also counts heroes killed by towers and creeps; it is
-// printed for the record, not checked (rules/index.js is not P6F's file; see HISTORY R6 P6F).
+// The rules' team score used by Rally and the time-limit tiebreaker must agree as well.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,7 +83,7 @@ async function main() {
       }
     }
     const shot = path.join(SHOTS, `kills-result-${S.name}-s${seed}.png`);
-    const png = await page.screenshot({ path: shot });
+    const png = await page.screenshot({ path: shot, timeout: 120000 }); // Drain pending SwiftShader frames on busy hosts.
     // the result frame after a real ending: no quarter band (4 rows, 4 columns) over 70% near-black
     const bands = await page.evaluate(async (b64) => {
       const img = new Image();
@@ -107,11 +106,11 @@ async function main() {
       return out;
     }, png.toString('base64'));
     await check(`${S.name} seed ${seed}: the top bar, the scoreboard K column, the result headers and the end state agree every 10 s`, async () => {
-      const bad = samples.filter((s) => s.top.join() !== s.col.join() || s.col.join() !== s.heads.join() || s.heads.join() !== s.end.join());
+      const bad = samples.filter((s) => s.top.join() !== s.rules.join() || s.top.join() !== s.col.join() || s.col.join() !== s.heads.join() || s.heads.join() !== s.end.join());
       assert(samples.length >= 10, 'samples ' + samples.length);
-      assert(!bad.length, 'disagree at ' + bad.map((s) => `${s.t.toFixed(0)}s top ${s.top} col ${s.col} heads ${s.heads} end ${s.end}`).join('; '));
+      assert(!bad.length, 'disagree at ' + bad.map((s) => `${s.t.toFixed(0)}s rules ${s.rules} top ${s.top} col ${s.col} heads ${s.heads} end ${s.end}`).join('; '));
       const last = samples[samples.length - 1];
-      return `${samples.length} samples to ${last.t.toFixed(0)} s, kills ${last.top.join(':')} (rules team score incl. towers and creeps ${last.rules.join(':')})`;
+      return `${samples.length} samples to ${last.t.toFixed(0)} s, kills ${last.top.join(':')} (rules team score ${last.rules.join(':')})`;
     });
     await check(`${S.name} seed ${seed}: the result screen shows the same count and says why the winner won`, async () => {
       assert(res && res.screen === 'result', 'no result screen ' + JSON.stringify(res));

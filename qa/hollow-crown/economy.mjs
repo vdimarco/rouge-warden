@@ -71,7 +71,7 @@ async function playMatch({ seed, difficulty, size, objectives, player, idle }) {
   const kills = [0, 0];
   const bought = new Map(m.heroes.map((h) => [h.id, new Set()]));
   ctx.events.on('itemBought', (e) => { if (bought.has(e.unit)) bought.get(e.unit).add(e.item); });
-  ctx.events.on('heroKilled', (e) => { kills[1 - e.team]++; });
+  ctx.events.on('heroKilled', (e) => { if (e.killer >= 0) kills[1 - e.team]++; });
   let lh10 = null, kills10 = null, at8 = null, by10 = null;
   const snap = () => rules.state().heroes.map((h) => ({ level: h.level, earned: h.earned, goldBy: { ...h.goldBy }, xpBy: { ...(h.xpBy || {}) } }));
   // the scripted player: team 0's first hero; its bot moves and fights, the script shops

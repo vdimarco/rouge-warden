@@ -4,7 +4,7 @@
 // scoreboard, D-pad moves menu focus. Commands are the objects of actions.js, plus
 //   nav { dir:'up'|'down'|'left'|'right' }, confirm, back, itemWheel { on }, aim (see touch.js).
 import { CONFIG } from '../core/config.js';
-import { screenDirToWorld } from './touch.js';
+import { aimDistance, screenDirToWorld } from './touch.js';
 
 export const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const CAST = { [PAD.X]: 'Q', [PAD.Y]: 'W', [PAD.B]: 'E', [PAD.RB]: 'R' };
@@ -32,8 +32,8 @@ export function createPadControls(opts = {}) {
 
   const down = (pad, i) => !!(pad && pad.buttons[i] && (pad.buttons[i].pressed || pad.buttons[i].value > 0.5));
   return {
-    get aiming() { return held ? { slot: held.slot, dir: held.dir } : null; },
-    setMenu(on) { menu = !!on; },
+    get aiming() { return held ? { slot: held.slot, dir: held.dir, power: held.power } : null; },
+    setMenu(on) { menu = !!on; if (menu) { held = null; moving = false; } },
     // pad: one gamepad state from input.pads (or null); frame: { tick } -> commands
     update(pad, frame) {
       const tick = frame.tick | 0;
@@ -43,6 +43,7 @@ export function createPadControls(opts = {}) {
       for (let i = 0; i < 17; i++) now[i] = down(pad, i);
       const pressed = (i) => now[i] && !prev[i];
       const released = (i) => !now[i] && prev[i];
+      if (!pad) held = null; // disconnecting is not releasing a cast
 
       for (const i of Object.keys(NAV)) if (pressed(+i)) push({ type: 'nav', dir: NAV[i] });
       if (pressed(PAD.START)) push({ type: 'pause' });
@@ -59,6 +60,9 @@ export function createPadControls(opts = {}) {
       // ITEMS (R7): hold LB and press X Y B A RB RT to use item 1..6 (aimed for you, like a touch tap).
       // With LB held those buttons start no cast and no attack, so nothing collides; the sticks still work.
       const itemsHeld = now[PAD.LB];
+      const learning = now[PAD.LT] && !itemsHeld;
+      if (itemsHeld || learning) held = null;
+      if (learning) for (const i of Object.keys(CAST)) if (pressed(+i)) push({ type: 'levelUp', slot: CAST[i] });
       if (itemsHeld) for (let k = 0; k < ITEM_BUTTONS.length; k++) if (pressed(ITEM_BUTTONS[k])) push({ type: 'item', slot: k + 1, auto: true });
       if (pressed(PAD.A) && !itemsHeld) push({ type: 'attack', auto: true });
 
@@ -66,9 +70,9 @@ export function createPadControls(opts = {}) {
       const r = deadzone(axes[2] || 0, axes[3] || 0);
       const aimDir = r ? screenDirToWorld(r[0], r[1], pitch) : null;
       if (!held) {
-        for (const i of Object.keys(CAST)) if (pressed(+i) && !itemsHeld) {
-          held = { slot: CAST[i], button: +i, dir: null, power: 0 };
-          push({ type: 'aim', slot: held.slot, state: 'start', dir: null, power: 0, shape: info(held.slot).shape, cancel: false });
+        for (const i of Object.keys(CAST)) if (pressed(+i) && !itemsHeld && !learning) {
+          held = { slot: CAST[i], button: +i, dir: aimDir, power: r ? Math.min(1, Math.hypot(...r)) : 0 };
+          push({ type: 'aim', slot: held.slot, state: 'start', dir: held.dir, power: held.power, shape: info(held.slot).shape, cancel: false });
           break;
         }
       } else if (now[held.button]) {
@@ -80,7 +84,7 @@ export function createPadControls(opts = {}) {
         if (held.dir) {
           c.dir = held.dir; c.power = held.power;
           const ai = info(held.slot), hero = opts.hero && opts.hero();
-          if (hero && ai.range) { const d = ai.shape === 'circle' ? ai.range * held.power : ai.range; c.x = hero[0] + held.dir[0] * d; c.z = hero[1] + held.dir[1] * d; }
+          if (hero && ai.range) { const d = aimDistance(ai, held.power); c.x = hero[0] + held.dir[0] * d; c.z = hero[1] + held.dir[1] * d; }
         } else c.auto = true;
         push(c);
         held = null;

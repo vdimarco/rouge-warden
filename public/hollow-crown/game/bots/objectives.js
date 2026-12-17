@@ -68,7 +68,7 @@ export function createObjectiveBots(ctx, C, opts = {}) {
     if (!w.alive(b.id)) return false;
     const i = w.idx(b.id);
     if (f.dead[i] || f.hp[i] < f.hpMax[i] * tier.minHp) return false;
-    if (!FREE_ACTIONS.has(b.action)) return false;
+    if (b.sieging || !FREE_ACTIONS.has(b.action)) return false;
     if (b.task && BUSY_TASKS.has(b.task.kind)) return false;
     if (b.signal) return false; // R5 P5D: a ping (gather or danger) comes before a trip
     return true;
@@ -125,7 +125,7 @@ export function createObjectiveBots(ctx, C, opts = {}) {
       const i = w.idx(id);
       // R5 P5D fix: a team call (defend a building, the boss, Mirefin) releases the hero too. Before, a sent
       // hero kept walking to its well while the team defended, and the creep waves decided the match.
-      if (f.dead[i] || b.action === 'retreat' || b.action === 'home' || b.action === 'dead' || b.signal || (b.task && BUSY_TASKS.has(b.task.kind))) { release(id); continue; }
+      if (f.dead[i] || b.sieging || b.action === 'retreat' || b.action === 'home' || b.action === 'dead' || b.signal || (b.task && BUSY_TASKS.has(b.task.kind))) { release(id); continue; }
       if (b.action === 'fight') continue; // the brain fights for the spot
       if (f.castPhase[i] === 1 || f.castPhase[i] === 3) continue; // R5 P5D: a move would cancel the cast or channel
       taken.add(id);

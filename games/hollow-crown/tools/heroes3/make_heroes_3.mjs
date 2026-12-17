@@ -72,6 +72,14 @@ for (const [id, h] of Object.entries(HEROES)) {
   for (const [name, src] of Object.entries(h.clips)) clips[name] = { ...clone(base.clips[src]), notes: `from ${baseId} ${src}` };
   // R5 integration: a copied clip may name a dropped clip as next (ossery castQ -> castQ_pull). Drop that link.
   for (const c of Object.values(clips)) if (c.next && !(String(c.next).split(' ')[0] in clips)) delete c.next;
+  // A heavy shell needs a readable recoil even at the hero layer's 60% weight.
+  // Hold the chest back for one pose interval, then settle the head and shell.
+  if (baseId === 'gorrum') {
+    const key = clips.hurt.keys[1];
+    key.pose.chest = [-16, 9, 0];
+    key.pose.head = [-18, 0, 0];
+    key.pose.mossCap = [9, 0, 0];
+  }
   u.clips = clips;
   units[id] = u;
 }

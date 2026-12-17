@@ -119,21 +119,15 @@ layout(location = 1) out vec4 oNrm;
 // base dark takes mid marks in clumps and fewer light blades.
 // In dim light (dusk, night) the dark and mid steps light to one color, so the light blades grow in
 // number with the dimness of the key: the grain keeps short runs at every mood, and the day ground stays calm.
-const float BLADE = 0.2, BLADE_DIM = 0.1, DARK_LO = 0.38, DARK_C = 0.15, MID_LO = 0.45, MID_C = 0.15, BLADE_D = 0.1, BLADE_D_DIM = 0.1;
+const float BLADE = 0.09, BLADE_DIM = 0.23, DARK_LO = 0.12, DARK_C = 0.42, MID_LO = 0.14, MID_C = 0.4, BLADE_D = 0.045, BLADE_D_DIM = 0.235;
 const float PATCH = 0.68, PATCH_JIT = 0.12;
-// Marks across: 8 a tile (1.75 px at the game zoom, as the R1 grain strips), so the ground keeps its
-// short row runs (R1 CR-style 1: mean run at most 3 px). Marks down: MARK_H texels.
-// R2b (GFX-ground, R2-STYLE-5): 8-texel blades stacked into vertical streaks (rain, planks; ground
-// anisotropy 1.3 to 1.9, A-01 0.98). Blades now lean: the mark column moves by MARK_SLOPE marks a texel
-// row, so each blade is a tilted stroke (pixelcore surfaces.md 6, marks with a direction that is not the
-// pixel grid). They lean left: a right lean (+0.15) cut the day light pools to 2 shades a ray in
-// style.e2e. Anisotropy 1.08 to 1.38. Shorter blades (5 texels, slope 0.2: 0.97 to 1.2) failed the
-// ground.e2e steps gate (25.6%), and wider blades (6 a tile) failed the grain run rule in places.e2e.
-const float MARKS_X = 8.0, MARK_H = 8.0, MARK_SLOPE = -0.15;
+// Short, offset marks. Bend their axes with the world-space clump field so a whole
+// meadow doesn't read as diagonal rain and the grain stays still during camera pans.
+const float MARKS_X = 8.0, MARK_H = 5.0, MARK_SLOPE = -0.1;
 // Ground blend: noise lattice (tiles a noise texel), smooth warp and blade jitter (in cells).
 const float BLEND_NOISE = 0.8, BLEND_WARP = 0.5, BLEND_JIT = 0.25, BLEND_SEED = 97.0;
 // Step of the ramp (0 dark, 1 mid, 2 light) for the mark at grid cell g. Marks are blades: 1 to 2 px wide and
-// 8 px tall, each column of marks shifted by its own offset, so no row of joints lines up. Light blades
+// 4 to 5 px tall, each column of marks shifted by its own offset, so no row of joints lines up. Light blades
 // are spread out (short runs along rows at every mood: in dim light the dark and mid steps light to one
 // color, the light step does not); dark and mid marks come in clumps.
 // One integer hash per mark gives its three random values (cheaper than three hashes in software GL).
@@ -170,7 +164,7 @@ uvec4 groundBlend(vec2 q, uvec4 own) {
 }
 int groundStep(vec3 rnd, int base, float c) {
   float dim = clamp((1.0 - uSunDir.w) / 0.4, 0.0, 1.0);
-  float r = rnd.x, t = rnd.y;
+  float r = rnd.x, t = rnd.y + 0.12 * (c - 0.5);
   if (base == 1) {
     if (t < BLADE + BLADE_DIM * dim) return 2;
     return r < DARK_LO + DARK_C * c ? 0 : 1;
@@ -184,7 +178,7 @@ void main() {
   vec3 col = vCol.rgb;
   uint mOut = vInfo.x;
   if (vPat != 0u) {
-    float tw = uCamFwd.w, zt = vWorld.z * uDepth.z / tw, gx = floor(vWorld.x * MARKS_X + zt * MARK_SLOPE);
+    float tw = uCamFwd.w, zt = vWorld.z * uDepth.z / tw, gx = floor(vWorld.x * MARKS_X + zt * MARK_SLOPE + vNoise.x * 2.5);
     vec2 g = vec2(gx, floor((zt + MARK_H * hash21(vec2(gx, 91.0))) / MARK_H));
     // Soft patches (dark base) from value noise on a 3-tile lattice in world space, broken along the
     // mark grid, so a patch edge is a ragged line of marks, not a half-tile staircase of cells.

@@ -25,7 +25,7 @@ Exports: `createGL`, `logCaps`, `LIMIT_RULES`, `program`, `vbo`, `ibo`, `dynamic
 
 ## engine/render/index.js
 
-Exports: `lowResSize`, `createPixelCamera`, `createDrawList`, `writeInstance`, `INSTANCE_FLOATS`, `FLAG_UNIT`, `FLAG_NO_OUTLINE`, `TERRAIN_ID`, `uploadMesh`, `freeMesh`, `packVertices`, `VERTEX_BYTES`, `createParticles`, `PARTICLE_FLOATS`, `buildPaletteLUT`, `lookupPalette`, `nearestPalette`, `buildPaletteAtlas`, `DEFAULT_PALETTE`, `BONES_PER_ROW`, `GRASS_FLOATS`, `packDecals`, `buildWorldUI`, `FONT3X5`, `LETTERS3X5`, `lastLabels`, `lastNumbers`, `FRAME_LAYOUT`, `FRAME_BINDING`, `createRenderer`
+Exports: `lowResSize`, `createPixelCamera`, `createDrawList`, `writeInstance`, `INSTANCE_FLOATS`, `FLAG_UNIT`, `FLAG_NO_OUTLINE`, `TERRAIN_ID`, `uploadMesh`, `freeMesh`, `packVertices`, `VERTEX_BYTES`, `createParticles`, `PARTICLE_FLOATS`, `buildPaletteLUT`, `lookupPalette`, `nearestPalette`, `buildPaletteAtlas`, `DEFAULT_PALETTE`, `BONES_PER_ROW`, `GRASS_FLOATS`, `packDecals`, `buildWorldUI`, `FONT3X5`, `LETTERS3X5`, `lastLabels`, `lastNumbers`, `FRAME_LAYOUT`, `FRAME_BINDING`, `createRenderer`, `FLAG_ALLY`, `FLAG_ENEMY`, `FLAG_SELF`, `FLAG_HERO`, `FLAG_SCALED`, `TEAM_RIM`, `HIDDEN_LINE`, `charScaleAt`.
 
 - `createRenderer(canvas, { quality, pixelSize, test })` -> renderer with `gl`, `caps`, `size { css, device, low, view, scale }`, `debug`, `quality`, `camera`, `targets`, `palette`.
 - Per frame: `beginFrame(pixelCamera, alpha, time)` -> camera info, `submit(drawList)`, `addLights(list)`, `drawEffects({ particles, decals, bars, numbers })`, `drawUI(fn(gl, size) | { draw })`, `endFrame()` -> `{ cpuMs, gpuMs, draws, tris, lights, particles }`.
@@ -38,7 +38,7 @@ Exports: `lowResSize`, `createPixelCamera`, `createDrawList`, `writeInstance`, `
 
 ## engine/light/index.js
 
-Exports: `createMoods`, `MOOD_TABLE`, `sunDirection`, `buildRamps`, `MATERIALS`, `SHINY`, `RAMP_W`, `RAMP_H`, `createShadow`, `buildTiles`, `createTileBuilder`, `TILE_PX`, `TILE_CAP`, `createLightPass`, `OCT_GLSL`, `BAYER_GLSL`, `flicker`, `pulse`, `lightLevel`, `seedOf`, `createFogTextures`, `createClouds`, `CLOUDS_GLSL`, `CLOUD_DEFAULTS`, `createLighting`
+Exports: `createMoods`, `MOOD_TABLE`, `sunDirection`, `buildRamps`, `MATERIALS`, `SHINY`, `RAMP_W`, `RAMP_H`, `createShadow`, `buildTiles`, `createTileBuilder`, `TILE_PX`, `TILE_CAP`, `createLightPass`, `OCT_GLSL`, `BAYER_GLSL`, `flicker`, `pulse`, `lightLevel`, `seedOf`, `createFogTextures`, `createClouds`, `CLOUDS_GLSL`, `CLOUD_DEFAULTS`, `createLighting`, `SHADOW_DITHER_FINE`, `FOG_SEEN`.
 
 - `createLighting(gl, renderer, { quality })` -> `{ moods, setMood(moodState), setSun, setLights, setTime(s), shadowPass(draw, camera, casterKey, dynamic), lightPass, setFog, setQuality, setDebug({ shadows, lights, fog, clouds }), stats(), restore(), destroy(), output }`. Call `restore()` after a context restore. `shadowPass` keeps the last shadow map while `casterKey` (a hash of the static casters) and the light view do not change; `draw(lightViewProj, shadow, part)` gets part 1 (static casters) or 2 (skinned casters) when High keeps the units in a second map.
 - `createMoods().sample(cycleSeconds)` -> `{ name, sunDir, keyColor, keyIntensity, sky, ground, shadowTint, haze, weights, isNight, torchesOn, cloudShadow, nightness }`. Cycle 300 s: dawn 0:15, day 1:00, dusk 2:45, night 4:00.
@@ -64,7 +64,7 @@ Exports: `loadPoseTables`, `mergeTables`, `EASE`, `ROOT_FIELDS`, `createRig`, `s
 
 ## engine/nav/index.js
 
-Exports: `createNavGrid`, `nearestCell`, `needCells`, `CLEAR_CAP`, `DX`, `DY`, `createPathfinder`, `findPath`, `STEP_BUDGET`, `lineOfSight`, `losXZ`, `pull`, `skipAhead`, `buildLaneField`, `sample`, `refresh`, `refreshAll`, `REFRESH_BUDGET`, `polylineDistance`, `laneDistanceField`, `NONE`, `TILE`, `visibleCells`
+Exports: `createNavGrid`, `nearestCell`, `needCells`, `CLEAR_CAP`, `DX`, `DY`, `createPathfinder`, `findPath`, `STEP_BUDGET`, `lineOfSight`, `losXZ`, `pull`, `skipAhead`, `buildLaneField`, `sample`, `refresh`, `refreshAll`, `REFRESH_BUDGET`, `polylineDistance`, `laneDistanceField`, `NONE`, `TILE`, `visibleCells`, `losQ`, `standSpot`, `structureBodies`, `routeAround`.
 
 - `createPathfinder(grid)` -> `{ request(from, to, radius), step(budget), result(h), release(h) }`; after `grid.block`, pass each rect of `grid.takeDirty()` to `refresh(field, rect, budget)`. `refreshAll(fields, rect, budget)` repairs several fields; `STEP_BUDGET` (A* expansions a step) and `REFRESH_BUDGET` (flow cells a call) are the defaults.
 
@@ -76,7 +76,7 @@ Exports: `parseLevel`, `validate`, `instantiate`, `FORMAT`, `VERSION`, `LAYERS`,
 
 ## engine/sim/index.js
 
-Exports: `createSimContext`, `stepSim`, `spawnUnit`, `addKind`, `queueCommand`, `createWorld`, `MASK`, `FLAG`, `DMG`, `kindOk`, `createHash`, `stepMovement`, `MOVE`, `issue`, `stepOrders`, `command`, `ORDER`, `orderName`, `targetable`, `acquireNearest`, `STATS`, `STAT`, `armorMult`, `setBase`, `getBase`, `recompute`, `stepStats`, `applyStatus`, `dispel`, `stepStatuses`, `hasFlag`, `statusCount`, `statusInfo`, `loadAbilities`, `canCast`, `cast`, `runEffects`, `registerHook`, `scopeFor`, `setAbility`, `setRank`, `cooldownLeft`, `abilityAt`, `rankAt`, `OPS`, `spawnProjectile`, `stepProjectiles`, `PKIND`, `REL`, `queueDamage`, `resolveDamage`, `stepAttacks`, `revive`, `kill`, `DTYPE`, `stepVision`, `canSee`, `visionDiscs`, `seenCell`, `stateHash`, `createReplay`, `playReplay`
+Exports: `createSimContext`, `stepSim`, `spawnUnit`, `addKind`, `queueCommand`, `createWorld`, `MASK`, `FLAG`, `DMG`, `kindOk`, `createHash`, `stepMovement`, `MOVE`, `issue`, `stepOrders`, `command`, `ORDER`, `orderName`, `targetable`, `acquireNearest`, `STATS`, `STAT`, `armorMult`, `setBase`, `getBase`, `recompute`, `stepStats`, `applyStatus`, `dispel`, `stepStatuses`, `hasFlag`, `statusCount`, `statusInfo`, `loadAbilities`, `canCast`, `cast`, `runEffects`, `registerHook`, `scopeFor`, `SLOT_COUNT`, `setAbility`, `setRank`, `cooldownLeft`, `abilityAt`, `rankAt`, `OPS`, `spawnProjectile`, `stepProjectiles`, `PKIND`, `REL`, `queueDamage`, `resolveDamage`, `stepAttacks`, `revive`, `kill`, `DTYPE`, `stepVision`, `canSee`, `visionDiscs`, `seenCell`, `stateHash`, `createReplay`, `playReplay`
 
 - `createSimContext({ level, content, seed, nav, path, flow })`; call `stepSim(ctx)` at 30 Hz. `visionDiscs` feeds `createFogTextures().update`.
 
@@ -116,7 +116,7 @@ Exports: `createFrameStats`, `limitsOf`, `limitLines`, `overlayDecals`, `drawPer
 
 ## game/main.js
 
-Exports: `MOOD_TIMES`, `TITLE_VIEW`, `loadAnimTables`, `createEventLog`, `parseOptions`, `boot`
+Exports: `MOOD_TIMES`, `TITLE_VIEW`, `loadAnimTables`, `createEventLog`, `parseOptions`, `boot`, `settingHandlers`.
 
 - `boot(canvas, opts)` -> app. URL: `?test`, `?scene=<name>`, `?seed=<n>`, `?quality=high|medium|low`, `?debug`. `opts.animTables` skips the fetch of the pose tables.
 - Screens (G5 `createFlow`): `title`, `side`, `pick`, `loading`, `match`, `pause`, `settings`, `howto`, `result`; plus `scene` for the check scenes. The menus float over Ardenmere at the Crownfall at dusk (`TITLE_VIEW`, the A-01 spot). `app.screen` is the current one.
@@ -165,7 +165,7 @@ Exports: `CORPSES`, `CORPSE_TICKS`, `createMirror`
 
 ## game/view/hud-model.js
 
-Exports: `createHudModel`
+Exports: `createHudModel`, `TOWER_WARN`, `FIGHT_SHOW`, `REFUSE_GAP`, `REFUSE_SHOW`, `FLASH_SHOW`, `refuseText`, `heroKills`.
 
 - `createHudModel(match, mirror)` -> `{ m, update(o), rows(), mvp(winner), mvpId(winner), state }`: the G5 match view model (`game/ui/fake-match.js` shape) from the rules and the sim. Rules read-outs every 6 ticks, bars and cooldowns every call. Rows carry `id`, `gold` (gold earned in the match, from `match.goldEarned`) and `goldHeld`; `mvpId` is the unit id of the MVP.
 
@@ -177,7 +177,7 @@ Exports: `MAP_SCENES`, `MAP_SCENE_NAMES`
 
 ## game/view/scene.js
 
-Exports: `createStandinWorld`, `KINDS`, `createSceneView`, `TURN_RATE`, `wrapAngle`, `HERO_H`, `UNIT_ID0`
+Exports: `createStandinWorld`, `KINDS`, `createSceneView`, `TURN_RATE`, `wrapAngle`, `HERO_H`, `UNIT_ID0`, `CROWD_N`.
 
 - `createSceneView(renderer)` -> `{ load(scene), setWorld(world), setAnimTables(units), setModels(models), setTeam(t), setNightness(v), setGround(fn), onAnimEvent(fn), setExtraStores(list), setMood(mood), draw(alpha, { decals, lights, dt, tick, rect }), updateFx(dt), fogDiscs(), pickList(), animOf(id), animEvents(since), mesh(name, make), clear(), lights, particles, numbers, stats }`. GI R1: `setModels({ recipes, build, displayHeight, lightOf, structureLights, stageFor, lod })` draws units with their G2 recipe (`f.model`), buildings at their damage stage with their lights; `setGround(fn)` stands units on the terrain; `onAnimEvent((i, e, x, z) => ...)` gets each clip event with its data; `rect` culls statics with `bounds`, units and lights to the camera. The world uses sim field names (`f.x`, `f.z`, `f.px`, `f.pz`, `f.yaw`, `f.team`, `f.kind`), so GI can pass the sim world.
 - Each unit with a pose table gets its own animator (`engine/anim` `createAnimator`): idle, a move clip with ground speed, and the attack clip timed so its `hit` or `release` event lands on the sim hit (`warpEventTo`). Springs (`spring`) sway wings, ears and packs and kick on hits; tails and scarves follow `createChain`; the head turns to its target with `lookAt`. The rig is skinned with `renderer.boneRow()` and drawn with `drawList.skinned`.
@@ -198,7 +198,7 @@ Exports: `createGameCamera`
 
 ## game/view/select.js
 
-Exports: `createSelection`
+Exports: `createSelection`, `PREVIEW`.
 
 ## game/view/scenes.js
 

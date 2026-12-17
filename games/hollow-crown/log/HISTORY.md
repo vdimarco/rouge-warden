@@ -4591,3 +4591,8 @@ The critic of 434d5989 failed track S on two counts. I compared 43994ddf (base, 
 ## 2026-12-15 Graphics round 5 stopped; bog pools reverted; new style direction
 
 The user played the preview and wrote: "graphics look better but need shaping give it more style like deadcells". Round 5 was stopped before its integration. Track S (bog pools) is reverted: its second critic failed 08dc5363, because in explored fog the pools showed the old square cubes and black holes again. `public/` and `qa/` are back to 43994ddf; the docs keep the record. Track P (pines and mushroom caps) never changed a game file; the fixer's unfinished edits were not kept. The next rounds follow the style direction in design.md "Style direction (user 2026-12-15)".
+
+
+## 17 December 2026 · Hollow Crown integration and playtest
+
+See [the release audit](RELEASE.md) for changes, measurements and remaining checks. Based on the 14 December Claude build from PR #900 and the current arcade, including Greenlight FM. Verified both match sizes, touch and controller input, item slots, graphics recovery, fog, sound and the arcade launch path. The older status entries describe previous builds.

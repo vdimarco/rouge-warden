@@ -49,6 +49,24 @@ function setup() {
 // One sim tick and one drawn frame at the tick (alpha 1).
 const tick = (view, w, extra = {}) => { w.step(DT); return view.draw(1, { dt: DT, tick: w.tick, ...extra }); };
 
+const { MAP_SCENES } = await import('../../public/hollow-crown/game/view/map-scenes.js');
+check('the fight scene keeps all ten heroes on patrol for ten minutes', () => {
+  const w = S.createStandinWorld(), f = w.f, movers = [];
+  for (const [kind, team, x, z, opts] of MAP_SCENES['match-fight']().units) {
+    if (opts.range) movers.push(w.count);
+    w.spawn(kind, team, x, z, opts);
+  }
+  assert.equal(movers.length, 10);
+  w.settle();
+  for (let tick = 0; tick < 600 * CONFIG.hz; tick++) {
+    w.step(CONFIG.dt);
+    for (const i of movers) {
+      const d = Math.hypot(f.x[i] - f.home[i * 2], f.z[i] - f.home[i * 2 + 1]);
+      assert.ok(d <= f.range[i] + 1, 'hero drifted outside the patrol and turning arc');
+    }
+  }
+});
+
 check('recall: the hero plays its recall loop on every tick from recallStart to recalled, then idles', () => {
   const { view, w } = setup();
   const h = w.spawn('hero', 0, 10, 10);

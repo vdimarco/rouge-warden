@@ -49,7 +49,7 @@
 // buildings count for creepDefend only before this match time (4:00); with lanes to 10:00, 3 of 10 5v5 matches
 // (seeds 301) ran to the limit, with 6:00 none. With 6:00 the team ahead at 6:00 won only 24 of 40 (3v3,
 // objectives.mjs); with 4:00 it wins 30 of 40, and idle 30 (seeds 1) is 33%.
-// edgeOne (off on every tier, an experiment): one enemy down with more of us standing counts as an edge.
+// edgeOne (Normal and Hard): one enemy down with more of us standing counts as an edge.
 import { PRACTICE_KNOBS } from './practice-tier.js'; // R5 P5F: the guided practice match's bots
 const TPS = 30;
 const tier = (o) => Object.freeze({ ...o, react: o.reactMs * TPS / 1000 });
@@ -63,19 +63,19 @@ export const KNOBS = Object.freeze({
   }),
   normal: tier({
     name: 'normal', think: 7, reactMs: 300, lastHit: 0.8, lhReach: 3, aimLead: 0.8, aimSpread: 0.6, gank: true, group: true,
-    pushFrom: 210, groupFrom: 150, pushOwn: 90, boss: true, bossTtk: 1, goldPct: 0, fightRatio: 0.9, retreatHp: 0.25,
-    holdFast: true, castChance: 0.8, laneTrade: 1, towerHits: 1, siege: 0, waveDefend: false,
+    pushFrom: 210, groupFrom: 150, pushOwn: 45, edgeOne: true, boss: true, bossTtk: 1, goldPct: 0, fightRatio: 0.9, retreatHp: 0.25,
+    holdFast: true, castChance: 0.8, laneTrade: 1, towerHits: 1, waveDefend: false,
     focus: 0.85, kite: 0.5, dodge: 0.5, initiate: true, campFarm: 18, clear: 0.6, denyNear: 10, pings: 0.8,
     commit: 0.4, edge: 1.5, chase: 9, homeHp: 0.22, fleeRatio: 0.55, gankHp: 1.01, gankDepth: 0.8, gankReach: 45, fightLH: 0,
-    creepDefend: 2, creepLanes: true, creepLanesUntil: 240, creepsPer: 2, dive: 0.6, siege: 0.6, // R6 P6B fix: on, see the note above
+    creepDefend: 2, creepLanes: true, creepLanesUntil: 240, creepsPer: 2, dive: 0.6, siege: 0.9, // R6 P6B fix: on, see the note above
   }),
   hard: tier({
     name: 'hard', think: 5, reactMs: 220, lastHit: 0.95, lhReach: 4.5, aimLead: 1, aimSpread: 0.25, gank: true, group: true,
-    pushFrom: 300, groupFrom: 300, pushOwn: 90, boss: true, bossTtk: 1, goldPct: 0, fightRatio: 0.9, retreatHp: 0.25,
-    holdFast: true, castChance: 1, laneTrade: 1, towerHits: 1, siege: 0, waveDefend: false,
+    pushFrom: 300, groupFrom: 300, pushOwn: 45, edgeOne: true, boss: true, bossTtk: 1, goldPct: 0, fightRatio: 0.9, retreatHp: 0.25,
+    holdFast: true, castChance: 1, laneTrade: 1, towerHits: 1, waveDefend: false,
     focus: 1, kite: 1, dodge: 0.6, initiate: true, campFarm: 18, clear: 0.9, denyNear: 10, pings: 1,
     commit: 0.4, edge: 1.5, chase: 9, homeHp: 0.22, fleeRatio: 0.55, gankHp: 1.01, gankDepth: 0.55, gankReach: 30, fightLH: 1,
-    creepDefend: 2, creepLanes: true, creepLanesUntil: 240, creepsPer: 2, dive: 0.6, siege: 0.6, // R6 P6B fix: on, see the note above
+    creepDefend: 2, creepLanes: true, creepLanesUntil: 240, creepsPer: 2, dive: 0.6, siege: 0.9, // R6 P6B fix: on, see the note above
   }),
   practice: tier(PRACTICE_KNOBS), // R5 P5F (practice tier only; not in DIFFICULTIES)
 });

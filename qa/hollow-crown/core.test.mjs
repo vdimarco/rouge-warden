@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 if (typeof globalThis.gc !== 'function') {
-  const r = spawnSync(process.execPath, ['--expose-gc', fileURLToPath(import.meta.url)], { stdio: 'inherit' });
+  // Keep background V8 compilation out of the allocation sample on multi-core hosts.
+  const r = spawnSync(process.execPath, ['--no-concurrent-recompilation', '--expose-gc', fileURLToPath(import.meta.url)], { stdio: 'inherit' });
   process.exit(r.status ?? 1);
 }
 

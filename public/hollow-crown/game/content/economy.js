@@ -14,7 +14,8 @@ export const ECONOMY = Object.freeze({
   // second more for each 1000 behind past it, at most max (rules step, checked once a second).
   // P6C (R5 playtest problem 2: an idle hero kept pace): perSecond 4 -> 1.5; catchUp is now a % on gold from play
   // (creeps, lane share, camps, kills, assists) for the team behind: perK % for each 1000 past `from`, at most max %.
-  gold: Object.freeze({ start: 800, perSecond: 1.5, from: 10, whileDead: false, laneShare: 1,
+  // A small living income covers the gap between shopping trips.
+  gold: Object.freeze({ start: 800, perSecond: 2, from: 10, whileDead: false, laneShare: 1,
     catchUp: Object.freeze({ from: 200, perK: 15, max: 40 }) }),
   // Passive XP for every living hero (P3F): supports and junglers keep up, so the team reaches the ultimate early.
   // P3F fix: 2 -> 3 a second, so the mean level is 11.8 at 8:00 (it was 10.6) and level 12 comes by about 8:00.
@@ -72,7 +73,7 @@ export const ECONOMY = Object.freeze({
     first: 15, every: 25, melee: 3, ranged: 1, siegeEvery: 3, siegeFrom: 90, extraMeleeFrom: 180, extraRangedFrom: 300,
     growthEvery: 60, growthPct: 6, growthCap: 9, spacing: 1.2,
     // P4D: creep gold and XP grow bountyPct a growth step (a minute, up to growthCap), so late lanes pay more
-    bountyPct: 12,
+    bountyPct: 18,
   }),
   empowered: Object.freeze({ hpPct: 40, dmgPct: 30, gold: 10 }),
   // patience: a camp monster or Mirefin that cannot reach its target (target past the leash from home, or
@@ -103,6 +104,10 @@ export const ECONOMY = Object.freeze({
   // Day 2:30 then night 2:30 from dawn (BIBLE 9.1). Vision blends over dawn (0:00 to 0:30) and dusk (2:30 to 3:00).
   cycle: Object.freeze({ length: 300, nightFrom: 150, blend: 30 }),
   vision: Object.freeze({ day: 13, night: 7, candleNight: 9, snuffed: 2, creep: 8, tower: 10 }),
+  // Basic attacks reward an active lane. A living hero close to the target
+  // lends the wave siege strength. Otherwise creeps chip the building until
+  // the late surge. Lane damage applies only against enemy lane creeps.
+  siege: Object.freeze({ laneHit: 3.5, hero: 4.5, radius: 14, escorted: 1.75, solo: 0.38, soloUntil: 510 }),
   // From 6:00 (P3F, D3; was 13:00): creeps +50% damage to buildings; Crownstones lose 5 armor at 6:00 and each
   // minute after (floor 0). Spire stage end (also from 6:00): Spires lose 5 armor a minute and their backdoor
   // guard, and the Crownstone opens when crownAfterSpires of its Spires are down (2 before 6:00).
@@ -124,13 +129,15 @@ export const ECONOMY = Object.freeze({
   // Rally (P6C fix, R6 critic: kill gap at 10:00 3.17 to 4.58): the team behind in hero kills by more than `from`
   // takes perKill % less damage from enemy heroes for each kill past it, at most max %, and deals hit x that %
   // more to enemy heroes. A lead in kills then costs the leader in the next fight; the tithe alone pays gold.
-  rally: Object.freeze({ from: 0, perKill: 12, max: 60, hit: 1 }),
+  // Keep small fights winnable on either side of a lead. Gold, XP and
+  // respawn catch-up already help the team behind.
+  rally: Object.freeze({ from: 0, perKill: 5, max: 25, hit: 1 }),
   tithe: Object.freeze({ gapFrom: 100, perGap: 0.35, max: 1000, bannerFrom: 100, xpShare: 1, respawnCut: 0.6, respawnGap: 2000 }),
-  // Crown surge (P4D, sudden death): from 8:30 the team ahead (lane buildings standing, then net worth, then
-  // kills; checked at each wave) sends waves with hpPct and dmgPct more, buildingPct more against buildings;
+  // Crown surge (P4D, sudden death): from 8:30 the team ahead in net worth and hero kills
+  // (checked at each wave, buildings break ties) sends waves with hpPct and dmgPct more, buildingPct more against buildings;
   // the other Crownstone opens (openCrown) and takes crownPct more from the team ahead. A stomp ends on a
   // Crownstone before 10:00.
-  surge: Object.freeze({ from: 510, hpPct: 50, dmgPct: 50, buildingPct: 100, crownPct: 50, openCrown: true }),
+  surge: Object.freeze({ from: 510, killValue: 350, hpPct: 75, dmgPct: 75, buildingPct: 100, crownPct: 50, openCrown: true }),
   // Recall (P3F, M-RECALL): a 4 s channel home. slack: tiles the hero may be pushed before it breaks.
   recall: Object.freeze({ seconds: 4, slack: 0.3 }),
 });

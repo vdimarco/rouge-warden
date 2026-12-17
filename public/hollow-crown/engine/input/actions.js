@@ -144,6 +144,7 @@ export function createActions(input, keymap, opts = {}) {
     const action = byCode.get(ev.code);
     if (!action) return;
     held.delete(action);
+    if (ev.cancelled) reset(); // focus loss cancels a release cast
     if (HOLDS[action]) {
       // Two keys can share an action (both Alts): end the hold when the last one is up.
       if (!map[action].some((c) => input.isDown(c))) stamp(out, tick, 'key', { type: action, on: false });
@@ -243,7 +244,7 @@ export function createActions(input, keymap, opts = {}) {
         if (ev.type === 'keydown') keyDown(out, tick, ev);
         else if (ev.type === 'keyup') keyUp(out, tick, ev);
         else if (ev.type === 'pointerdown') pointerDown(out, tick, ev);
-        else if (ev.type === 'pointerup' && ev.ptype === 'mouse' && ev.button === 1) drag = null;
+        else if (ev.type === 'pointercancel' || (ev.type === 'pointerup' && ev.ptype === 'mouse' && ev.button === 1)) drag = null;
         else if (ev.type === 'pointermove' && drag && ev.ptype === 'mouse') dragTo = { x: ev.x, y: ev.y, from: drag };
         else if (ev.type === 'wheel' && ev.dy) stamp(out, tick, 'mouse', { type: 'zoom', step: ev.dy > 0 ? 1 : -1 });
       }
@@ -271,7 +272,8 @@ export function createActions(input, keymap, opts = {}) {
         const l = Math.hypot(kx, kz);
         pdx += (kx / l) * PAN_SPEED * dt; pdz += (kz / l) * PAN_SPEED * dt;
       }
-      if (pdx || pdz) stamp(out, tick, byKey ? 'key' : 'mouse', { type: 'pan', dx: pdx, dz: pdz });
+      // Holding Center wins over both the screen edge and the arrow keys.
+      if ((pdx || pdz) && !map.center.some((code) => input.isDown(code))) stamp(out, tick, byKey ? 'key' : 'mouse', { type: 'pan', dx: pdx, dz: pdz });
       return out;
     },
     // Bind `action` to one key. A key used by another action swaps with it. -> { ok, swapped }

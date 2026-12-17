@@ -9,7 +9,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 
 ## R0 Engine
 - [x] E1 Core and GL: loop, RNG, math tables, events, pools, quality ladder, context with loss handling, shaders, buffers, textures, targets, UBO, timers
-- [ ] E2 Renderer: low-res sizing, pixel-snapped camera, G-buffer, foliage, water, particles, decals, world UI, stepped glow, composite (outlines, rim, dither, palette LUT), upscale with sub-texel shift
+- [x] E2 Renderer: low-res sizing, pixel-snapped camera, G-buffer, foliage, water, particles, decals, world UI, stepped glow, composite (outlines, rim, dither, palette LUT), upscale with sub-texel shift
 - [x] E3 Lighting: moods, toon ramps, sun shadow map, tiled point lights in stepped rings, light pass, fog-of-war textures, cloud shadows
 - [x] E4 Model builder: primitives, lathe, extrude, sweep, SDF surface nets, greedy voxels, terrain, recipes; model viewer with reference compare; dev server; compare and palette tools
 - [x] E5 Animation: pose-table loader (both rest modes), rig, animator, crossfade, additive, pose step, IK, springs and chains, ragdoll; anim viewer; table sync
@@ -26,7 +26,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [ ] G2b Creep, monster, Mirefin and Cindermaw models; pose tables for the units without one
 - [x] G2c Structures with damage stages, fountains, shops
 - [x] G3 Rules and content: 24 abilities, 6 traits, 12 items, waves, towers, camps, boss, economy, win and finishing rules
-- [ ] G4 Bots with three difficulties
+- [x] G4 Bots with three difficulties
 - [x] G5 HUD, minimap, shop, scoreboard, banners, all screens, touch layouts
 - [x] G6 Effects for abilities, hits, deaths, buildings, weather and ambient life
 - [x] G6 shadows and pixel quality (user request): cast shadow one ramp band in the shadow tint, no shadow dither, smooth fog of war edge, Kilnreach moss ground without navy strokes
@@ -280,9 +280,9 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Motion critic for attack and hurt clips at 30 and 60 fps (`qa/hollow-crown/motion-critic.mjs`), deeper Gorrum and Cindermaw flinch, Geode Beetle and Mirefin rear back further
 - [x] Fix round: no 0x0 toast rect in `out.rects` when no toast shows (hud.e2e safe-area check); `endState` counts the buildings `hardStop` counts; `whyText` names kills only when the hero kills agree; info.test time-limit case
 - [x] Fix round: the motion critic gates every clip at 7 (not the mean) and names the table file of a failing clip
-- [ ] Ossery and Hollin hurt flinch at least 8 deg and held (P6A, `heroes-3.json`); the motion critic fails on these 4 clip runs until then
+- [x] Ossery and Hollin hold a visible hurt pose in both animation samples.
 - [ ] An independent CR-motion, CR-style and CR-game re-score of the R6 tree (the fixer could not start a separate critic)
-- [ ] Rules team score counts only hero kills (P6C, `rules/index.js`); the HUD already shows hero kills; kills.e2e then also asserts `state().score`
+- [x] Rules team score counts only hero kills, in agreement with the HUD.
 - [x] Heads for the six wave-2 heroes in the UI atlas (`ui/art.js`) (R6 integration)
 
 ## R6 integration
@@ -291,7 +291,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Icon atlas grown to 16 x 40 cells: 16 heroes need 242 icon cells (the 16 x 32 atlas held 224, and the page did not boot)
 - [x] Ban cap: 2 a team at 3v3, none at 5v5 (`draft.js` BAN_CAP); with 16 heroes the formula alone gave 5 and 3. draft.test 7/7
 - [x] fx.e2e counts 4 abilities a hero; `:aim` windup glyphs need no light pool. fx.e2e 11/11
-- [ ] Phone shop: the Sell row at 390x844 shows only 4 bag slots, so slots 5 and 6 cannot be sold (shop-touch.e2e run fails: no widget shop:inv:5)
+- [x] Phone shop shows six usable Sell slots in portrait and landscape.
 - [ ] Bots FIT lanes and INITIATORS for the six wave-2 heroes (left out: they change the balance P6A measured)
 
 ## Closing (2026-12-13)
@@ -314,8 +314,8 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Guided practice step "Use an item" (`practice.js`, `practice.test.mjs`)
 - [x] Browser checks at 1280x720, 390x844 and 844x390 (`item-use.e2e.mjs`), key labels and hint once (`hud-feedback.e2e.mjs`)
 - [x] Shop how-to line drawn whole on a narrow phone (shorter line, never cut before the verb); item-use.e2e checks the drawn width
-- [ ] Touch drag to aim a targeted item (a tap now aims it at the best target or at the hero)
-- [ ] Pad aim preview for targeted items (the pad uses them at once, auto-aimed)
+- [x] Touch drag to aim a targeted item, with cancellation.
+- [x] Controller preview for aimed casts and items.
 
 ## Fine pixels (playtest 2026-12-13, "they're too pixel")
 
@@ -327,7 +327,7 @@ Package ids and owned files are in `games/hollow-crown/design/BUILD_PLAN.md`. A 
 - [x] Soft fog-of-war edges (2-texel disc ramp, smoothstep-filtered fog sample) and dithered shadow edges on fine
 - [x] Outlines, rims, the night halo and river foam one base pixel wide on every pixel size
 - [x] Low graphics shows the pixel size it draws (medium, noted); `?test` opens on fine like the real game
-- [ ] Softer lamp glare
+- [x] Softer lamp glare
 
 ## Playtest integration (2026-12-13)
 
@@ -567,7 +567,16 @@ Reverted in the round 4 integration (its last critic failed the fix round; `gbuf
 - [x] Frame time (SwiftShader Medium, high) within +5% of 43994ddf at 1920x1080, 1280x720, 844x390 DPR 3 and the Shardfen spot 100:50 (figures in HISTORY); perf.e2e 11/11
 - [x] shimmer, dusk, render, light, places (known 8/10), fighters, layout, controls, mobile, touch-play, heroes-read, input (known 22/23), node suite
 - [x] Shardfen 1:1 pairs (left 43994ddf, right now) at day, dusk and night, 1920x1080 and 844x390: `games/hollow-crown/log/shots/hires5/s-pools-*`
-- [ ] River deep-band edges rounded with value-noise jitter (step 4 of the brief, optional; not done)
+- [x] River deep-band edges rounded with value-noise jitter.
 - [x] Fix round (critic of 434d5989): pools respect fog of war. The pool build reads the light pass's glow seed (alpha under 0.5 is fog) and leaves fogged pixels to the fogged ground; fog-on frames at 100:50, 105:40 and 88:72 (day, dusk, night, 1920x1080 and 844x390 DPR 3) are pixel-identical to 43994ddf, and pools still show in vision. pools.e2e gate 7 (fog on, a friendly creep at the spot): 0% of fogged pixels are pool water (434d5989: 1.2 to 6.0%), seen water 2.7 to 6.7% of the frame
 - [x] Fix round: calm pool bodies (one band edge at POOL_CORE 0.45 with +-0.12 jitter; the doubled jitter mottled the dusk bodies). look.mjs (fog on, Medium high, seed 3, 1280x720 and 844x390 DPR 3): isolated px, colours, water tones, foamStraight back to the 43994ddf figures in every frame (crossing 844x390 day 3.08, dusk 2.37, night 2.46)
 
+
+## Arcade release audit, 17 December
+
+The records above are the original design and iteration log. See `games/hollow-crown/log/RELEASE.md` for the release results and outstanding device and balance work. The change remains open for these checks.
+- [x] Verify controller, phone shop, touch items and camera controls.
+- [x] Fix flinch poses and restore WebGL without stale handles.
+- [x] Review combat scoring, siege outcomes and pacing on seeded runs.
+- [x] Check the revised world and fighter lighting, terrain and fog in a browser.
+- [x] Validate the release, cabinet placement, sound, practice, full matches and replay.

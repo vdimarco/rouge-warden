@@ -62,7 +62,7 @@ async function playMatch({ seed, difficulty, size, layer, feed }) {
   const lvlAt = [];
   const reach = { 5: [], 12: [] };
   const bought = new Map(m.heroes.map((h) => [h.id, []]));
-  ctx.events.on('heroKilled', (e) => { kills[1 - e.team]++; });
+  ctx.events.on('heroKilled', (e) => { if (e.killer >= 0) kills[1 - e.team]++; });
   ctx.events.on('levelUp', (e) => { if (e.level === 5 || e.level === 12) reach[e.level].push(rules.time()); });
   ctx.events.on('itemBought', (e) => { if (bought.has(e.unit)) bought.get(e.unit).push({ item: e.item, tick: ctx.tick }); });
   const taken = [];
@@ -80,8 +80,8 @@ async function playMatch({ seed, difficulty, size, layer, feed }) {
     if (s.surge === undefined) s.surge = -1;
     return s;
   }
-  // The team ahead by the rules' order (rules.leaderTeam): lane buildings standing, then net worth, then
-  // kills; worked out here so an older tree measures the same.
+  // Keep the historical 6:00 benchmark (buildings, net worth, kills) comparable
+  // across builds. The 8:30 Crown surge now uses its own weighted score.
   function aheadNow() {
     const s = state(), up = [0, 1].map((t) => s.structures.filter((x) => x.team === t && x.alive && ['watch', 'keep', 'gate', 'spire', 'crownstone'].includes(x.type)).length);
     if (up[0] !== up[1]) return up[0] > up[1] ? 0 : 1;
@@ -212,8 +212,7 @@ async function main() {
   const leadK = decided.filter((r) => r.kills10[0] !== r.kills10[1]);
   const wonK = leadK.filter((r) => (r.kills10[0] > r.kills10[1] ? 0 : 1) === r.winner).length;
   console.log(`info: the team ahead in kills at 10:00 (or the end) won ${wonK} of ${leadK.length} (${(wonK / Math.max(1, leadK.length) * 100).toFixed(0)}%); ${decided.length - leadK.length} decided matches with even kills`);
-  // The leader: the team ahead at 6:00 by the rules' own order (lane buildings standing, then net worth,
-  // then kills: rules.leaderTeam, as the hard stop and the Crown surge rank teams).
+  // Retain the historical 6:00 benchmark independently of the late surge.
   const lead = decided.filter((r) => r.ahead6 === 0 || r.ahead6 === 1), wonL = lead.filter((r) => r.ahead6 === r.winner).length;
   check('the team ahead at 6:00 (buildings, then net worth, then kills) wins at least 65%', lead.length > 0 && wonL >= lead.length * 0.65,
     `${wonL} of ${lead.length} (${(wonL / Math.max(1, lead.length) * 100).toFixed(0)}%)`);

@@ -61,7 +61,7 @@ async function play({ seed, tier, size, swap, creeps }) {
   });
   const kills = [0, 0], lost = [0, 0];
   let kills6 = null, gold6 = null, firstLost = -1;
-  ctx.events.on('heroKilled', (e) => { kills[1 - e.team]++; });
+  ctx.events.on('heroKilled', (e) => { if (e.killer >= 0) kills[1 - e.team]++; });
   const laneLost = [[0, 0, 0], [0, 0, 0]];
   let firstLane = -1;
   ctx.events.on('structureDestroyed', (e) => { lost[e.team]++; if (e.lane >= 0 && e.lane < 3 && (e.team === 0 || e.team === 1)) laneLost[e.team][e.lane]++; if (firstLost < 0) { firstLost = e.team; firstLane = e.lane; } });

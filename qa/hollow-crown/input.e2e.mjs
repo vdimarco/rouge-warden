@@ -107,16 +107,17 @@ await check('Tab held: scoreboard on, off on release', async () => {
 await check('Space held: camera follows the hero', async () => {
   await page.evaluate(() => window.__hc.camera(64, 64));
   const t0 = await since();
+  await page.mouse.move(1, 320);
   await page.keyboard.down('Space'); await step(2);
   const cam = await page.evaluate(() => window.__hc.cameraInfo().target);
-  await page.keyboard.up('Space'); await step(1);
   const h = await me();
+  await page.mouse.move(640, 360);
+  await page.keyboard.up('Space'); await step(1);
   const list = await cmds(t0, 'center');
   assert(list.some((c) => c.did === 'follow true'), 'no center command');
-  // Near the map edge the camera clamp keeps the view inside the map, so compare with the clamped spot.
-  const want = await page.evaluate(([x, z]) => { const i = window.__hc.camera(x, z); return [i.x, i.z]; }, [h.x, h.z]);
-  assert(Math.hypot(cam[0] - want[0], cam[1] - want[1]) < 3, `camera at ${cam} hero at ${h.x},${h.z} (clamped ${want})`);
-  return `camera on the hero (${cam.map((v) => v.toFixed(1))}; hero ${h.x.toFixed(1)},${h.z.toFixed(1)}, clamped ${want.map((v) => v.toFixed(1))})`;
+  // Only free pan clamps. Following keeps the hero centred even at the fountain.
+  assert(Math.hypot(cam[0] - h.x, cam[1] - h.z) < 0.5, `camera at ${cam} hero at ${h.x},${h.z}`);
+  return `camera on the hero (${cam.map((v) => v.toFixed(1))})`;
 });
 await check('Y: camera lock on and off', async () => {
   const a = await expect('Y', 'cameraLock', press('KeyY'), (c) => c.did === 'lock true');

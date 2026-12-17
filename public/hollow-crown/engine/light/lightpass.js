@@ -7,8 +7,8 @@
 // - Point lights from the tile lists: attenuation x a soft n.l, summed, quantized once to the strongest
 //   light's 3 or 4 steps -> stepped pools. A light only ever lifts a pixel.
 // - Mood grade: the unlit value takes the mood ambient's hue (dusk violet, night navy) and night sinks.
-// - Haze as one even veil (no screen-space edge); fog of war in 3 levels with a world-anchored
-//   4 x 4 Bayer dither at the edges (Lucas Pope, Obra Dinn devlog: dither stuck to the world).
+// - Haze as an even veil. Fog of war has three levels with a smooth spatial contour
+//   and two-tone patches of world-anchored mist in the dark.
 // G-buffer contract (written by engine/render, E2): RT0 RGBA8 = albedo rgb + emissive a;
 // RT1 RGBA8 = octahedral world normal rg + material id b (byte, MATERIALS) + object id a; depth texture.
 import { program, dataTexture, tex2D, FULLSCREEN_VS, drawFullscreen } from '../gl/index.js';
@@ -116,7 +116,7 @@ float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 // Unit night read (track U): the actor fill's night add (light/index.js ACTOR_NIGHT x), the night light floor and
 // its pull, and the rim's gain (a share of the pixel's lightness, added in the albedo's hue).
 const float ACTOR_NIGHT_X = 0.3, UNIT_NIGHT_FLOOR = 0.26, UNIT_POOL_FLOOR = 0.2, UNIT_FLOOR_PULL = 0.5;
-const float UNIT_RIM_GAIN = 0.7;
+const float UNIT_RIM_GAIN = 0.95;
 // The albedo's hue at lightness 1 (a dark albedo is not blown up past a fixed gain).
 vec3 unitHue(vec3 a) { return a / max(luma(a), 0.08); }
 bool sameUnit(ivec2 q, int oid) {
@@ -127,7 +127,7 @@ const float FOG_FLOOR_NIGHT = 0.1;   // unknown fog of war at night: luma floor 
 const vec3 FOG_LIFT = vec3(0.62, 0.72, 1.0); // a cool night blue
 const float FOG_GROUND_L = 0.3;      // unknown fog: lightness of the plain ground under it
 const float FOG_FLOOR_GROUND = 0.18; // unknown ground at night: luma floor of the light mist patches
-const float FOG_MIST = 2.5, FOG_MIST_CUT = 0.55;
+const float FOG_MIST = 2.5, FOG_MIST_CUT = 0.44;
 float mistHash(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453); }
 float mistNoise(vec2 p) {
   vec2 i = floor(p), f = p - i;
@@ -149,7 +149,7 @@ void main() {
   // Sun through the ramp.
   float nl = max(dot(n, uSunDir), 0.0);
   float shv = uShadowOn > 0.5 && nl > 0.0 ? sunShadow(wp, n, q) : 1.0;  // 1 lit, 0 in the cast shadow
-  float sh = 1.0 - (1.0 - shv) * uGrade.w;   // moon-weighted share (pools, highlight)
+  float sh = 1.0 - (1.0 - shv) * uGrade.w;   // moon-weighted highlight
   float cl = cloudMask(wp.xz);
   // G6 (shadows): a cast shadow keeps CAST_KEEP of the key, so a sunlit face in shadow drops one ramp
   // band (lit to mid), not to the form-shadow band. Faces turned from the sun keep band 0 (pixelcore
@@ -182,6 +182,14 @@ void main() {
   // Night also sinks a little. Point-lit pixels are set below and keep their light's color.
   vec3 tint = mix(uGround, uSky, 0.5);
   c = mix(c, tint * (luma(c) / max(luma(tint), 1e-3)), uGrade.x) * uGrade.y;
+  // Separate the cool canopy and lit crowns without introducing extra bands.
+  if (mat == ${MATERIALS.foliage}) {
+    c *= band == 0 ? vec3(0.74, 0.84, 1.18) : band == 1 ? vec3(0.88, 0.91, 1.07) : vec3(1.05, 1.0, 0.91);
+  }
+  // The grade encodes 1 - 0.6 * night weight. Retain one distinct plane
+  // for moon shadows after the palette lifts the darks.
+  float nightW = clamp((1.0 - uGrade.w) / 0.6, 0.0, 1.0);
+  if (shv < 0.5) c *= mix(vec3(1.0), vec3(0.53, 0.60, 0.86), nightW);
   float sunL = luma(c);
 
   // Point lights: stepped pools. Two lists per tile (tiles.js): low floors read the floor list and
@@ -194,11 +202,16 @@ void main() {
   bool isUnit = (int(nm.b * 255.0 + 0.5) & 128) != 0;
   float rimBest = 0.0;
   vec3 rimHue = vec3(0.0), rimPos = vec3(0.0);
-  bool floorLow = n.y > 0.7 && wp.y >= ${FLOOR_MIN.toFixed(3)} && wp.y <= ${FLOOR_MAX.toFixed(3)};
+  // Helmets and shoulders must use the same actor exposure as vertical faces.
+  // The floor list permits lights far above the ground and flattens the albedo.
+  bool floorLow = !isUnit && n.y > 0.7 && wp.y >= ${FLOOR_MIN.toFixed(3)} && wp.y <= ${FLOOR_MAX.toFixed(3)};
   if (uLightsOn > 0.5) {
     int row = ((p.y >> 4) * uTilesX + (p.x >> 4)) * 2 + (floorLow ? 1 : 0);
     float drop = floorLow ? ${POOL_DROP.toFixed(3)} : 0.0;
     float fit = floorLow ? ${POOL_FIT.toFixed(3)} : 1.0;   // floor pools end at POOL_FIT of the radius
+    // Broken stone and blades catch the fringe of a lamp differently. A small
+    // bias by the painted surface keeps the outer ring from becoming a disc.
+    if (floorLow) fit *= mix(1.0, 0.8 + 0.2 * min(1.0, 2.8 * luma(alb.rgb)), nightW);
     uvec4 tq = texelFetch(uTiles, ivec2(0, row), 0);    // count + first 3 slots
     int cnt = min(int(tq.r), ${TILE_CAP});
     for (int i = 0; i < cnt; i++) {                    // ends at the list's real count
@@ -224,13 +237,13 @@ void main() {
     // Floors keep at most FLOOR_RINGS rings: a pool there often crosses two materials (grass and road),
     // and each material shows its own color of the ring it splits, so 3 rings read as 3 or 4 shades.
     float st = floorLow ? min(pst, FLOOR_RINGS) : pst;
-    // Ring edges on floors are broken by up to 1 px with the world-anchored Bayer value, so the pools
+    // Ring edges on floors are broken by up to 1 px in small world-anchored clusters, so the pools
     // are not perfect target discs (they follow the ground, LOCKED "Light").
-    float jit = floorLow ? (bayer4(q) - 0.5) * RING_JIT : 0.0;
+    float jit = floorLow ? (mistHash(floor(vec2(q) * 0.5)) - 0.5) * RING_JIT : 0.0;
     float lv = clamp(ceil(min(pw, 1.0) * st + jit - 0.001), 1.0, st) / st;   // one quantize for the summed light
     vec3 hue = pe / pw;                                  // light color, mixed where pools meet
     vec3 lc;
-    if (floorLow || n.y > 0.7) {
+    if (!isUnit && n.y > 0.7) {
       // Floors: a ring sets the lightness: the unshadowed floor plus a step per ring (as R0a: ring 1
       // jumps a full ramp step, each next ring about one more), from the albedo's lightness pulled
       // half way to POOL_ALB and the light's hue at a fixed lightness. The hue is the albedo's leaned
@@ -243,8 +256,10 @@ void main() {
       // A cast sun shadow shows through the outer ring only (the shadowed sun value there); inner rings
       // cover it. Dropping every ring by one in shadow kept more shadow but cut the lamp rays with 3 or
       // 4 shades from 65% to 40% (R0b, measured), and no shadow at all hid every night sun shadow.
-      float lvf = sh * cl < 0.5 && nl > 0.0 && lv < 1.5 / st ? 0.0 : lv;
-      float la = mix(luma(alb.rgb), POOL_ALB, POOL_FLAT);       // the pattern's lightness, half flattened
+      // A shadow from the moon never crosses 0.5 in the weighted test (min 0.6).
+      // Use coverage here so the outer ring retains a visible cast shadow.
+      float lvf = shv * cl < 0.5 && nl > 0.0 && lv < 1.5 / st ? 0.0 : lv;
+      float la = mix(luma(alb.rgb), POOL_ALB, POOL_FLAT * uGrade.w); // retain more of the painted texture at night
       float lt = la * luma(a0) + (la * 0.8 + 0.2) * POOL_HUE_L * (${POOL_BASE} + ${1 - POOL_BASE} * lvf) * uPoolK;
       vec3 h = (alb.rgb / max(luma(alb.rgb), 0.02)) * mix(vec3(1.0), hue / max(luma(hue), 1e-3), POOL_TINT);
       lc = lvf > 0.0 ? h * (lt / max(luma(h), 1e-3)) : c;
@@ -259,7 +274,10 @@ void main() {
       // Digital Images", L / (1 + L / W) on the point-light part only), and its share of the pixel is
       // capped at UNIT_LIGHT_SHARE, so the sun's form bands and the albedo stay and the warm hue shows.
       if (isUnit) {
-        vec3 P = max(lc - c, vec3(0.0));
+        // Broad, hard light planes. Back faces keep the cool shadow, upper
+        // faces keep their own material rather than taking on the lamp colour.
+        float front = rimBest > 0.23 ? 1.0 : rimBest > 0.025 ? 0.85 : 0.48;
+        vec3 P = max(lc - c, vec3(0.0)) * front;
         P /= 1.0 + luma(P) / UNIT_LIGHT_W;
         float cap = UNIT_LIGHT_SHARE / (1.0 - UNIT_LIGHT_SHARE) * max(sunL, UNIT_LIGHT_FLOOR), pl = luma(P);
         if (pl > cap) P *= cap / pl;
@@ -279,11 +297,18 @@ void main() {
     if (luma(rc) > luma(c)) c = rc;
   }
   if (isUnit) {
-    c += alb.rgb * uActor.x;
+    // Keep the two planes warm and cool even when both are in a lantern pool.
+    if (band == 0 && rimBest < 0.23) c *= vec3(0.89, 0.94, 1.14);
+    if (band >= 2) c *= vec3(1.10, 1.04, 0.98);
+    c += alb.rgb * (uActor.x + 0.18);
+    // On readable planes the key carries an ivory reflection. A dark material
+    // still takes some light, while lit steel reaches its brightest ramp step.
+    if (band >= 2 || rimBest > 0.23) c += vec3(0.21, 0.165, 0.10);
+    else if (band == 1 || rimBest > 0.025) c += vec3(0.075, 0.07, 0.08);
     float lu = luma(c);
     if (lu < uActor.y) c = lu > 1e-3 ? c * (uActor.y / lu) : alb.rgb * uActor.y / max(luma(alb.rgb), 1e-3);
     // Unit night read (track U, 2026-12-14; fix round 2026-12-14). Dim weight: the actor fill's share of its
-    // night value (dusk about 0.4, night 1, day 0). By day the block is skipped (no cost, no change).
+    // night value (dusk about 0.4, night 1, day 0).
     float dimW = clamp(uActor.x / ACTOR_NIGHT_X, 0.0, 1.0);
     if (dimW > 0.0) {
       // Light floor: off a lamp pool a unit is a value step above the dark ground (UNIT_NIGHT_FLOOR); in a pool
@@ -297,25 +322,27 @@ void main() {
       float fl = mix(UNIT_NIGHT_FLOOR, UNIT_POOL_FLOOR, min(pw, 1.0)) * dimW;
       lu = luma(c);
       if (lu < fl) c += unitHue(alb.rgb) * ((fl - lu) * UNIT_FLOOR_PULL);
-      // One-texel rim on the light-facing silhouette (pixel-art rim or back light: Saint11's rim-light and
-      // selout notes, Ronja's toon rim (n.l-masked), done in screen space as Ben Golus sizes lines: the texel
-      // just inside the unit's line on the side that faces the lamp, else the moon, takes a lighter value.
-      // The composite still draws the line itself (team colour inside ink at 'high'), so the rim sits inside it.
-      // The rim adds light in the albedo's hue tinted by the light, so it reads as a lit edge, not a clip.
-      // (A hue-keeping rescale of channels over 1 was tried and dropped: lamp-lit pale Kilnguards went from
-      // the clamp's pale yellow to saturated orange, and dusk unit contrast fell.)
-      int oid = int(nm.a * 255.0 + 0.5);
-      vec3 to = rimBest > LAMP_RIM_T ? rimPos : wp + uSunDir * 4.0;
-      vec4 c0 = uViewProj * vec4(wp, 1.0), c1 = uViewProj * vec4(to, 1.0);
-      vec2 sd = c1.xy / c1.w - c0.xy / c0.w;
-      float sl = length(sd);
-      if (sl > 1e-5) {
-        ivec2 st = ivec2(round(sd / sl));
-        if (sameUnit(p + st * uLine, oid) && !sameUnit(p + st * (uLine + 1), oid)) {
-          vec3 hue = rimBest > LAMP_RIM_T ? rimHue : uKeyColor;
-          vec3 h = unitHue(alb.rgb) * mix(vec3(1.0), hue / max(luma(hue), 1e-3), 0.5);
-          c += h * (max(luma(c), UNIT_NIGHT_FLOOR) * UNIT_RIM_GAIN * dimW);
-        }
+    }
+    // One-texel rim on the light-facing silhouette (pixel-art rim or back light: Saint11's rim-light and
+    // selout notes, Ronja's toon rim (n.l-masked), done in screen space as Ben Golus sizes lines: the texel
+    // just inside the unit's line on the side that faces the lamp, else the moon, takes a lighter value.
+    // The composite still draws the line itself (team colour inside ink at 'high'), so the rim sits inside it.
+    // The rim adds light in the albedo's hue tinted by the light, so it reads as a lit edge, not a clip.
+    // (A hue-keeping rescale of channels over 1 was tried and dropped: lamp-lit pale Kilnguards went from
+    // the clamp's pale yellow to saturated orange, and dusk unit contrast fell.)
+    int oid = int(nm.a * 255.0 + 0.5);
+    vec3 to = rimBest > LAMP_RIM_T ? rimPos : wp + uSunDir * 4.0;
+    vec4 c0 = uViewProj * vec4(wp, 1.0), c1 = uViewProj * vec4(to, 1.0);
+    vec2 sd = c1.xy / c1.w - c0.xy / c0.w;
+    float sl = length(sd);
+    if (sl > 1e-5) {
+      ivec2 st = ivec2(round(sd / sl));
+      if (sameUnit(p + st * uLine, oid) && !sameUnit(p + st * (uLine + 1), oid)) {
+        vec3 hue = rimBest > LAMP_RIM_T ? rimHue : uKeyColor;
+        vec3 h = unitHue(alb.rgb) * mix(vec3(1.0), hue / max(luma(hue), 1e-3), 0.5);
+        // Even in daylight an edge carries the hue of the light. Keep the
+        // fill below this accent so a fighter reads against an active spell.
+        c += mix(h, hue, 0.28) * (max(luma(c), UNIT_NIGHT_FLOOR) * UNIT_RIM_GAIN);
       }
     }
   }
@@ -344,11 +371,8 @@ void main() {
     float t = 0.5;
     if (f.r < t) {
       float l = dot(c, vec3(0.3, 0.59, 0.11));
-      // P5C (R5): at night unknown ground keeps a dim cool shape and is never a black band (R4: the top
-      // 35% of a 390x844 night frame was near black): a little of its own value, then a luma floor in a
-      // cool blue. Night only (the night weight from the moon-shadow grade, uGrade.w = 1 - 0.6 night), so
-      // dusk keeps its dark fog and its dot-grid numbers. Explored ground is left as it was.
-      float nightW = clamp((1.0 - uGrade.w) / 0.6, 0.0, 1.0);
+      // A small amount of the object's own value above the blue fog floor keeps
+      // distant silhouettes visible.
       if (f.g >= t) c = mix(vec3(l), c, 0.35) * uGrade.z + uShadowTint * 0.12;
       else {
         // Ground (object id 1) in unknown fog keeps only its shape, not its own colour: the mood tint at
@@ -366,7 +390,10 @@ void main() {
         // Two levels in soft world-anchored patches (value noise, FOG_MIST tiles): a flat plane at the
         // lifted level made the night as bright as dusk, one at the dark floor a near-black band on phones.
         float mist = fogGround ? step(FOG_MIST_CUT, mistNoise(wp.xz / FOG_MIST)) : 0.0;
-        float lf = luma(c), floorL = mix(FOG_FLOOR_NIGHT, FOG_FLOOR_GROUND, mist) * nightW;
+        // At dusk the same mist gathers in the distance. Daylight stays flat.
+        float mistW = min(1.0, uActor.x / 0.12); // full by dusk
+        float dayFloor = fogGround ? mix(0.176, 0.135 + 0.08 * mist, mistW) : 0.117;
+        float lf = luma(c), floorL = mix(dayFloor, mix(FOG_FLOOR_NIGHT, FOG_FLOOR_GROUND, mist), nightW);
         if (lf < floorL) c += (floorL - lf) * FOG_LIFT / luma(FOG_LIFT);
       }
       // Glow seed alpha marks fog for the composite: 0 unknown, 1/255 explored (under its halo threshold).

@@ -36,14 +36,17 @@ export function stepVision(ctx, force) {
     const r = f.vision[i];
     if (!(r > 0)) continue;
     const t = f.team[i] < TEAMS ? f.team[i] : TEAMS - 1;
-    paint(V, V.seen[t], f.x[i], f.z[i], r, los);
-    if (f.trueSight[i]) paint(V, V.truth[t], f.x[i], f.z[i], r, los);
+    paint(V, V.seen[t], f, i, los);
+    if (f.trueSight[i]) paint(V, V.truth[t], f, i, los);
     if (V.brushOf[i]) V.brushSeen[t][V.brushOf[i]] = 1;
   }
   V.version++;
 }
 
-function paint(V, grid, x, z, r, los) {
+function paint(V, grid, f, i, los) {
+  // Read coordinates in the hot loop so the VM need not allocate boxed
+  // floats at each call while stepVision is still warming up.
+  const x = f.x[i], z = f.z[i], r = f.vision[i];
   const W = V.w, H = V.h;
   const x0 = Math.max(0, Math.floor(x - r)), x1 = Math.min(W - 1, Math.floor(x + r));
   const z0 = Math.max(0, Math.floor(z - r)), z1 = Math.min(H - 1, Math.floor(z + r));

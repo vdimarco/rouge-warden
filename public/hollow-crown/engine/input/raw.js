@@ -100,7 +100,13 @@ export function createInput(target, opts = {}) {
   // Losing focus releases held keys (with keyup events, so holds end) and stops edge pan.
   function blur() {
     input.focused = false;
-    for (const [code, k] of keys) if (k.down) { k.down = false; k.released = true; events.push({ type: 'keyup', code, ctrl: false, alt: false, shift: false }); }
+    for (const p of pointers.values()) if (p.down) {
+      p.down = false;
+      events.push({ type: 'pointercancel', id: p.id, ptype: p.type, x: p.x, y: p.y, buttons: 0 });
+    }
+    mouse.seen = false;
+    mouse.buttons = 0;
+    for (const [code, k] of keys) if (k.down) { k.down = false; k.released = true; events.push({ type: 'keyup', code, cancelled: true, ctrl: false, alt: false, shift: false }); }
     mouse.inside = false;
   }
 

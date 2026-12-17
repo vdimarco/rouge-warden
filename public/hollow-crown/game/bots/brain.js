@@ -53,7 +53,7 @@ export function createHeroBot(env, rec, slotIndex) {
   const w = ctx.world, f = w.f;
   const id = rec.id, heroId = rec.heroId, team = rec.team;
   const kit = KITS[heroId] || (() => null);
-  const INITIATOR = heroId === 'brannoc' || heroId === 'gorrum' || heroId === 'mirrow'; // index.js INITIATORS
+  const INITIATOR = env.initiators.includes(heroId);
   const brain = createBrain(PROFILE);
   const near = new Int32Array(N * 4);
   // Units in sight by group (enemy heroes, allied heroes, enemy and allied creeps, enemy towers,
@@ -270,6 +270,7 @@ export function createHeroBot(env, rec, slotIndex) {
     if (tick < bot.nextThink) return;
     bot.nextThink = tick + knobs.think;
     bot.stats.thinks++;
+    bot.sieging = false;
     const i = w.idx(id);
     const info = env.info(id);
     // dead: shop and learn only
@@ -389,6 +390,17 @@ export function createHeroBot(env, rec, slotIndex) {
     const dHome = len(home[0] - x, home[1] - z);
     // at the boss the team stays in until a quarter health
     const atBoss = bot.task && bot.task.kind === 'boss' && bot.task.go;
+    // A safe siege is a short window. Follow an escorted wave even when a
+    // different lane is assigned, before leaving to shop or fetch a river buff.
+    if (knobs.siege && !sg && !atBoss && !danger && hp > 0.45 && closest > 8 && env.rules) {
+      const target = siegeTarget(i);
+      if (target >= 0) {
+        bot.action = 'objective';
+        bot.sieging = true;
+        if (f.atkWind[i] < 0) push(out, { unit: id, type: 'attack', target }, i);
+        return;
+      }
+    }
     // with the boss nearly down, stay a little longer: leaving then throws the whole try away
     const B = atBoss ? env.boss() : null;
     const bossLow = B && B.alive && f.hp[w.idx(B.id)] < f.hpMax[w.idx(B.id)] * 0.35;
@@ -431,8 +443,11 @@ export function createHeroBot(env, rec, slotIndex) {
     if (bot.flee && needHome >= danger) danger = Math.min(1, needHome + 0.01);
     bb.danger = Math.min(1, danger); bb.needHome = needHome; bb.fightValue = fv; bb.objective = gathering ? SIGNAL_GATHER : 0.42;
     const opt = scoreOptions(brain, ctx, bot, bb);
-    if (opt.name === 'retreat' && bot.action !== 'retreat') bot.retreatTick = tick;
-    bot.action = opt.name;
+    // A player's warning overrides the bias to continue a winning duel or
+    // return home through the ping. Bot-generated warnings remain advisory.
+    const choice = bot.flee && !bot.flee.bot ? 'retreat' : opt.name;
+    if (choice === 'retreat' && bot.action !== 'retreat') bot.retreatTick = tick;
+    bot.action = choice;
 
     // ---- act
     // R5 P5D: a spell in its cast point is let go off unless the bot must run now (a new order would cancel it)
@@ -634,18 +649,30 @@ export function createHeroBot(env, rec, slotIndex) {
 
   // Lane play: last hit, deny, harass, else stand behind the creep front. push: also hit creeps and
   // structures, with creeps tanking the towers.
+  function siegeTarget(i) {
+    let nearest = -1, distance = Infinity;
+    for (const s of env.rules.structures) {
+      if (!s.alive || s.team === team || s.type === 'fountain' || s.type === 'shop' || env.rules.isProtected(s.id)) continue;
+      const j = w.idx(s.id), d = v.dist(j);
+      if (d >= distance || d > f.range[i] + f.radius[j] + 6 || !canSee(ctx, team, s.id)) continue;
+      if (s.type !== 'crownstone' && !countIn(ac, s.x, s.z, 9)) continue;
+      if (towerThreat(s.x, s.z, 1) >= 0) continue;
+      nearest = s.id; distance = d;
+    }
+    return nearest;
+  }
   function farm(i, lane, push) {
     v.mode = 'farm';
     // P4C: an attack winding up on a creep is let land; a new order would cancel it (sim cancelAttack),
     // and lane bots threw away most of their last hits that way
     if (f.atkWind[i] >= 0 && w.alive(f.atkTarget[i])) {
       const j = w.idx(f.atkTarget[i]);
-      if (!f.dead[j] && (f.mask[j] & MASK.CREEP)) return null;
+      if (!f.dead[j] && (f.mask[j] & (MASK.CREEP | MASK.STRUCTURE))) return null;
     }
     // P4C: between waves a skilled bot clears a camp near its lane (knobs.campFarm: the camp's reach in
     // tiles; 0 off). Camp kills are last hits and pay gold and XP, so farm gaps between tiers grow.
     // Not on a group push to another lane: the team needs it there.
-    if (knobs.campFarm && !(push && bot.task && bot.task.lane !== bot.lane && bot.role === 'lane')) {
+    if (knobs.campFarm && !(push && ac.n) && !(push && bot.task && bot.task.lane !== bot.lane && bot.role === 'lane')) {
       if (bot.campK >= 0 && (ctx.tick > bot.campUntil || !env.campLive(bot.campK) || countIn(ec, f.x[i], f.z[i], 7) > 0)) bot.campK = -1;
       if (bot.campK < 0 && ec.n === 0 && eh.n === 0 && f.hp[i] > f.hpMax[i] * 0.5) {
         const k = env.nearCamp(bot, f.x[i], f.z[i], knobs.campFarm);
@@ -754,7 +781,7 @@ export function createHeroBot(env, rec, slotIndex) {
     const T = (d > 0 ? d / f.speed[i] : 0) + (f.windTicks[i] + (f.atkWind[i] < 0 ? Math.max(0, f.atkCd[i]) : 0)) / 30 + (f.range[i] > 2 ? dj / (f.projSpeed[i] || 18) : 0) + knobs.think / 60;
     const pred = f.hp[j] - incoming(j) * T;
     const skill = XP.oldLH ? (env.rng.float() < knobs.lastHit ? 1 : 1.9) : 1;
-    return pred > 0 && pred <= f.damage[i] * f.armorMul[j] * skill ? pred : Infinity;
+    return pred > 0 && pred <= f.damage[i] * f.armorMul[j] * skill * (deny ? 1 : env.C.ECONOMY.siege.laneHit) ? pred : Infinity;
   }
   // DPS other units put on unit j now (attackers that target it).
   function incoming(j) {

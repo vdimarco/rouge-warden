@@ -32,6 +32,10 @@ export function createUI(renderer, fonts = {}, opts = {}) {
   if (icons) batch.setIcons(icons);
   let layout = opts.layout || null;
   let focus = null, hot = null, active = null;
+  // When drawing a modal over an active HUD, only controls whose ids begin
+  // with its prefix can receive pointer input or keyboard/controller focus.
+  let modal = '';
+  const accepts = (id) => !modal || (typeof id === 'string' && id.startsWith(modal));
   let order = []; // focusables of the last frame: { id, x, y, w, h, kind }
   let cur = [];
   let widgets = [];
@@ -68,12 +72,13 @@ export function createUI(renderer, fonts = {}, opts = {}) {
     else { r.id = id; r.kind = kind; r.x = x; r.y = y; r.w = w; r.h = h; r.tw = tw; }
     pn++;
     widgets.push(r);
-    if (focusable) cur.push(r);
+    r.disabled = kind === 'button' && !focusable;
+    if (focusable && accepts(id)) cur.push(r);
     return r;
   };
   // Pointer logic shared by clickable widgets. -> { hot, active, clicked }
   function press(id, x, y, w, h, disabled) {
-    if (disabled) { P.hot = false; P.active = false; P.clicked = false; return P; }
+    if (disabled || !accepts(id)) { P.hot = false; P.active = false; P.clicked = false; return P; }
     const over = inside(x, y, w, h);
     if (over) hot = id;
     if (over && ptr.pressed) { active = id; focus = id; }
@@ -116,6 +121,11 @@ export function createUI(renderer, fonts = {}, opts = {}) {
     setIcons(i) { icons = i; batch.setIcons(i); },
     // frame: { layout, input (raw input), nav: ['up'|'down'|'left'|'right'|'confirm'|'back'] }
     begin(frame = {}) {
+      if ((frame.modal || '') !== modal) {
+        modal = frame.modal || '';
+        active = focus = null;
+        order = [];
+      }
       if (frame.layout) layout = frame.layout;
       const L = layout;
       ptr.pressed = false; ptr.released = false; ptr.moved = false;

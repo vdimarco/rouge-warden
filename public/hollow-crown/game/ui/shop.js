@@ -92,6 +92,13 @@ export function shopRows(m) {
   const seen = new Set(core);
   const next = [];
   for (const id of [...list.slice(nCore), ...counterPicks(m)]) if (ITEMS[id] && !held.has(id) && !seen.has(id) && next.length < 4) { seen.add(id); next.push(id); }
+  // A full bag of finished gear can upgrade only by trading out an item.
+  // Do not keep prompting a recall for a purchase that cannot improve it.
+  if (p.items?.length === 6 && p.items.every((x) => x && ITEMS[x.id]?.kind === 'finished')) {
+    const lowest = Math.min(...p.items.map((x) => ITEMS[x.id].cost));
+    const upgrade = (id) => ITEMS[id].cost > lowest;
+    return { core: core.filter(upgrade), next: next.filter(upgrade) };
+  }
   return { core, next };
 }
 // Gold still needed for an item: its cost less the parts of it already in the bag (as rules.onBuy counts them).
@@ -141,35 +148,57 @@ export function drawShop(ui, L, m) {
   const p = m.player || {}, gold = p.gold | 0, near = m.shop.near !== false;
   const touch = L.name !== 'desktop';
   const S = Math.max(18, touch ? L.uiLen(44) : 18);
-  const cellW = touch ? S + 6 : CELL_DESK;
-  const cellH = touch ? S + 8 : S + 23; // touch: icon and cost; desktop: icon, 2 name lines, cost
+  let cellW = touch ? S + 6 : CELL_DESK;
+  let cellH = touch ? S + 8 : S + 23; // touch: icon and cost; desktop: icon, 2 name lines, cost
   const { core, next } = shopRows(m);
   const inRow = new Set([...core, ...next]);
   const ids = (m.shop.items || ITEM_IDS).filter((id) => ITEMS[id] && !inRow.has(id));
   // layout: the two recommended rows side by side when they fit, else one under the other
   const w0 = touch ? Math.min(L.safe.w - 4, 420) : Math.min(L.safe.w - 4, 9 * CELL_DESK + 14);
-  const cols = Math.max(1, Math.floor((w0 - 14) / cellW));
+  let cols = Math.max(1, Math.floor((w0 - 14) / cellW));
   const sideBySide = core.length + next.length + 1 <= cols;
   const recRows = sideBySide ? 1 : (core.length ? 1 : 0) + (next.length ? 1 : 0);
   const gridRows = Math.ceil(ids.length / cols);
   const cb0 = Math.max(11, L.uiLen(44) > 18 ? L.uiLen(44) : 11);
   const need = 18 + Math.max(1, recRows) * (9 + cellH) + gridRows * cellH + 24 + 9 + 9 + Math.max(S, cb0) + 8; // + 9: the how-to-use line
-  const r = shopRect(L, need);
+  // A portrait shop needs the full bottom row for the six Sell buttons.
+  // On short displays pack the recommended picks first, then the rest of
+  // the catalogue, and place the item details beside the inventory.
+  const sellW = 6 * (S + 2) - 2;
+  const headerButtons = w0 < sellW + cb0 + textW(ui, 'OWNED') + 30 || need > L.safe.h - 4;
+  const top = headerButtons ? cb0 + 7 : 18;
+  const compact = need + top - 18 > L.safe.h - 4;
+  let height = need + top - 18;
+  if (compact) {
+    cellH = S + 8;
+    cols = Math.max(1, Math.floor((w0 - 12) / (S + 2)));
+    cellW = Math.floor((w0 - 12) / cols);
+    height = top + Math.ceil((ids.length + inRow.size) / cols) * cellH + S + 47;
+  }
+  const r = shopRect(L, height);
   ui.panel(r.x, r.y, r.w, r.h, { style: styleOf(factionOf(m)), strip: true, id: 'shop' });
   let act = null;
   text(ui, 'Shop', r.x + 7, r.y + 7, { color: 'gold', id: 'shop:title' });
-  coin(ui, r.x + r.w - 50, r.y + 8);
-  text(ui, String(gold), r.x + r.w - 43, r.y + 7, { color: 'gold', id: 'shop:gold' });
+  const goldX = headerButtons ? r.x + 37 : r.x + r.w - 50;
+  coin(ui, goldX, r.y + 8);
+  text(ui, String(gold), goldX + 7, r.y + 7, { color: 'gold', id: 'shop:gold' });
   const cb = cb0;
-  if (ui.button('shop:close', r.x + r.w - 6 - cb, r.y + r.h - 6 - cb, cb, cb, 'X')) act = { close: true };
+  const buttonY = headerButtons ? r.y + 4 : r.y + r.h - 6 - cb;
+  if (ui.button('shop:close', r.x + r.w - 6 - cb, buttonY, cb, cb, 'X')) act = { close: true };
   if (ui.back) act = { close: true };
   const pick = core[0] || next[0] || null;
+  if (!ui.focus && m.pad && ui.setFocus) ui.setFocus(pick ? 'shop:rec:' + pick : 'shop:close');
   const held = owns(p);
   const owned = (id) => ownedNoStack(p, id, held);
   const sig = bagSig(p);
   let wait = pending.get(ui);
   if (wait && (wait.sig !== sig || ++wait.draws > PENDING_DRAWS)) { pending.delete(ui); wait = null; }
-  const buyable = (id) => near && !wait && !owned(id) && gold >= priceFor(p, id);
+  const bag = p.items || [];
+  const full = bag.length === 6 && bag.every(Boolean);
+  // Combining components and topping up a stack need no free slot.
+  const fits = (id) => !full || bag.some((x) => ITEMS[id].from.includes(x.id) ||
+    (x.id === id && x.charges < ITEMS[id].stack));
+  const buyable = (id) => near && !wait && !owned(id) && fits(id) && gold >= priceFor(p, id);
   // Touch (R4 P4E carry-over): a tap selects, so the name and effect show without hover. P6C (R5 playtest problem 5):
   // only BUY buys (a second tap on a tile used to buy, and a double tap bought two pairs of boots). The next pick
   // is selected when the shop opens.
@@ -181,13 +210,13 @@ export function drawShop(ui, L, m) {
     const mine = owned(id);
     // desktop: an owned tile is off; touch: it can still be selected to read it, BUY stays off
     if (slot(ui, ox, cy, id, { id: sid, size: S, ready: buyable(id), disabled: mine && !touch, focus: chosen || (id === pick && gold >= priceFor(p, id)) })) {
-      if (!touch && !mine && !wait) act = act || { buy: id };
+      if (!touch && buyable(id)) act = act || { buy: id };
       sel.set(ui, id);
     }
     if (mine) ui.rect(cx + (touch ? 0 : Math.floor((cellW - S) / 2)) + 1, cy + S - 3, S - 2, 2, N.mid);
     if (!touch && (ui.hot === sid || ui.focus === sid)) sel.set(ui, id);
     let y = cy + S + 1;
-    if (!touch) {
+    if (!touch && !compact) {
       for (const line of nameLines(ui, ITEMS[id].name, cellW - 2)) {
         text(ui, line, cx + Math.floor((cellW - textW(ui, line)) / 2), y, { color: id === pick ? 'gold' : 'text', id: sid + ':name' });
         y += 8;
@@ -197,9 +226,13 @@ export function drawShop(ui, L, m) {
     const t = mine ? '-' : String(priceFor(p, id) < ITEMS[id].cost ? priceFor(p, id) : ITEMS[id].cost), f = ui.fonts.num;
     f.draw(ui.batch, t, (touch ? cx : cx) + Math.floor(((touch ? S : cellW) - f.measure(t).w) / 2), y, !mine && gold >= priceFor(p, id) ? 0xffd27aff : 0x8a8478ff, {});
   };
-  let y = r.y + 18;
+  let y = r.y + top;
   const rowAt = (list, x0, yy, prefix) => list.forEach((id, i) => cell(id, x0 + i * cellW, yy, prefix + id));
-  if (sideBySide) {
+  if (compact) {
+    const all = [...core, ...next, ...ids];
+    all.forEach((id, i) => cell(id, r.x + 7 + (i % cols) * cellW, y + Math.floor(i / cols) * cellH, (inRow.has(id) ? 'shop:rec:' : 'shop:item:') + id));
+    y += Math.ceil(all.length / cols) * cellH;
+  } else if (sideBySide) {
     const xNext = r.x + 7 + (core.length + (core.length ? 1 : 0)) * cellW;
     if (core.length) text(ui, 'Core', r.x + 7, y, { color: 'dim', id: 'shop:rec-label' });
     if (next.length) text(ui, 'Next', xNext, y, { color: 'dim', id: 'shop:next-label' });
@@ -211,22 +244,25 @@ export function drawShop(ui, L, m) {
     if (core.length) { text(ui, 'Core', r.x + 7, y, { color: 'dim', id: 'shop:rec-label' }); y += 9; rowAt(core, r.x + 7, y, 'shop:rec:'); y += cellH; }
     if (next.length) { text(ui, 'Next', r.x + 7, y, { color: 'dim', id: 'shop:next-label' }); y += 9; rowAt(next, r.x + 7, y, 'shop:rec:'); y += cellH; }
   }
-  if (pick && gold >= priceFor(p, pick) && near) text(ui, 'Buy next', r.x + 40, r.y + 7, { color: 'ally', id: 'shop:pick' });
-  y += 2;
-  // All other items
-  ids.forEach((id, i) => cell(id, r.x + 7 + (i % cols) * cellW, y + Math.floor(i / cols) * cellH, 'shop:item:' + id));
-  y += gridRows * cellH + 4;
+  if (!headerButtons && pick && buyable(pick)) text(ui, 'Buy next', r.x + 40, r.y + 7, { color: 'ally', id: 'shop:pick' });
+  if (!compact) {
+    y += 2;
+    ids.forEach((id, i) => cell(id, r.x + 7 + (i % cols) * cellW, y + Math.floor(i / cols) * cellH, 'shop:item:' + id));
+    y += gridRows * cellH + 4;
+  }
   // Detail line
   const cur = sel.get(ui);
-  const lineW = r.w - 14 - cb - 4;
+  const split = compact && near && y + 26 > r.y + r.h - S - 16;
+  const sellX = split ? r.x + r.w - 7 - sellW : r.x + 7;
+  const lineW = r.w - 14 - (split ? sellW + 4 : headerButtons ? 0 : cb + 4);
   let buyW = 0;
   if (cur && ITEMS[cur] && touch && near) {
     // BUY for the selected item, as tall as the close button (44 css px on touch)
     // P6C: BUY buys the selected item once: an owned item that does not stack shows OWNED and is off
-    const label = owned(cur) ? 'OWNED' : 'BUY';
+    const label = owned(cur) ? 'OWNED' : !fits(cur) ? 'FULL' : 'BUY';
     const bw = Math.max(cb, textW(ui, 'OWNED') + 10), bx = r.x + r.w - 6 - cb - 4 - bw;
     buyW = bw + 4;
-    if (ui.button('shop:buy', bx, r.y + r.h - 6 - cb, bw, cb, label, { disabled: !buyable(cur) }) && buyable(cur)) act = act || { buy: cur };
+    if (ui.button('shop:buy', bx, buttonY, bw, cb, label, { disabled: !buyable(cur) }) && buyable(cur)) act = act || { buy: cur };
   }
   let useLine = null; // the how-to-use line when it goes beside the Sell label (a short panel)
   if (cur && ITEMS[cur]) {
@@ -235,7 +271,7 @@ export function drawShop(ui, L, m) {
     // when both fit on one line, else beside the Sell label (else under the effect, left of BUY). It says Active or Passive itself, so the ACTIVE or
     // PASSIVE tag on the name line shows only when the name and price fit beside it (no price cut to '.').
     const active = isActiveItem(cur), tag = active ? 'ACTIVE' : 'PASSIVE', tw = textW(ui, tag);
-    const head = ITEMS[cur].name + '  ' + ITEMS[cur].cost, showTag = textW(ui, head) + tw + 6 <= lineW;
+    const head = ITEMS[cur].name + '  ' + priceFor(p, cur), showTag = textW(ui, head) + tw + 6 <= lineW;
     text(ui, fit(ui, head, showTag ? lineW - tw - 6 : lineW), r.x + 7, y, { id: 'shop:name' });
     if (showTag) text(ui, tag, r.x + 7 + lineW - tw, y, { color: active ? 'gold' : 'dim', id: 'shop:kind' });
     const desc = fit(ui, ITEM_TEXT[cur] || ITEMS[cur].short || '', lineW), uses = itemShopLines(cur, touch);
@@ -244,7 +280,7 @@ export function drawShop(ui, L, m) {
     const color = active ? 'gold' : 'dim';
     const room = near ? r.y + r.h - 6 - S - 9 - 2 : r.y + r.h - 12 - 2;
     const dw = textW(ui, desc) + 10;
-    if (y + 18 + 8 <= room) text(ui, fitUse(ui, uses, lineW), r.x + 7, y + 18, { color, id: 'shop:use' });
+    if (split || y + 18 + 8 <= room) text(ui, fitUse(ui, uses, lineW), r.x + 7, y + 18, { color, id: 'shop:use' });
     else if (dw + textW(ui, use) <= lineW) text(ui, use, r.x + 7 + dw, y + 9, { color, id: 'shop:use' });
     else if (near && r.y + r.h - 6 - S > y + 18) useLine = { uses, color };
     // a very short panel has no sell row: the line goes under the effect, left of BUY and X
@@ -255,7 +291,7 @@ export function drawShop(ui, L, m) {
     const ws = m.shop.waystone;
     if (ws === 'ready') {
       const bw = Math.max(cb, textW(ui, 'WAYSTONE') + 10), bx = r.x + r.w - 6 - cb - 4 - bw;
-      if (ui.button('shop:waystone', bx, r.y + r.h - 6 - cb, bw, cb, 'WAYSTONE')) act = act || { waystone: true };
+      if (ui.button('shop:waystone', bx, buttonY, bw, cb, 'WAYSTONE')) act = act || { waystone: true };
       text(ui, fit(ui, 'Open a waystone here (3 s)', bx - r.x - 10), r.x + 7, r.y + r.h - 12, { color: 'gold', id: 'shop:far' });
     } else if (ws === 'channel') {
       text(ui, fit(ui, 'Waystone opens in ' + Math.ceil(m.shop.waystoneLeft || 0) + ' s', lineW), r.x + 7, r.y + r.h - 12, { color: 'gold', id: 'shop:far' });
@@ -264,12 +300,11 @@ export function drawShop(ui, L, m) {
     // Inventory row: click to sell
     const items = p.items || [];
     const iy = r.y + r.h - 6 - S;
-    if (iy > y + 18) {
-      text(ui, 'Sell', r.x + 7, iy - 9, { color: 'dim', id: 'shop:sell-label' });
+    if (split || iy > y + 18) {
+      text(ui, !touch && full ? 'Bag full - sell' : 'Sell', sellX, iy - 9, { color: 'dim', id: 'shop:sell-label' });
       if (useLine) { const ux = textW(ui, 'Sell') + 12; text(ui, fitUse(ui, useLine.uses, lineW - ux), r.x + 7 + ux, iy - 9, { color: useLine.color, id: 'shop:use' }); }
       for (let i = 0; i < 6; i++) {
-        const it = items[i], sx = r.x + 7 + i * (S + 2);
-        if (sx + S > r.x + r.w - 8 - cb - buyW) break;
+        const it = items[i], sx = sellX + i * (S + 2);
         if (slot(ui, sx, iy, it ? it.id : null, { id: 'shop:inv:' + (i + 1), size: S, disabled: !it }) && it) act = act || { sell: i }; // P6C: the bag index rules.onSell reads (was i + 1: it sold the item to the right)
       }
     }

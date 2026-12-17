@@ -108,7 +108,7 @@ export function createRenderer(canvas, opts = {}) {
   // time goes in stats.passMs. For SwiftShader and other targets with no timer queries; it slows the frame.
   const debug = { palette: true, outlines: true, glow: true, shadows: true, lights: true, fog: true, dither: true, pass: null, wind: 1, bars: true, passTimes: false, viewCull: true, shadowCache: true, teamRims: true, hiddenHeroes: true, heroHalo: true };
   const stats = { cpuMs: 0, gpuMs: {}, passMs: {}, draws: 0, tris: 0, lights: 0, particles: 0 };
-  const timer = createGpuTimer(gl, glc.ext.timer);
+  const timer = {};
   const gb = createGBufferPass(gl), water = createWaterPass(gl), foliage = createFoliage(gl);
   const decals = createDecalPass(gl), worldui = createWorldUIPass(gl), glow = createGlowPass(gl);
   const comp = createCompositePass(gl), up = createUpscalePass(gl), pools = createPoolMap(gl);
@@ -453,7 +453,10 @@ export function createRenderer(canvas, opts = {}) {
           const sx = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / cw * 0.5 + 0.5) * W, sy = ((m[1] * x + m[5] * y + m[9] * z + m[13]) / cw * 0.5 + 0.5) * H;
           if (sx < x0) x0 = sx; if (sx > x1) x1 = sx; if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
         }
-        x0 = Math.max(0, Math.floor(x0) - 2); y0 = Math.max(0, Math.floor(y0) - 2); x1 = Math.min(W, Math.ceil(x1) + 2); y1 = Math.min(H, Math.ceil(y1) + 2);
+        // Keep the full box for colour sampling. Clipping it here would stretch
+        // the sample grid whenever a hero crossed the edge of the window.
+        const left = Math.floor(x0) - 2, bottom = Math.floor(y0) - 2, right = Math.ceil(x1) + 2, topPx = Math.ceil(y1) + 2;
+        x0 = Math.max(0, left); y0 = Math.max(0, bottom); x1 = Math.min(W, right); y1 = Math.min(H, topPx);
         if (x0 >= x1 || y0 >= y1) continue;
         if (x0 < ux0) ux0 = x0; if (y0 < uy0) uy0 = y0; if (x1 > ux1) ux1 = x1; if (y1 > uy1) uy1 = y1;
         if (full) continue;
@@ -461,7 +464,9 @@ export function createRenderer(canvas, opts = {}) {
         if (n >= MAX_CLEAN_RECTS || area > FULL_SHARE * W * H) { full = true; continue; }
         // x0 carries the unit's object id + 1 in steps of RECT_ID (R2 GFX-units: the pass reads the ground
         // round this box and treats only this unit's pixels in it; 0 = no id, the union box).
-        boxes[n * 4] = x0 + RECT_ID * ((d[o + 16] & 255) + 1); boxes[n * 4 + 1] = y0; boxes[n * 4 + 2] = x1; boxes[n * 4 + 3] = y1; n++;
+        const packed = Math.abs(left) + RECT_ID * ((d[o + 16] & 255) + 1);
+        boxes[n * 4] = left < 0 ? -packed : packed;
+        boxes[n * 4 + 1] = bottom; boxes[n * 4 + 2] = right; boxes[n * 4 + 3] = topPx; n++;
       }
     }
     if (full) { cleanRects[0] = ux0; cleanRects[1] = uy0; cleanRects[2] = ux1; cleanRects[3] = uy1; return 1; }
@@ -499,6 +504,9 @@ export function createRenderer(canvas, opts = {}) {
   }
 
   function build() {
+    // Free and pending queries both belong to the lost context, as does its timer extension.
+    // Lighting and fog both keep this reference. Swap its methods in place.
+    Object.assign(timer, createGpuTimer(gl, glc.ext.timer));
     glowBuilt = false;
     gbuf = null;
     frame = ubo(gl, FRAME_LAYOUT);
@@ -699,7 +707,7 @@ export function createRenderer(canvas, opts = {}) {
   const drawUiNow = () => { if (typeof ui === 'function') ui(gl, size); else if (ui.draw) ui.draw(gl, size); };
 
   const R = {
-    gl, caps: glc.caps, ext: glc.ext, size, debug, timer,
+    gl, get caps() { return glc.caps; }, get ext() { return glc.ext; }, size, debug, timer,
     get quality() { return qualityName; },
     get camera() { return camInfo; },
     get targets() { return { gbuf, litA, litB, final: fin, glowHalf: glow.half, glowQuarter: glow.quarter }; },

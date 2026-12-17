@@ -23,6 +23,9 @@ const require = createRequire(import.meta.url);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const SHOTS = process.env.SHOTS || path.join(ROOT, 'games/hollow-crown/log/shots/gi');
+// SIZE=5 checks the full roster layout and duration with the same real sim and bot checks.
+const SIZE = Number(process.env.SIZE || 3);
+if (![3, 5].includes(SIZE)) throw new Error('SIZE must be 3 or 5');
 const SEED = Number(process.env.SEED || 1);
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const LIMIT = 20 * 60; // seconds of game time
@@ -73,7 +76,7 @@ await check('menus: Enter through title, side, pick and loading starts a 3v3 mat
 let result = null;
 await check('bot match: within 10 minutes of game time (D3) a result screen with a winner, no console errors', async () => {
   const { page, errors } = await open();
-  const start = await page.evaluate((o) => window.__hc.start(o), { side: process.env.SIDE || 'emberhold', hero: process.env.HERO || 'brannoc', bot: true, seed: SEED });
+  const start = await page.evaluate((o) => window.__hc.start(o), { side: process.env.SIDE || 'emberhold', hero: process.env.HERO || 'brannoc', bot: true, seed: SEED, size: SIZE });
   const t0 = Date.now();
   let s = null, shots = 0;
   for (;;) {
@@ -95,11 +98,11 @@ await check('bot match: within 10 minutes of game time (D3) a result screen with
   return `${start.hero} (team ${start.team}); winner ${s.winner} at ${m}:${String(sec).padStart(2, '0')} (${s.result && s.result.reason}), kills ${s.score.join('-')}; ${((Date.now() - t0) / 1000).toFixed(0)} s wall`;
 });
 
-await check('result screen: winner, side, MVP and six rows', async () => {
+await check(`result screen: winner, side, MVP and ${SIZE * 2} rows`, async () => {
   assert(result && result.result, 'no result from the match check');
   const r = result.result;
   assert(typeof r.won === 'boolean' && r.side && r.hero && r.mvp, 'result fields: ' + JSON.stringify(r));
-  assert(r.rows === 6, r.rows + ' rows'); // D2: 3v3
+  assert(r.rows === SIZE * 2, r.rows + ' rows');
   assert(result.ui.length > 0, 'no widgets on the result screen');
   return `won ${r.won}, side ${r.side}, MVP ${r.mvp}, ${result.ui.length} widgets`;
 });

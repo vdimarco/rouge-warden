@@ -116,10 +116,10 @@ export const STATUS_TEXT = {
 export const TIPS = [
   'Last hits give gold. Strike when a creep is low.',
   'Night shrinks vision to 7 tiles. Lamps help.',
-  'Cindermaw wakes at 6:00 in the Cinder Hollow.',
-  'Mirefin guards the Wellstone Ford from 3:00.',
+  `Cindermaw wakes at ${clock(ECONOMY.boss.first)} in the Cinder Hollow.`,
+  `Mirefin guards the Wellstone Ford from ${clock(ECONOMY.mirefin.first)}.`,
   'Hold Fast shields your towers for a short time.',
-  'Buy only near your fountain. Sell back at half.',
+  'Shop at your fountain, at a waystone or while down.',
   `From ${clock(ECONOMY.finish.from)} the Crownstones lose armor.`,
 ];
 
@@ -138,11 +138,14 @@ export function keyLines(map = DEFAULT_KEYMAP) {
     `${keyOf(map, 'scoreboard')}: score, ${keyOf(map, 'center')}: center`];
 }
 export const HOWTO = [
-  { title: 'The goal', lines: ['Break the enemy Crownstone.', 'Towers guard three lanes.', 'Creeps march every 25 s.', `At ${clock(ECONOMY.hardStop)} more buildings wins.`] },
+  { title: 'The goal', lines: ['Break the enemy Crownstone.', 'Towers guard three lanes.', `Waves march every ${ECONOMY.waves.every} s.`, `At ${clock(ECONOMY.hardStop)} the team with more buildings wins.`] },
   { title: 'Mouse', lines: mouseLines() },
   { title: 'Keys', lines: keyLines() },
-  { title: 'Touch', lines: ['Left thumb: move stick', 'Tap a skill: auto aim', 'Drag a skill: aim, let go', 'Drag to CANCEL to stop'] },
+  { title: 'Touch', lines: ['Left thumb to move.', 'Tap a skill to auto aim.', 'Drag to aim, release to cast.', 'Drag to CANCEL to stop.', 'Tap an item to use it. Hold to read its effect.'] },
   { title: 'Gamepad', lines: ['Left stick: move', 'X Y B RB: abilities', 'Right stick: aim', 'A: attack, Start: pause'] },
+  { title: 'Gamepad shortcuts', lines: ['LT + ability to level up', 'LB + X Y B A RB RT for items', 'Up for shop, down to recall', 'Left for Hold Fast, right to center'] },
+  { title: 'Push a lane', lines: ['In 3v3, pick a lane. Your allies cover the other two.', 'Stay near the enemy tower with your wave. Your creeps hit buildings harder when you escort them.'] },
+  { title: 'Crown surge', lines: [`From ${clock(ECONOMY.surge.from)}, each wave checks team net worth plus ${ECONOMY.surge.killValue} per hero kill.`, 'The leaders get stronger waves and can attack the enemy Crownstone directly. The lead can change.'] },
   { title: 'Day and night', lines: ['A day is 5 minutes.', 'Night falls at 2:30.', 'Vision 13 by day, 7 by night.', 'Torches light the lanes.'] },
 ];
 

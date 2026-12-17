@@ -23,6 +23,13 @@ test('contract: DIFFICULTIES is an array and createBots a function', () => {
   assert.equal(typeof B.createBots, 'function');
 });
 
+test('initiative: every tank, bruiser and assassin can lead its team into a fight', () => {
+  for (const id of C.HERO_IDS) {
+    const expected = ['tank', 'bruiser', 'assassin'].includes(C.HEROES[id].role);
+    assert.equal(B.INITIATORS.includes(id), expected, id);
+  }
+});
+
 test('knobs: harder bots react faster, last-hit and aim better, get more gold', () => {
   const [e, n, h] = B.DIFFICULTIES.map((d) => B.KNOBS[d]);
   assert.ok(e.react > n.react && n.react > h.react);
@@ -165,6 +172,44 @@ test('headless match: bots give commands, heroes leave base, learn and shop; ski
   const sw = skipped.ctx.world, sf = sw.f, sh = skipped.heroes.find((h) => h.id === player);
   assert.equal(sf.order[sw.idx(sh.id)], 0, 'skipped hero has no order');
   assert.ok(!skipped.bots[0].bots.some((b) => b.id === sh.id), 'no brain for the skipped hero');
+});
+
+test('3v3: on both sides the bots cover whichever two lanes the player leaves open', () => {
+  const opts = { level: LEVEL, size: 3, seed: 11 };
+  const probe = createHeadlessMatch(opts);
+  for (const team of [0, 1]) for (const lane of [0, 1, 2]) {
+    const player = probe.heroes.find((h) => h.team === team).id;
+    const m = createHeadlessMatch({ ...opts, skip: [player] });
+    const side = m.bots[team], w = m.ctx.world, i = w.idx(player);
+    const map = side.lanes, depth = map.lanes[lane].length * 0.35;
+    const point = map.pointAt(lane, map.fromProgress(lane, team, depth));
+    w.f.x[i] = w.f.px[i] = point[0];
+    w.f.z[i] = w.f.pz[i] = point[1];
+    m.step(32);
+    assert.deepEqual(side.bots.map((b) => b.lane).sort(), [0, 1, 2].filter((k) => k !== lane), 'team ' + team + ', lane ' + lane);
+    assert.equal(w.f.order[i], 0, 'choosing a lane leaves control with the player');
+  }
+});
+
+test('3v3: two bots commit to Cindermaw with a player already at the pit', () => {
+  const opts = { level: LEVEL, size: 3, seed: 11 };
+  const player = createHeadlessMatch(opts).heroes[0].id;
+  const m = createHeadlessMatch({ ...opts, skip: [player] });
+  const team = m.bots[0].teams[0], w = m.ctx.world, f = w.f;
+  m.rules.setTime(C.ECONOMY.boss.first + 25); m.step(3);
+  const boss = m.rules.boss;
+  f.hp[w.idx(boss.id)] = 400;
+  for (const h of m.heroes.filter((r) => r.team === 0)) {
+    const j = w.idx(h.id);
+    f.x[j] = f.px[j] = boss.x + 4;
+    f.z[j] = f.pz[j] = boss.z;
+  }
+  m.step(30);
+  assert.equal(team.goal, 'boss');
+  assert.equal(team.bossGo, true);
+  m.step(30);
+  assert.equal(team.goal, 'boss', 'the call survives the next team decision');
+  assert.equal(f.order[w.idx(player)], 0, 'no AI orders for the player');
 });
 
 test('determinism: the same seed gives the same match', () => {

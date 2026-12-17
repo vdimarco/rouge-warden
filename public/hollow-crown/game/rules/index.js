@@ -34,7 +34,7 @@
 // inside stepSim and arrive the same tick.
 import {
   spawnUnit, issue, setRank, setAbility, applyStatus, dispel, statusCount, setBase, recompute, revive, queueDamage,
-  runEffects, scopeFor, rankAt, canCast, cooldownLeft, loadAbilities, MASK, FLAG, DMG, ORDER,
+  runEffects, scopeFor, rankAt, canCast, cooldownLeft, loadAbilities, MASK, FLAG, DMG, ORDER, SLOT_COUNT,
 } from '../../engine/sim/index.js';
 import { missingItemContent, ASHEN_CUT } from '../content/item-actives.js';
 import { buildFor as buildForDefault } from '../content/items.js';
@@ -327,9 +327,15 @@ export function createRules(ctx, content, opts = {}) {
     // statuses: drop every item status, then add one per item held
     for (const id of C.ITEM_IDS) { const st = C.ITEMS[id].status; if (st && statusCount(ctx, rec.id, st)) dispel(ctx, rec.id, 'strong', { id: st }); }
     for (const x of rec.items) if (x && C.ITEMS[x.id].status) applyStatus(ctx, rec.id, C.ITEMS[x.id].status, rec.id, { ticks: -1 });
-    // actives in sim slots 4..7, one slot per item kind; cooldowns kept
+    // Keep cooldowns by item kind when the bag changes. Six different
+    // actives fit, and duplicate stacks share a single cooldown.
     const cds = new Map();
-    for (let s = 4; s < 8; s++) { const d = ctx.ab.def[rec.idx * 8 + s]; if (d >= 0) cds.set(ctx.abilities.list[d].id, ctx.ab.cd[rec.idx * 8 + s]); setAbility(ctx, rec.id, s, null); }
+    const offset = rec.idx * SLOT_COUNT;
+    for (let s = 4; s < SLOT_COUNT; s++) {
+      const d = ctx.ab.def[offset + s];
+      if (d >= 0) cds.set(ctx.abilities.list[d].id, ctx.ab.cd[offset + s]);
+      setAbility(ctx, rec.id, s, null);
+    }
     let s = 4;
     const placed = new Map();
     for (const x of rec.items) {
@@ -338,10 +344,10 @@ export function createRules(ctx, content, opts = {}) {
       x.slot = -1;
       if (!act) continue;
       if (placed.has(act)) { x.slot = placed.get(act); continue; }
-      if (s > 7) continue;
+      if (s >= SLOT_COUNT) continue;
       setAbility(ctx, rec.id, s, act);
       setRank(ctx, rec.id, s, 1);
-      if (cds.has(act)) ctx.ab.cd[rec.idx * 8 + s] = cds.get(act);
+      if (cds.has(act)) ctx.ab.cd[offset + s] = cds.get(act);
       placed.set(act, s); x.slot = s; s++;
     }
     recompute(ctx, rec.idx);
@@ -472,6 +478,16 @@ export function createRules(ctx, content, opts = {}) {
       }
       return amount;
     }
+    const t = w.idx(tgt);
+    if (role[s] === ROLE.hero && f.team[s] !== f.team[t]) {
+      if (role[t] === ROLE.creep) amount *= E.siege.laneHit;
+      if (role[t] === ROLE.structure) amount *= E.siege.hero;
+    } else if (role[s] === ROLE.creep && role[t] === ROLE.structure) {
+      // Escorted waves break a tower faster. Unattended waves regain full force in
+      // sudden death so a split push can still decide a long match.
+      const escorted = heroesNear(f.team[s], f.x[t], f.z[t], E.siege.radius, near).length > 0;
+      amount *= escorted ? E.siege.escorted : time() >= E.siege.soloUntil ? 1 : E.siege.solo;
+    }
     return kitAttackDamage(c, src, tgt, amount);
   }
 
@@ -501,7 +517,7 @@ export function createRules(ctx, content, opts = {}) {
     const killer = s >= 0 && heroOf[s] >= 0 ? heroes[heroOf[s]] : null;
     const x = f.x[t], z = f.z[t], vteam = f.team[t], kteam = s >= 0 ? f.team[s] : -1;
     switch (role[t]) {
-      case ROLE.hero: stopRecall(t, 'death'); return heroDeath(heroes[heroOf[t]], killer, s);
+      case ROLE.hero: stopRecall(t, 'death'); return heroDeath(heroes[heroOf[t]], killer);
       case ROLE.creep: {
         const enemy = 1 - vteam;
         if (killer && killer.team === vteam) { // deny
@@ -551,7 +567,7 @@ export function createRules(ctx, content, opts = {}) {
     }
     return false;
   }
-  function heroDeath(rec, killer, s) {
+  function heroDeath(rec, killer) {
     const streak = rec.streak; // the victim's kill streak raises his bounty
     rec.deaths++; rec.streak = 0;
     const lvl = rec.level, enemy = 1 - rec.team, x = f.x[rec.idx], z = f.z[rec.idx];
@@ -564,11 +580,12 @@ export function createRules(ctx, content, opts = {}) {
     const base = E.heroKill.base + E.heroKill.perLevel * lvl;
     // the Ember Tithe reads the net worth before this kill's gold
     const gap = teamWorth(rec.team) - teamWorth(enemy);
+    // Only a hero earns a kill. Towers, creeps and neutrals can still cause deaths.
     if (killer && killer.team === enemy) {
       killer.kills++; killer.streak++;
       giveGold(killer, C.heroKillGold(lvl, streak), 'kills');
       teams[enemy].kills++;
-    } else if (s >= 0 && f.team[s] === enemy) teams[enemy].kills++;
+    }
     for (const r of assists) { r.assists++; giveGold(r, base * E.heroKill.assistShare / assists.length, 'assists'); }
     heroesNear(enemy, x, z, E.heroXp.range, near);
     for (const r of near) addXp(r, C.heroKillXp(lvl) / near.length, 'kills');
@@ -618,13 +635,16 @@ export function createRules(ctx, content, opts = {}) {
     if (gold >= (T.bannerFrom || 0)) banner(`Ember Tithe +${Math.round(gold)}`, team, 'tithe');
   }
   // ---------- the late surge (P4D, sudden death from ECONOMY.surge.from) ----------
-  // The team ahead: more lane buildings standing, then more net worth, then more kills; -1 on a tie.
+  // Score the late surge in gold. Destroyed buildings already pay the whole
+  // team. A hero kill adds about one outer tower’s 3v3 bounty to the score.
+  // This bonus never enters the shop and does not affect the hard stop.
   function standing(team) { let n = 0; for (const S of structures) if (S.team === team && S.tier > 0 && S.alive) n++; return n; }
   function leaderTeam() {
+    const value = E.surge?.killValue ?? 0;
+    const wa = teamWorth(0) + teams[0].kills * value, wb = teamWorth(1) + teams[1].kills * value;
+    if (wa !== wb) return wa > wb ? 0 : 1;
     const a = standing(0), b = standing(1);
     if (a !== b) return a > b ? 0 : 1;
-    const wa = teamWorth(0), wb = teamWorth(1);
-    if (wa !== wb) return wa > wb ? 0 : 1;
     if (teams[0].kills !== teams[1].kills) return teams[0].kills > teams[1].kills ? 0 : 1;
     return -1;
   }

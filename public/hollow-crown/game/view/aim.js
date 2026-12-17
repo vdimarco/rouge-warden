@@ -16,6 +16,7 @@
 //   "" otherwise (index.html maps these to cursors).
 // No garbage per frame: the decal objects, rings and points are reused.
 import { PREVIEW } from './select.js';
+import { aimDistance } from '../../engine/input/touch.js';
 
 const SLOTS = ['Q', 'W', 'E', 'R'];
 const ITEM_SLOTS = ['item1', 'item2', 'item3', 'item4', 'item5', 'item6'];
@@ -59,13 +60,14 @@ export function createAim(deps = {}) {
   }
   function clear() {
     if (sel) { sel.setPreview(null); sel.setSelf(null); }
+    setCursor('');
     state.slot = null; state.shape = null; state.from = null;
   }
 
-  function update(actions, hero, abilityInfo) {
+  function update(actions, hero, abilityInfo, stick = null) {
     if (!actions || !hero || !sel) { clear(); setCursor(''); return state; }
     const mode = actions.mode;
-    const aiming = actions.aiming;
+    const aiming = stick || actions.aiming;
     setCursor(mode === 'attackMove' ? 'attack' : aiming ? 'aim' : '');
     if (!deps.pos || !deps.pos(hero.id, p3)) { clear(); return state; }
     const hx = p3[0], hz = p3[2];
@@ -86,7 +88,11 @@ export function createAim(deps = {}) {
     if (!info || info.target === 'passive') { sel.setPreview(null); state.shape = null; return state; }
     let cx = hx, cz = hz;
     const input = deps.input, pick = deps.pick;
-    if (input && pick && pick.ground) { const g = pick.ground(input.mouse.x, input.mouse.y); cx = g[0]; cz = g[1]; }
+    if (stick?.dir) {
+      const d = aimDistance(info, stick.power);
+      cx += stick.dir[0] * d; cz += stick.dir[1] * d;
+    } else if (stick?.point) { cx = stick.point[0]; cz = stick.point[1]; }
+    else if (!stick && input && pick && pick.ground) { const g = pick.ground(input.mouse.x, input.mouse.y); cx = g[0]; cz = g[1]; }
     let dx = cx - hx, dz = cz - hz;
     const dist = Math.hypot(dx, dz);
     if (dist > 1e-4) { dx /= dist; dz /= dist; } else { dx = 0; dz = 1; }
@@ -98,7 +104,7 @@ export function createAim(deps = {}) {
       list.push(ringD);
     }
     let shape = info.shape;
-    if (!shape && info.target === 'point') shape = 'circle'; // a blink or a jump: its landing spot
+    if (!shape && (info.target === 'point' || info.target === 'unit')) shape = 'circle';
     shapeD.shape = shape || 'circle';
     if (shape === 'cone') {
       shapeD.x = hx; shapeD.z = hz; shapeD.r = range || info.radius || 3; shapeD.spread = (info.angle || 60) * 0.5 * RAD;

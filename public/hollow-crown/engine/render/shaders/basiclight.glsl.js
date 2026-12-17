@@ -57,5 +57,6 @@ void main() {
   }
   c += alb.rgb * alb.a * 1.2;
   oLit = vec4(c, 1.0);
-  oSeed = vec4(alb.rgb * alb.a, alb.a);
+  // This fallback has no fog. The seed alpha tells water and the composite that all ground is visible.
+  oSeed = vec4(alb.rgb * alb.a, 1.0);
 }`;

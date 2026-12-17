@@ -7,7 +7,11 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 if (typeof globalThis.gc !== 'function') {
-  const r = spawnSync(process.execPath, ['--expose-gc', fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit' });
+  // Measure steady-state simulation heap use without Maglev's mid-tier
+  // compilation during the sample. The separate early-fight process still
+  // uses the runtime's default compiler for its cold-start allocation test.
+  const flags = Number(process.versions.node.split('.')[0]) >= 24 ? ['--no-maglev'] : [];
+  const r = spawnSync(process.execPath, [...flags, '--expose-gc', fileURLToPath(import.meta.url), ...process.argv.slice(2)], { stdio: 'inherit' });
   process.exit(r.status ?? 1);
 }
 

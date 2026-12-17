@@ -661,3 +661,16 @@ What "shaping" means here:
 - Clean pixels: no lone pixels, no soft blur; outlines and bands stay on the pixel grid.
 
 Each style change is measured against the base with look.mjs (unit contrast, isolated px), the readability checks and the frame-time budget, and judged at 1:1 against this direction.
+
+## Arcade release audit, 17 December
+
+Keep the existing art direction. Use the project’s hard light bands and hue ramps to separate warm lit planes from cool silhouettes. Adapt the ground clump and directional mark rules already documented in research/R2-graphics.md and the existing Saint11 canopy approach to [shorter, staggered marks](https://thebookofshaders.com/09/). Compare the same game camera in all moods. Preserve the established wire format for map and fog. Use [depth-based shorelines](https://roystan.net/articles/toon-water/) for marshes with the same explored and unexplored visibility as terrain.
+
+A WebGL restore creates a new set of resources. GPU timing queries must be created with the new context just like the existing mesh and texture rebuild. Rehearse a loss and restore on both the title and a running scene.
+
+Bring the draft's game and test fixtures onto the current arcade. Leave the old screenshot archive and development toolkits on draft #900. Keep every existing cabinet and date. Test views through the arcade launcher and direct game page.
+
+
+In 3v3, two allies fill the lanes the player leaves open. Escorted waves hit buildings harder. At 8:30, compare team net worth plus 350 per hero kill with buildings as a tiebreaker. Recheck on every wave. Keep that score separate from spendable gold and from the 10:00 result calculation.
+
+Keep the colour sampling area anchored to the fighter even when its animation bounds extend beyond the screen. Pack the sign of the left edge separately from the magnitude and unit ID. Sample around the body inside the extra space for animation. This stops the entire fighter changing colour during camera motion.

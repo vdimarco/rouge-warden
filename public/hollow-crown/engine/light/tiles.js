@@ -144,4 +144,3 @@ const R = { cx: 0, cy: 0, rx: 0, ry: 0, hx: 0, hy: 0, box: false };
 export function buildTiles(lights, camera, lowW, lowH, maxLights = 256) {
   return createTileBuilder(maxLights).build(lights, camera, lowW, lowH);
 }
-

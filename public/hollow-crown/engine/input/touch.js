@@ -33,6 +33,13 @@ export function screenDirToWorld(sx, sy, pitchDeg = CONFIG.pitchDeg) {
   return l ? [x / l, z / l] : [0, 0];
 }
 
+// Ground targets and unit selection use the stick's distance. A cone or line
+// still projects to its full range even with a small thumb movement.
+export function aimDistance(info, power) {
+  const r = info.range || 0;
+  return info.target === 'unit' || info.shape === 'circle' || (info.target === 'point' && !info.shape) ? r * power : r;
+}
+
 // Default touch layout for a computeLayout() result (css px). G5's game/ui/touch-layout.js may
 // pass its own rects with the same fields.
 export function touchLayout(L) {
@@ -109,7 +116,7 @@ export function createTouchControls(layout, opts = {}) {
     cmd.dir = st.dir; cmd.power = st.power;
     const hero = opts.hero && opts.hero();
     if (hero && ai.range) {
-      const r = ai.shape === 'circle' ? ai.range * st.power : ai.range;
+      const r = aimDistance(ai, st.power);
       cmd.x = hero[0] + st.dir[0] * r; cmd.z = hero[1] + st.dir[1] * r;
     }
     return cmd;
@@ -120,6 +127,7 @@ export function createTouchControls(layout, opts = {}) {
   return {
     get layout() { return L; },
     setLayout(next) { L = next; held.clear(); },
+    reset() { held.clear(); stickMoved = false; },
     get aiming() { const h = aiming(); return h ? { slot: h.slot, ...aimState(h), shape: info(h.slot).shape } : null; },
     get stick() { for (const h of held.values()) if (h.role === 'stick') return { x0: h.x0, y0: h.y0, x: h.x, y: h.y }; return null; },
     hit: (px, py) => hit(px, py, !!aiming()),
@@ -151,7 +159,10 @@ export function createTouchControls(layout, opts = {}) {
           if (h.role === 'level' && h.dragged && inRect(L.stickZone, h.x0, h.y0)) h.role = 'stick';
           if (kind === 'move') { if (h.role === 'minimap') out.push(look(ev.x, ev.y, tick)); continue; }
           held.delete(ev.id);
-          if (kind === 'cancel') continue;
+          if (kind === 'cancel') {
+            if (h.info) out.push({ type: 'itemInfo', slot: h.slot, on: false, tick, src: 'touch' });
+            continue;
+          }
           if (h.role === 'ability') {
             if (h.dragged && inRect(L.cancel, h.x, h.y)) out.push({ type: 'cancel', slot: h.slot, tick, src: 'touch' });
             else out.push(castCmd(h, tick));
@@ -183,7 +194,7 @@ export function createTouchControls(layout, opts = {}) {
         if (hero) { cmd.x = hero[0] + dir[0] * AHEAD; cmd.z = hero[1] + dir[1] * AHEAD; }
         out.push(cmd);
         stickMoved = true;
-      } else if (stickMoved && !stick) {
+      } else if (stickMoved) {
         out.push({ type: 'stop', tick, src: 'touch' });
         stickMoved = false;
       }

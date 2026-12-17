@@ -26,7 +26,7 @@ The page at `/hollow-crown/` SHALL show the title screen: the Crownfall at dusk 
 
 ### Requirement: The player chooses a side, a hero and the match settings
 
-From Play the player SHALL choose Emberhold or Veilwood, then one of six heroes shown as lit models with role, a one-line pitch, four abilities and a difficulty tag, then bot difficulty (Easy, Normal, Hard) and team size (5v5 or 3v3). Defaults are Emberhold, 5v5 and Normal. Menus SHALL work with mouse, keyboard, touch and gamepad.
+From Play the player SHALL choose Emberhold or Veilwood, then one of sixteen heroes shown as lit models with role, a one-line pitch, four abilities and a difficulty tag, then bot difficulty (Easy, Normal, Hard) and team size (5v5 or 3v3). Defaults are Emberhold, 3v3 and Normal. Menus SHALL work with mouse, keyboard, touch and gamepad.
 
 #### Scenario: Picking a hero with the keyboard
 
@@ -38,9 +38,9 @@ From Play the player SHALL choose Emberhold or Veilwood, then one of six heroes 
 
 - GIVEN the side screen
 - WHEN the player presses Enter three times
-- THEN a 5v5 Normal match starts with the player on the Emberhold at the Hearth Pool
+- THEN a 3v3 Normal match starts with the player on the Emberhold at the Hearth Pool
 
-### Requirement: A match is five heroes against five on a three-lane map
+### Requirement: Teams of three or five fight on a three-lane map
 
 A match SHALL put the player and four bot allies against five bots (two and three with 3v3) on Ardenmere, a 128 x 128 tile map with three lanes, a river, four jungles, the Cinder Hollow and the Crownfall. Each lane has a Watch, a Keep and a Gate per side. Each base has two Spires and a Crownstone. A structure cannot be damaged until the one before it falls. Breaking the enemy Crownstone wins.
 
@@ -56,10 +56,10 @@ A match SHALL put the player and four bot allies against five bots (two and thre
 - WHEN the player attacks the enemy Keep behind it
 - THEN the Keep takes no damage
 
-#### Scenario: The Spire stage ends at 13:00
+#### Scenario: The Spire stage ends at 6:00
 
 - GIVEN one enemy Spire has fallen and the other still stands
-- WHEN the match clock reaches 13:00
+- WHEN the match clock reaches 6:00
 - THEN the player's team can damage the enemy Crownstone, and the standing Spire loses 5 armor each minute and no longer heals or cuts damage while no creep of the player's team is near
 
 #### Scenario: Winning
@@ -168,7 +168,7 @@ The shop SHALL sell 25 items (R5 P5B: 8 with a use), opening with B or the shop 
 
 ### Requirement: Jungle camps, the river guardian and the boss
 
-Each side SHALL have four camps (two small, one medium, one large) that spawn at 0:45 and respawn 60 seconds after they are cleared. Mirefin SHALL spawn at Wellstone Ford at 3:00. Cindermaw SHALL spawn in the Cinder Hollow at 6:00, telegraph its Magma Spit and Shell Quake with stepped ground markers, and give Regent's Ember and Second Wick to the team that kills it.
+Each side SHALL have four camps (two small, one medium, one large) that spawn at 0:30 and respawn 45 seconds after they are cleared. Mirefin SHALL spawn at Wellstone Ford at 2:00. Cindermaw SHALL spawn in the Cinder Hollow at 4:00, telegraph its Magma Spit and Shell Quake with stepped ground markers, and give Regent's Ember and Second Wick to the team that kills it.
 
 #### Scenario: Pulling a camp too far
 
@@ -200,7 +200,12 @@ The match SHALL run a 5-minute day-night cycle (dawn, day, dusk, night) that cha
 
 ### Requirement: The world is drawn as lit pixel art
 
-Every frame SHALL be rendered in 3D at a low resolution and scaled up with texels of one size and no blur beyond the one device pixel across a texel edge. The default pixel size (fine) SHALL draw about twice the rows of the classic grid (854 x 480 at 1280 x 720, 768 x 432 at 1920 x 1080) at the same framing; the classic grid (about 427 x 240 at 1280 x 720, a whole-number scale) SHALL stay available as medium, with large for bigger pixels. Low graphics MAY keep the classic grid for the frame budget, and the settings SHALL then show the pixel size the frame draws. Units SHALL have a dark outline one base pixel wide (two texels on the fine grid), never a light one; rims, the night halo and river foam SHALL keep the same on-screen width on every pixel size. Fog-of-war edges SHALL not show tile-sized stairs. Ground materials (path, grass, paving) SHALL meet in curves at the fine pixel size, not along cell sides, and unknown fog SHALL hide the ground's pattern. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
+Every frame SHALL be rendered in 3D at a low resolution and scaled up with texels of one size and no blur beyond the one device pixel across a texel edge. The default High pixel size SHALL target 540 rows. Fine, Small, Medium and Large SHALL remain available. Low graphics MAY keep the classic grid for the frame budget, and the settings SHALL then show the pixel size the frame draws.
+
+#### Scenario: Lighting and ground across zoom levels
+
+- WHEN a player pans over a lane
+- THEN Units SHALL have a dark outline one base pixel wide (two texels on the fine grid), never a light one; rims, the night halo and river foam SHALL keep the same on-screen width on every pixel size. Fog-of-war edges SHALL not show tile-sized stairs. Ground materials (path, grass, paving) SHALL meet in curves at the fine pixel size, not along cell sides, and unknown fog SHALL hide the ground's pattern. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
 
 #### Scenario: Hero size on screen
 
@@ -254,7 +259,12 @@ Every frame SHALL be rendered in 3D at a low resolution and scaled up with texel
 
 ### Requirement: Fighters read in any fight
 
-The player SHALL find their own hero and tell allies from enemies in any fight, on desktop and phone. Characters SHALL be drawn 1.3 to 1.4 times their model size, more at phone zooms. Health bars SHALL be 2 px tall, no wider than their unit, and sit above the head. Allied and enemy units SHALL have outlines in their side's color. A hero hidden behind a building SHALL show a 1 px outline. At night no frame SHALL be mostly near-black outside the lamp pools, and lights SHALL not make lime or teal bands on the ground.
+The player SHALL find their own hero and tell allies from enemies in any fight, on desktop and phone. Characters SHALL be drawn 1.3 to 1.4 times their model size, more at phone zooms.
+
+#### Scenario: Reading units in a crowd
+
+- WHEN teams overlap at night
+- THEN Health bars SHALL be 2 px tall, no wider than their unit, and sit above the head. Allied and enemy units SHALL have outlines in their side's color. A hero hidden behind a building SHALL show a 1 px outline. At night no frame SHALL be mostly near-black outside the lamp pools, and lights SHALL not make lime or teal bands on the ground.
 
 #### Scenario: Bars above heads in a fight
 
@@ -323,7 +333,12 @@ At dusk the battlefield SHALL read lighter than at night at the same spot, with 
 
 ### Requirement: Hits read and land
 
-Every hit on a unit the player can see SHALL flash that unit white for 2 to 3 frames. Damage numbers SHALL show over the hit unit's bar in the 3 x 5 font (white for physical, violet for magic), with at most 6 on screen and the player's own hits first, and none when the damage-numbers setting is off. Big hits, kills and ultimate hits SHALL hold the poses of the hitter and the hit unit for 50 to 80 ms without slowing the match. An ultimate's hit on screen SHALL shake the camera by at most 2 pixels for at most 0.2 seconds, never with reduced motion.
+Every hit on a unit the player can see SHALL flash that unit white for 2 to 3 frames. Damage numbers SHALL show over the hit unit's bar in the 3 x 5 font (white for physical, violet for magic), with at most 6 on screen and the player's own hits first, and none when the damage-numbers setting is off.
+
+#### Scenario: Impact and camera motion
+
+- WHEN an ultimate strikes a visible unit
+- THEN Big hits, kills and ultimate hits SHALL hold the poses of the hitter and the hit unit for 50 to 80 ms without slowing the match. An ultimate's hit on screen SHALL shake the camera by at most 2 pixels for at most 0.2 seconds, never with reduced motion.
 
 #### Scenario: A hit shows a number
 
@@ -351,7 +366,12 @@ Every hit on a unit the player can see SHALL flash that unit white for 2 to 3 fr
 
 ### Requirement: The HUD says why and shows where
 
-A refused cast SHALL put a short line on the HUD that says why ("Recharging Ns" on a cooldown, "Learn it first" at rank 0, "Not enough mana", "Stunned or silenced") in the next drawn frame, flash the slot, and play a quiet clink; the line SHALL show at most once every 0.6 seconds. Cooldown seconds SHALL be at least 18 css px tall, centred over a radial sweep. Unlearned abilities SHALL show a padlock. Holding an ability key, or arming an ability from its icon, SHALL show its cone, line or circle on the ground with a dotted ring of its cast range. Alt with nothing selected SHALL show the hero's attack range and dotted rings of its learned ability ranges. The cursor SHALL change in attack-move and while a cast waits for a click. The result screen's GOLD column SHALL show gold earned in the match, not gold in hand.
+A refused cast SHALL put a short line on the HUD that says why ("Recharging Ns" on a cooldown, "Learn it first" at rank 0, "Not enough mana", "Stunned or silenced") in the next drawn frame, flash the slot, and play a quiet clink; the line SHALL show at most once every 0.6 seconds. Cooldown seconds SHALL be at least 18 css px tall, centred over a radial sweep. Unlearned abilities SHALL show a padlock.
+
+#### Scenario: Range and targeting cues
+
+- WHEN the player prepares a cast
+- THEN Holding an ability key, or arming an ability from its icon, SHALL show its cone, line or circle on the ground with a dotted ring of its cast range. Alt with nothing selected SHALL show the hero's attack range and dotted rings of its learned ability ranges. The cursor SHALL change in attack-move and while a cast waits for a click. The result screen's GOLD column SHALL show gold earned in the match, not gold in hand.
 
 #### Scenario: Cast on cooldown
 
@@ -385,7 +405,12 @@ A refused cast SHALL put a short line on the HUD that says why ("Recharging Ns" 
 
 ### Requirement: Spells show where they land before they land
 
-When a hero starts a cast (the sim's castStart, before the cast point), the ground SHALL show the spell's shape (a circle, a cone, or a line) at its full size with a dotted rim, in viewer-relative colours: teal for the viewer's team, red-orange for the other team. From the first frame the mark SHALL show a fill and a thick rim at full size, with a dark tone of the side colour outside the rim, so it reads over water, bright spell art and a crowd. A second fill SHALL grow to the rim by the cast and the mark SHALL go at the cast. An enemy Wren's cyan warning and area rings SHALL take the enemy colour. Hero area decals during the spell SHALL use the same colours with alpha at least 0.45. A windup of a caster hidden in fog SHALL not draw a mark round the caster. Every ultimate SHALL shake the camera (off with reduced motion).
+When a hero starts a cast (the sim's castStart, before the cast point), the ground SHALL show the spell's shape (a circle, a cone, or a line) at its full size with a dotted rim, in viewer-relative colours: teal for the viewer's team, red-orange for the other team. From the first frame the mark SHALL show a fill and a thick rim at full size, with a dark tone of the side colour outside the rim, so it reads over water, bright spell art and a crowd.
+
+#### Scenario: Windup progression and visibility
+
+- WHEN a cast progresses through its windup
+- THEN A second fill SHALL grow to the rim by the cast and the mark SHALL go at the cast. An enemy Wren's cyan warning and area rings SHALL take the enemy colour. Hero area decals during the spell SHALL use the same colours with alpha at least 0.45. A windup of a caster hidden in fog SHALL not draw a mark round the caster. Every ultimate SHALL shake the camera (off with reduced motion).
 
 #### Scenario: Enemy windup
 
@@ -425,7 +450,15 @@ When a hero starts a cast (the sim's castStart, before the cast point), the grou
 
 ### Requirement: Controls on desktop, touch and gamepad
 
-The game SHALL play with mouse and keyboard (right-click move and attack, A attack-move, S stop, H hold, Q W E R abilities, 1 to 6 items, F shop, B recall, U then Q W E R level up, Shift with an order to queue it, Tab scoreboard, Space center, Y camera lock, G Hold Fast, Alt ranges, Esc cancel and pause, edge pan, wheel zoom, right click on the minimap to move), with touch (move stick on the left, attack and ability buttons with drag to aim on the right), and with a gamepad (left stick move, right stick aim, face buttons for attack and abilities). Keys SHALL be remappable.
+The game SHALL support remappable keyboard and mouse controls, touch movement with drag aiming, and gamepads with independent movement and aim sticks.
+
+#### Scenario: Default desktop bindings
+
+- GIVEN an unmodified keyboard layout
+- WHEN a match starts
+- THEN right click orders a move or attack, A attack-moves, S stops, H holds, Shift queues an order, and right-clicking the minimap moves
+- AND Q W E R use abilities, 1 to 6 use items, F opens the shop, B recalls, U then an ability learns it, and G triggers Hold Fast
+- AND Tab opens the scoreboard, Space centers, Y locks the camera, Alt shows ranges, Esc cancels or pauses, the edges pan and the wheel zooms
 
 #### Scenario: Touch aim
 
@@ -856,7 +889,12 @@ Settings SHALL offer master, music and effects volume, edge pan, quick cast, dam
 
 ### Requirement: Battlefield info
 
-The game SHALL show a unit card for the unit under the mouse on the next frame, with HP, mana, items, net worth and statuses with seconds left. Ctrl or Alt with a left click SHALL pin the card; a plain left click SHALL still attack. Ability and item tooltips SHALL show cooldown, mana, range and damage from the data. The scoreboard SHALL show net worth and damage. A click on the HUD SHALL never fire an armed cast. On portrait phones, in the default 3v3 match, lasting HUD blocks (panels and touch controls) SHALL cover at most 30% of the screen rows.
+The game SHALL show a unit card for the unit under the mouse on the next frame, with HP, mana, items, net worth and statuses with seconds left. Ctrl or Alt with a left click SHALL pin the card; a plain left click SHALL still attack. Ability and item tooltips SHALL show cooldown, mana, range and damage from the data. The scoreboard SHALL show net worth and damage.
+
+#### Scenario: HUD interaction and coverage
+
+- WHEN a player taps a HUD control
+- THEN A click on the HUD SHALL never fire an armed cast. On portrait phones, in the default 3v3 match, lasting HUD blocks (panels and touch controls) SHALL cover at most 30% of the screen rows.
 
 #### Scenario: Hover and pin
 
@@ -1082,7 +1120,12 @@ The two sides SHALL be even: on the point-symmetric map, team 1's lane flow fiel
 
 ### Requirement: Power comes from play, and the shop sells once (R6 P6C)
 
-Levels and gold SHALL come mostly from play: last hits, creeps dying near the hero, kills and objectives. Passive income SHALL give at most 35% of a median hero's gold and XP by 10:00. The catch-up for a trailing hero or team SHALL lift only income from play. XP from play SHALL follow a pace toward level 12 near 7:45, and only a hero that was out on the map in the last 30 s SHALL get an XP boost. The team behind in hero kills SHALL take less damage from enemy heroes and deal more to them (Rally). On touch, a tap on a shop tile SHALL only select it, and BUY SHALL buy the selected item once. Items the hero owns that do not stack SHALL be greyed and not sold again.
+Levels and gold SHALL come mostly from play: last hits, creeps dying near the hero, kills and objectives. Passive income SHALL give at most 35% of a median hero's gold and XP by 10:00. The catch-up for a trailing hero or team SHALL lift only income from play. XP from play SHALL follow a pace toward level 12 near 7:45, and only a hero that was out on the map in the last 30 s SHALL get an XP boost.
+
+#### Scenario: Rally and shop purchases
+
+- WHEN a team falls behind and visits the shop
+- THEN The team behind in hero kills SHALL take less damage from enemy heroes and deal more to them (Rally). On touch, a tap on a shop tile SHALL only select it, and BUY SHALL buy the selected item once. Items the hero owns that do not stack SHALL be greyed and not sold again.
 
 #### Scenario: An idle hero falls behind
 
@@ -1313,7 +1356,12 @@ Every hero on screen SHALL show its name over its health bar in its team colour,
 
 ### Requirement: The fountain of health is easy to find and to read (playtest 2026-12-13)
 
-Each team's fountain SHALL be drawn in the world, larger than before, with moving water, on a glowing pool that marks exactly the ground where it heals, in that team's colours. A hero healing there SHALL show it: green plus signs and motes on the hero, the HP it got back as a green number, and a soft chime for the player's own hero. The minimap SHALL mark each fountain with a plus icon, and the fountain's card (hover on desktop, a tap on touch) SHALL say what it does. When the player's hero is low on health and out of a fight, the game SHALL say once a match where to heal, with the live recall key, and the guided practice SHALL name the fountain once.
+Each team's fountain SHALL be drawn in the world, larger than before, with moving water, on a glowing pool that marks exactly the ground where it heals, in that team's colours. A hero healing there SHALL show it: green plus signs and motes on the hero, the HP it got back as a green number, and a soft chime for the player's own hero.
+
+#### Scenario: Finding a heal
+
+- WHEN a wounded hero leaves a fight
+- THEN The minimap SHALL mark each fountain with a plus icon, and the fountain's card (hover on desktop, a tap on touch) SHALL say what it does. When the player's hero is low on health and out of a fight, the game SHALL say once a match where to heal, with the live recall key, and the guided practice SHALL name the fountain once.
 
 #### Scenario: The pool shows at the start view
 
@@ -1379,3 +1427,29 @@ Each team's shop building SHALL be drawn at its base with no health bar. The min
 - AND on desktop a click on the sign opens the shop, and hovering the wagon shows the card "Shop" with what it does
 - WHEN the player right-clicks (desktop) or taps (touch) the enemy shop
 - THEN the hero gets no attack order and the shop does not open (`shop-world.e2e.mjs`)
+
+### Requirement: Arcade release continuity
+
+Hollow Crown SHALL keep the player's match and rebuild its graphics after the browser restores WebGL. Input and shopping SHALL work in both desktop and phone layouts.
+
+#### Scenario: Recover the battlefield
+- **GIVEN** the title or a live battlefield
+- **WHEN** the browser loses and restores the WebGL context
+- **THEN** the same scene returns without stale WebGL handles, missing UI or a restart
+
+#### Scenario: Use the entire bag
+- **GIVEN** a six-item bag and an open shop on a portrait phone
+- **WHEN** the player selects the last slot and sells the item
+- **THEN** the shop removes that item once and credits the player
+
+#### Scenario: Read the battlefield
+- **GIVEN** the player can see a marsh beside a lane
+- **WHEN** their team loses sight of it
+- **THEN** the explored water keeps its shape under the fog and reveals no current enemy activity
+
+
+#### Scenario: Playing for the late lead
+- **GIVEN** a wave at or after 8:30
+- **WHEN** the rules compare team net worth plus 350 per hero kill, using buildings to break a tie
+- **THEN** the leading team gets the surge and can attack the opposing Crownstone
+- **AND** tower and creep kills never inflate a team's hero kill counter

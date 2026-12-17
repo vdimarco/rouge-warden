@@ -23,7 +23,7 @@ uniform vec2 uSize;
 void main() {
   int q = gl_VertexID / 6, k = gl_VertexID - q * 6;
   vec4 r = uRects[q];
-  r.x -= floor(r.x / 4096.0) * 4096.0;
+  r.x = sign(r.x) * mod(abs(r.x), 4096.0);
   vec2 c = vec2(k == 1 || k == 2 || k == 4 ? r.z : r.x, k == 2 || k == 4 || k == 5 ? r.w : r.y);
   gl_Position = vec4(c / uSize * 2.0 - 1.0, 0.0, 1.0);
 }`;

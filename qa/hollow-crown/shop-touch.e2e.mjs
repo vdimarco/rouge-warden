@@ -39,7 +39,22 @@ async function openMatch(browser, size, touch, bot = false, seed = 1) {
   await page.evaluate(() => window.__hc.ready);
   await page.evaluate((b) => window.__hc.start({ side: 'emberhold', hero: 'sela', seed: b.seed, bot: b.bot }), { bot, seed });
   // R6 fix: with bot, a bot plays the player's hero but never shops (as economy.mjs player); the script shops by touch
-  if (bot) await page.evaluate(() => { const m = window.__hcApp.match; for (const b of m.bots) for (const x of b.bots || []) if (x.id === m.player.id) x.shop.step = 1e9; });
+  if (bot) await page.evaluate(() => {
+    const m = window.__hcApp.match;
+    // Completing a bot build still lets it refill a draught, undoing a sale
+    // between taps. Suppress that player's purchases only during bot turns.
+    let botTurn = false;
+    const buy = m.rules.onBuy;
+    m.rules.onBuy = (id, item) => botTurn && id === m.player.id ? { ok: false } : buy(id, item);
+    for (const b of m.bots) {
+      for (const x of b.bots || []) if (x.id === m.player.id) x.shop.step = Infinity;
+      const think = b.think;
+      b.think = function (...args) {
+        botTurn = true;
+        try { return think.apply(this, args); } finally { botTurn = false; }
+      };
+    }
+  });
   await page.evaluate(() => window.__hc.step(30));
   const cdp = touch ? await ctx.newCDPSession(page) : null;
   const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
@@ -166,14 +181,26 @@ async function main() {
         // open the shop with the HUD button, buy what the shop offers, then close it
         const bar = await P.widget('touch:shop', 'panel');
         if (!bar) continue;
+        // Stop at the counter as a player would. Otherwise the bot can
+        // walk out of range between a tile selection and the BUY tap.
+        await P.page.evaluate(() => {
+          window.__holdUntil = window.__hcApp.match.ctx.tick + 2 * 30;
+          window.__hc.command({ type: 'stop' });
+        });
         await P.tap(...mid(bar.css));
         if (await P.overlay() !== 'shop') continue;
         for (let k = 0; k < 8; k++) {
           const before = await P.me();
+          // The bot keeps walking while the shop is open. Leaving the
+          // fountain during a visit turns the panel into its browse-only
+          // version. Save remaining purchases for the next visit.
+          if (!before.near) break;
           // tap the next pick (the first tile of the Core row, else of Next) to select it
           const rec = (await P.ui()).find((w) => /^shop:rec:[a-z-]+$/.test(w.id || '') && w.kind === 'button');
-          if (rec) await P.tap(...mid(rec.css));
+          if (!rec) break;
+          await P.tap(...mid(rec.css));
           const buy = await P.widget('shop:buy');
+          if (!(await P.me()).near) break;
           if (!buy || buy.disabled) {
             // full bag: sell a consumable (shop:inv) so the pick fits; with none, a bag of finished items swaps its
             // cheapest one for a dearer pick it can pay (as bots/shop.js swapCheapest and economy.mjs player do); else stop
@@ -190,6 +217,7 @@ async function main() {
           }
           await P.tap(...mid(buy.css)); await P.tap(...mid(buy.css)); // a hurried thumb taps BUY twice
           const after = await P.me();
+          if (!after.near) break;
           if (after.gold < before.gold - 1) buys++;
           else {
             const cons = after.items.findIndex((x) => x && ITEMS[x].kind === 'consumable');

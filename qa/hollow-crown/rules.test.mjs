@@ -195,6 +195,40 @@ test('backdoor guard: -70% damage and +30 HP/s while no enemy creep is within 10
   assert.equal(w0 - hpOf(m2, w2.id), 1000, 'Watch has no backdoor guard');
 });
 
+test('kills: towers and creeps cause deaths without crediting the opposing heroes', () => {
+  const m = match(), a = m.rules.spawnHero('brannoc', 0), b = m.rules.spawnHero('sela', 1), c = m.rules.spawnHero('wren', 1);
+  run(m, T(15) + 1);
+  const creep = units(m, (i) => m.f.team[i] === 0 && (m.f.mask[i] & MASK.CREEP))[0];
+  hit(m, struct(m, 0, 'watch', 0).id, b, 1e6);
+  hit(m, creep, c, 1e6);
+  run(m, 2);
+  assert.equal(m.rules.heroInfo(a).kills, 0);
+  assert.equal(m.rules.heroInfo(b).deaths, 1);
+  assert.equal(m.rules.heroInfo(c).deaths, 1);
+  assert.deepEqual(m.rules.state().score, [0, 0]);
+  assert.deepEqual(m.log.filter((e) => e.type === 'heroKilled').map((e) => e.killer), [-1, -1]);
+});
+
+test('siege: basic attacks reward lane clear and a living escort, preserving denies and duels', () => {
+  const m = match(), a = m.rules.spawnHero('brannoc', 0), b = m.rules.spawnHero('sela', 1);
+  run(m, T(15) + 1);
+  const creep = (team) => units(m, (i) => m.f.team[i] === team && (m.f.mask[i] & MASK.CREEP))[0];
+  const ally = creep(0), enemy = creep(1), tower = struct(m, 1, 'watch', 0);
+  const strike = (src, tgt) => m.ctx.hooks.attackDamage(m.ctx, src, tgt, 100);
+  assert.equal(strike(a, b), 100, 'hero duel');
+  assert.equal(strike(a, ally), 100, 'deny');
+  assert.ok(strike(a, enemy) > 100, 'clear a wave');
+  assert.ok(strike(a, tower.id) > 100, 'hero siege');
+  const solo = strike(ally, tower.id);
+  assert.ok(solo < 100, 'unattended wave');
+  tp(m, a, tower.x - 4, tower.z);
+  assert.ok(strike(ally, tower.id) > 100, 'hero nearby');
+  hit(m, b, a, 1e6); run(m, 2);
+  assert.equal(strike(ally, tower.id), solo, 'dead hero cannot escort');
+  m.rules.setTime(E.siege.soloUntil);
+  assert.equal(strike(ally, tower.id), 100, 'unattended pressure returns in sudden death');
+});
+
 test('tower ramp: shots on the same hero +20% per hit in a row, up to +60%; a new target resets it', () => {
   const m = match();
   const hero = m.rules.spawnHero('gorrum', 0);

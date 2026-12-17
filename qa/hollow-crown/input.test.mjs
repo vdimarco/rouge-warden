@@ -133,6 +133,17 @@ test('desktop key map: every default binding gives its command, stamped with the
   assert.equal(d.actions.mode, 'normal');
 });
 
+test('losing focus cancels a release cast and active touches', () => {
+  const d = desk({ castMode: 'release' });
+  d.key('KeyQ'); d.frame();
+  assert.equal(d.actions.aiming.slot, 'Q');
+  d.canvas.fire('pointerdown', { pointerType: 'touch', pointerId: 12, clientX: 30, clientY: 30 });
+  d.win.fire('blur');
+  assert(d.input.events.some((e) => e.type === 'pointercancel' && e.id === 12));
+  assert(!d.frame().some((c) => c.type === 'cast'));
+  assert.equal(d.actions.aiming, null);
+});
+
 test('holds: Tab scoreboard, Space center, Alt ranges give on and off', () => {
   const d = desk();
   for (const [code, type] of [['Tab', 'scoreboard'], ['Space', 'center'], ['AltLeft', 'ranges'], ['AltRight', 'ranges']]) {

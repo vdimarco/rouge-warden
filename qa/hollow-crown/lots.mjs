@@ -32,7 +32,7 @@ async function play({ seed, difficulty, size }) {
   let stuckWorst = 0, stuckUnit = '';
   const kills = [0, 0], lost = [0, 0];
   ctx.events.on('cast', (e) => { if (casts.has(e.unit)) casts.set(e.unit, casts.get(e.unit) + 1); });
-  ctx.events.on('heroKilled', (e) => { kills[1 - e.team]++; });
+  ctx.events.on('heroKilled', (e) => { if (e.killer >= 0) kills[1 - e.team]++; });
   ctx.events.on('structureDestroyed', (e) => { lost[e.team]++; });
   ctx.events.on('stuck', (e) => {
     if (e.ticks > stuckWorst && w.alive(e.unit)) { stuckWorst = e.ticks; const i = w.idx(e.unit); stuckUnit = `${ctx.kindList[f.kind[i]].name}@${f.x[i].toFixed(1)},${f.z[i].toFixed(1)}`; }

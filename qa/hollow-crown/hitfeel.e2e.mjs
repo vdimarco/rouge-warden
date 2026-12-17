@@ -239,7 +239,8 @@ try {
   });
 
   await check('7 an ultimate hit on screen shakes the camera', async () => {
-    const r = await page.evaluate(() => {
+    const r = await page.evaluate(async () => {
+      const { SLOT_COUNT } = await import('/hollow-crown/engine/sim/index.js');
       const hc = window.__hc, app = window.__hcApp;
       const lv = hc.level(4000);
       const s0 = app.fx.stats().shakes || 0;
@@ -253,7 +254,7 @@ try {
       // with no hit on screen after 3 s gets its cooldown back (up to 3 tries); the check still needs a shake.
       for (let k = 0; k < 1800 && after < 45; k++) {
         if (casts > seen) after++; // 3 s of game time after the cast
-        if (after >= 45 && (app.fx.stats().shakes || 0) === s0 && tries < 2) { tries++; seen = casts; after = 0; ctx.ab.cd[w.idx(me) * 8 + 3] = 0; f.mana[pi] = Math.max(f.mana[pi], 400); }
+        if (after >= 45 && (app.fx.stats().shakes || 0) === s0 && tries < 2) { tries++; seen = casts; after = 0; ctx.ab.cd[w.idx(me) * SLOT_COUNT + 3] = 0; f.mana[pi] = Math.max(f.mana[pi], 400); }
         // aim the ultimate at the nearest enemy within 7 tiles (the bot may not choose to)
         if (k % 10 === 0 && casts === seen) {
           let best = -1, bd = 49;

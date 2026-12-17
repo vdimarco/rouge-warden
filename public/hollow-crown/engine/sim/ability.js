@@ -14,7 +14,7 @@ export const OPS = Object.freeze(['damage', 'heal', 'status', 'dispel', 'project
   'knock', 'pull', 'leap', 'summon', 'spawnZone', 'shield', 'mana', 'setCooldown', 'chain', 'delay', 'repeat', 'if',
   'light', 'reveal', 'hook']);
 export const TARGETS = Object.freeze(['point', 'unit', 'none', 'direction', 'area', 'passive', 'toggle']);
-export const SLOT_COUNT = 8;
+export const SLOT_COUNT = 10; // four hero skills and up to six distinct item actives
 const SLOT_NAMES = { Q: 0, W: 1, E: 2, R: 3, T: 4, I1: 5, I2: 6, I3: 7 };
 const MAX_DEPTH = 16;
 const ticksOf = (s) => (s > 0 ? Math.ceil(s * 30 - 1e-9) : 0);

@@ -22878,24 +22878,24 @@
        "t": 0.1,
        "frame": null,
        "plannedFrame": 1,
-       "ref": "authored: flinch away from the hit (engine spring adds direction); 0.1 s = one pose period at 10 Hz",
+       "ref": "authored: flinch away from the hit (engine spring adds direction); 0.1 s = one pose period at 10 Hz R6 P6F: deeper flinch (the motion critic read 7 to 8 deg after the layer weight, under its 8 deg bar).",
        "ease": "out",
        "root": {
         "z": -0.02
        },
        "pose": {
         "chest": [
-         -10,
-         8,
+         -16,
+         9,
          0
         ],
         "head": [
-         -12,
+         -18,
          0,
          0
         ],
         "mossCap": [
-         6,
+         9,
          0,
          0
         ]
@@ -52496,24 +52496,24 @@
        "t": 0.1,
        "frame": null,
        "plannedFrame": 1,
-       "ref": "authored: flinch away from the hit (engine spring adds direction); 0.1 s = one pose period at 10 Hz",
+       "ref": "authored: flinch away from the hit (engine spring adds direction); 0.1 s = one pose period at 10 Hz R6 P6F: deeper flinch (the motion critic read 7 to 8 deg after the layer weight, under its 8 deg bar).",
        "ease": "out",
        "root": {
         "z": -0.02
        },
        "pose": {
         "chest": [
-         -10,
-         8,
+         -16,
+         9,
          0
         ],
         "head": [
-         -12,
+         -18,
          0,
          0
         ],
         "mossCap": [
-         6,
+         9,
          0,
          0
         ]

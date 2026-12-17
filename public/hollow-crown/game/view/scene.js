@@ -130,7 +130,13 @@ export function createStandinWorld(cap = 1024) {
           if (r > 0) {
             const dx = f.x[i] - f.home[i * 2], dz = f.z[i] - f.home[i * 2 + 1];
             // turn back only when heading away from home, so a unit outside its range walks back in
-            if (dx * dx + dz * dz > r * r && dx * f.dvx[i] + dz * f.dvz[i] > 0) { f.dvx[i] = -f.dvx[i]; f.dvz[i] = -f.dvz[i]; }
+            if (dx * dx + dz * dz > r * r && dx * f.dvx[i] + dz * f.dvz[i] > 0) {
+              // Aim back at the centre. Simply reversing a heading after
+              // a curved turn adds lateral drift on each successive lap.
+              const k = sp / Math.hypot(dx, dz);
+              f.dvx[i] = -dx * k;
+              f.dvz[i] = -dz * k;
+            }
           }
         }
         const d = wrapAngle(wantYaw(i) - f.yaw[i]);
@@ -1064,4 +1070,3 @@ export function createSceneView(renderer, opts = {}) {
   };
   return view;
 }
-

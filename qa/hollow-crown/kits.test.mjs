@@ -763,7 +763,7 @@ test('Wren trait Resonance: every 4th ability cast refunds 30 mana', () => {
   F.mana[i] = 300;
   const spent = [];
   for (let k = 0; k < 4; k++) {
-    a.ctx.ab.cd[i * 8 + 2] = 0;
+    a.ctx.ab.cd[i * S.SLOT_COUNT + 2] = 0;
     const m = F.mana[i];
     castNow(a, 2, {});
     step(a.ctx, 1);

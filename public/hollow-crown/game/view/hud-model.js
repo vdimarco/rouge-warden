@@ -276,7 +276,7 @@ export function createHudModel(match, mirror, opts = {}) {
   // sum of each team's K column (the top bar, the scoreboard and the result headers use the same sum);
   // standing and hp count the same buildings as the rules' time tie-break (hardStop: tier > 0, the
   // Crownstone included, not the fountain or the shop), in the same order, so the numbers match it.
-  // ruleKills is the rules' own team score (it also counts heroes killed by towers and creeps).
+  // Compare the rules’ team score with the scoreboard’s sum of hero kills.
   // result.js says why the winner won.
   function endState() {
     read();

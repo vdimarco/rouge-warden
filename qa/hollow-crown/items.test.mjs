@@ -97,6 +97,34 @@ test('sim: every item status and active is in the table (from item-actives.js), 
   return `${IA.ITEM_STATUSES.length} statuses, ${IA.ITEM_ABILITIES.length} actives in the table; ${n} items bought`;
 });
 
+test('six active items all work and the sixth keeps its cooldown after selling the first', () => {
+  const m = match();
+  run(m, 1);
+  const a = m.rules.spawnHero('oriel', 0), b = m.rules.spawnHero('brannoc', 0);
+  run(m, 1);
+  const skill = S.abilityAt(m.ctx, b, 0);
+  for (const [i, item] of m.rules.heroInfo(a).items.entries()) if (item) m.rules.onSell(a, i);
+  m.rules.giveGold(a, 10000);
+  for (const id of ['watcher-seed', 'glimmer-dust', 'moonlit-lens', 'heartwood-totem', 'tidecall-locket', 'kilnplate']) {
+    assert.ok(m.rules.onBuy(a, id).ok, id);
+  }
+  const slots = m.rules.heroInfo(a).items.map((x, i) => {
+    const c = m.rules.itemCommand(a, i, { target: b });
+    assert.ok(c && S.canCast(m.ctx, a, c.slot) === true, x.id);
+    return c.slot;
+  });
+  assert.deepEqual(slots, [4, 5, 6, 7, 8, 9]);
+  assert.equal(S.abilityAt(m.ctx, b, 0), skill, 'adjacent hero skill changed');
+  const armor = m.f.armor[I(m, b)];
+  S.queueCommand(m.ctx, m.rules.itemCommand(a, 5));
+  run(m, 2);
+  assert.ok(m.f.armor[I(m, b)] > armor);
+  const cd = S.cooldownLeft(m.ctx, a, slots[5]);
+  assert.ok(cd > 0);
+  assert.ok(m.rules.onSell(a, 0).ok);
+  assert.equal(S.cooldownLeft(m.ctx, a, m.rules.itemCommand(a, 5).slot), cd);
+});
+
 test('counters: River Pearl adds resist, Rust takes 4 armor, Ashen takes back 40% of a heal', () => {
   const m = match();
   run(m, 1);
@@ -242,6 +270,20 @@ test('bots: shop by the rules\' line, then the extras (the boots upgrade uses th
 });
 
 // ---------- the shop panel model ----------
+test('full build: a real upgrade still prompts a purchase while a sidegrade does not', () => {
+  const p = { hero: 'sela', gold: 1600, buildCore: 1, build: ['rustbite-pick', 'moonlit-lens'],
+    items: ['gale-striders', 'cinderedge', 'kilnplate', 'mossweave-cloak', 'thirstthorn', 'briarcoat'].map((id) => ({ id })) };
+  const m = { player: p, enemies: [], shop: { near: true } };
+  assert.equal(UI.shopGlow(m), true);
+  assert.equal(UI.nextPick(m), 'moonlit-lens');
+  p.items[2] = { id: 'moonlit-lens' };
+  assert.equal(UI.shopGlow(m), false);
+  assert.equal(UI.nextPick(m), null);
+  p.items[2] = null;
+  assert.equal(UI.nextPick(m), 'rustbite-pick');
+  assert.equal(UI.shopGlow(m), true);
+});
+
 test('shop rows: Core and Next, nothing twice or held; the glow when the next pick is affordable', () => {
   const p = { hero: 'sela', gold: 300, items: [{ id: 'mending-draught' }, null, null, null, null, null] };
   const m = { player: p, enemies: [{ hero: 'mirrow' }, { hero: 'oriel' }, { hero: 'wren' }], shop: { near: true } };

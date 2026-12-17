@@ -1,9 +1,9 @@
-// Choose a hero (BIBLE 16 step 3), package G5; the draft by P5C (R5). Ten heroes, own faction first,
+// Choose a hero (BIBLE 16 step 3), package G5; the draft by P5C (R5). Sixteen heroes, own faction first,
 // as head cards in two rows of five (three rows of four on a portrait phone). The info panel shows the
 // role, a one-line pitch and the four abilities, each with its numbers (cooldown, mana, range and
 // damage, heal or shield; content/draft.js statLine) and, where there is room, its short text.
 // Then the enemy bots' difficulty (Easy, Normal, Hard), the allied bots' difficulty (P4C), an optional
-// ban (3v3 only: ten heroes leave no spare hero at 5v5), team size (3v3 default, D2) and READY.
+// ban (3v3 only), team size (3v3 default, D2) and READY.
 // Ban: BAN turns the cards into ban cards; the next card clicked is banned (crossed out, it cannot be
 // picked by either team) or, if it was banned, freed. The enemy bots answer a ban with one of their own
 // on the loading card (content/draft.js matchDraft).

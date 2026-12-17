@@ -202,6 +202,19 @@ test('Beacon stones: open from beacon.first; taken after channel s: a vision lig
   assert.equal(lightTeam, 1);
 });
 
+test('Crown surge: a kill offsets a small net worth deficit without paying a second bounty', () => {
+  const m = match(), a = m.rules.spawnHero('sela', 0), b = m.rules.spawnHero('mirrow', 1);
+  run(m, 1);
+  hit(m, a, b, 1e6); run(m, 2);
+  const lead = m.rules.teamWorth(0) - m.rules.teamWorth(1);
+  assert.equal(lead, C.heroKillGold(1, 0), 'no extra shop gold');
+  m.rules.giveGold(b, lead + E.surge.killValue - 1);
+  assert.ok(m.rules.teamWorth(1) > m.rules.teamWorth(0));
+  assert.equal(m.rules.leaderTeam(), 0, 'a kill still carries the lead');
+  m.rules.giveGold(b, 2);
+  assert.equal(m.rules.leaderTeam(), 1, 'a larger economic lead can overcome the kill');
+});
+
 test('Crown surge: from surge.from the team ahead sends stronger waves and the other Crownstone opens', () => {
   const U = E.surge;
   const m = match(5);

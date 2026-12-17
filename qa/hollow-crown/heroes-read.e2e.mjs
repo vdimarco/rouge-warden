@@ -3,7 +3,7 @@
 // Run (site served): NODE_PATH=qa/browser/node_modules node qa/hollow-crown/heroes-read.e2e.mjs
 // Env: SITE_URL, SIZES=1280x720,390x844,844x390, SHOTS=<dir> (pictures of each size, day and night),
 //   TAG (shot name prefix, e.g. before- or after-), QUALITY (default medium, with the fine pixels a player gets),
-//   ONLY=clump,busy,hud,bot,follow,heads (parts to run; default all), BOT_SEED (default 7).
+//   ONLY=clump,busy,hud,bot,follow,heads (parts to run; default all), BOT_SEED (default 1).
 //
 // Stages:
 //  clump  a 5v5 bot match (seed 4, Brannoc, Emberhold) runs to 1:15, then every hero but the farthest enemy is
@@ -37,7 +37,8 @@ const SITE = process.env.SITE_URL || 'http://127.0.0.1:8765';
 const SHOTS = process.env.SHOTS || '';
 const TAG = process.env.TAG || '';
 const QUALITY = process.env.QUALITY || 'medium';
-const BOT_SEED = +(process.env.BOT_SEED || 7);
+// This Brannoc draft has a 3+ versus 3+ fight during the seven-minute search.
+const BOT_SEED = +(process.env.BOT_SEED || 1);
 const ONLY = new Set((process.env.ONLY || 'clump,busy,hud,bot,follow,heads').split(','));
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const ALL = {
@@ -134,8 +135,8 @@ async function install(page) {
 }
 
 // The staged clump with real casts. -> { away, best: { casts, casters, frame read } }
-async function stageClump(page, keepOut = true) {
-  return page.evaluate(async () => {
+async function stageClump(page, replayTick = null) {
+  return page.evaluate(async (replayTick) => {
     const hc = window.__hc, app = window.__hcApp;
     await hc.start({ hero: 'brannoc', side: 'emberhold', seed: 4, bot: true, size: 5 });
     app.camera.setReducedMotion(true);
@@ -170,10 +171,10 @@ async function stageClump(page, keepOut = true) {
       const both = casters >= 2 && nums >= 2;
       const score = (both ? 1000 : 0) + Math.min(casters, 4) * 10 + Math.min(nums, 8);
       if (casters >= 1 && (!best || score > best.score)) best = { score, casters, live: live.length, nums, tick: now, frame: window.__hr.read() };
-      if (best && best.casters >= 3 && best.nums >= 3 && t > 30) break;
+      if (replayTick !== null ? now >= replayTick : best && best.casters >= 3 && best.nums >= 3 && t > 30) break;
     }
     return { away, casts: casts.length, casters: new Set(casts.map((c) => c.unit)).size, best };
-  });
+  }, replayTick);
 }
 
 async function readStatic(page) {
@@ -297,6 +298,10 @@ async function main() {
       }
 
       if (ONLY.has('busy')) {
+        // Searching 300 ticks for the most simultaneous casts lets the bots
+        // disperse. Replay the same fight to that frame before enabling the
+        // passing HUD boxes, then let the sim advance the usual 12 ticks.
+        if (st.best) await stageClump(page, st.best.tick);
         const b = await page.evaluate(async () => {
           const hc = window.__hc, app = window.__hcApp, st = app.st, m = app.match, me = m.player.id;
           st.hint = { t: 0, moved: -1 };
@@ -475,7 +480,9 @@ async function main() {
         for (let t = 0; t < 30 * 60 * 7 && !fight; t++) {
           app.frameInput(1 / 30); app.step(1);
           if (t % 15) continue;
-          const hs = m.heroes.filter((h) => w.alive(h.id));
+          // w.alive keeps the slot of a hero waiting to respawn. Only living
+          // heroes can count toward the three per side required for the fight.
+          const hs = m.heroes.filter((h) => w.alive(h.id) && !f.dead[w.idx(h.id)]);
           for (const c of hs) {
             const cx = f.x[c.id & 4095], cz = f.z[c.id & 4095];
             const near = hs.filter((h) => Math.hypot(f.x[h.id & 4095] - cx, f.z[h.id & 4095] - cz) < 7);
@@ -494,7 +501,7 @@ async function main() {
         for (let k = 0; k < 3; k++) {
           for (let j = 0; j < 6; j++) {
             app.frameInput(1 / 30); app.step(1);
-            const hs = m.heroes.filter((h) => w.alive(h.id) && mf.seen[h.id & 4095] === 1);
+            const hs = m.heroes.filter((h) => w.alive(h.id) && !f.dead[w.idx(h.id)] && mf.seen[h.id & 4095] === 1);
             const near = hs.filter((h) => Math.hypot(f.x[h.id & 4095] - fight.x, f.z[h.id & 4095] - fight.z) < 9);
             if (near.length) hc.camera(near.reduce((s, h) => s + f.x[h.id & 4095], 0) / near.length, near.reduce((s, h) => s + f.z[h.id & 4095], 0) / near.length);
             hc.render();
@@ -533,9 +540,9 @@ async function main() {
         let fight = null;
         for (let t = 0; t < 30 * 60 * 9 && !fight; t++) {
           app.frameInput(1 / 30); app.step(1);
-          if (t % 10 || !w.alive(me)) continue;
+          if (t % 10 || !w.alive(me) || f.dead[w.idx(me)]) continue;
           const px = f.x[me & 4095], pz = f.z[me & 4095];
-          const hs = m.heroes.filter((h) => w.alive(h.id) && Math.hypot(f.x[h.id & 4095] - px, f.z[h.id & 4095] - pz) < 7);
+          const hs = m.heroes.filter((h) => w.alive(h.id) && !f.dead[w.idx(h.id)] && Math.hypot(f.x[h.id & 4095] - px, f.z[h.id & 4095] - pz) < 7);
           const en = hs.filter((h) => h.team !== m.player.team && mf.seen[h.id & 4095] === 1).length, al = hs.length - hs.filter((h) => h.team !== m.player.team).length;
           if (en >= 2 && al >= 3 && casts.filter((c) => m.ctx.tick - c.tick < 30).length >= 2) fight = { t, en, al };
         }

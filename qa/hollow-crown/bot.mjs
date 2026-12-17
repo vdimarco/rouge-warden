@@ -1,7 +1,7 @@
 // Headless bot matches for Hollow Crown (package G4; ARCHITECTURE 6, BUILD_PLAN G4).
 // node qa/hollow-crown/bot.mjs <matches> <difficulty> <seed> [--jobs N] [--size 5|3] [--quiet]
-//   Plays <matches> bot-only 5v5 matches on Ardenmere with seeds seed, seed+1, ... and prints for each:
-//   winner, length, kills, structures lost, mean tick ms, bot think ms a tick, stuck units. Then the
+//   Plays <matches> bot-only matches on Ardenmere (default 3v3) with seeds seed, seed+1, ... and prints for each:
+//   winner, length, hero kills (excluding PvE deaths), structures lost, mean tick ms, bot think ms a tick, stuck units. Then the
 //   checks: at least 8 of 10 end between 7:00 and 10:00 and none later (D3, P3F); no unit stuck over 5 s;
 //   every hero casts every ability at least once a match on average; bots buy in BIBLE order; Cindermaw
 //   is killed in at least 4 of 10 (P3F); a core build of 4.5 of 5 items on average by 8:00, 70% of heroes
@@ -133,7 +133,7 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph, idle = -1,
     if (e.ticks > stuckWorst && w.alive(e.unit)) { stuckWorst = e.ticks; const i = w.idx(e.unit); stuckUnit = `${ctx.kindList[f.kind[i]].name}@${f.x[i].toFixed(1)},${f.z[i].toFixed(1)}`; }
   });
   ctx.events.on('itemBought', (e) => { if (bought.has(e.unit)) bought.get(e.unit).push({ item: e.item, tick: ctx.tick }); });
-  ctx.events.on('heroKilled', (e) => { kills[1 - e.team]++; });
+  ctx.events.on('heroKilled', (e) => { if (e.killer >= 0) kills[1 - e.team]++; });
   ctx.events.on('structureDestroyed', (e) => { lost[e.team]++; if (firstTower < 0 && (e.structure === 'watch' || e.structure === 'keep')) firstTower = rules.time(); });
   ctx.events.on('bossKilled', () => { bossKills++; if (bossHitAt >= 0) bossKillSecs.push((ctx.tick - bossHitAt) / 30); bossHitAt = -1; });
   ctx.events.on('bossSpawned', () => { bossHitAt = -1; });
