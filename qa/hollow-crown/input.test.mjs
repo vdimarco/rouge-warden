@@ -469,6 +469,38 @@ function touchRig(name, w, h, opts = {}) {
   return { input, tl, tc, frame, touch, center };
 }
 
+test('touch: drag from any open ground, keep the first steering finger and stop once', () => {
+  for (const [name, w, h, x, y] of [['portrait-phone', 390, 844, 246, 219], ['landscape-phone', 844, 390, 525, 90]]) {
+    const t = touchRig(name, w, h, { blocked: (x, y) => y < 32 });
+    assert.equal(t.tc.hit(x, y), null, 'free ground outside the compass area');
+    t.touch('pointerdown', 1, x, y);
+    t.touch('pointermove', 1, x + 6, y + 8);
+    assert.deepEqual(t.frame(), [], 'small drift can still be a tap or hold');
+    t.touch('pointerup', 1, x + 6, y + 8);
+    assert.deepEqual(types(t.frame()), ['tap']);
+    t.touch('pointerdown', 1, x, y);
+    t.touch('pointermove', 1, x - 40, y);
+    assert.deepEqual(t.frame().find((c) => c.type === 'move')?.dir, [-1, 0]);
+    assert.deepEqual(t.tc.stick, { x0: x, y0: y, x: x - 40, y });
+    // A second world drag cannot steal steering or restart it after release.
+    const [sx, sy] = t.center(t.tl.stickZone);
+    t.touch('pointerdown', 2, sx, sy);
+    t.touch('pointermove', 2, sx + 42, sy);
+    assert.deepEqual(t.frame().map((c) => c.dir), [[-1, 0]]);
+    t.touch('pointermove', 1, x, y + 50);
+    assert.deepEqual(t.frame().map((c) => c.dir), [[0, 1]]);
+    t.touch('pointerup', 1, x, y + 50);
+    assert.deepEqual(types(t.frame()), ['stop']);
+    assert.equal(t.tc.stick, null);
+    t.touch('pointermove', 2, sx + 55, sy);
+    t.touch('pointerup', 2, sx + 55, sy);
+    assert.deepEqual(t.frame(), []);
+    t.touch('pointerdown', 3, x, 20);
+    t.touch('pointermove', 3, x, y);
+    assert.deepEqual(t.frame(), [], 'a touch starting on the HUD cannot steer');
+  }
+});
+
 test('touch: an interrupted stick stops once, without a ghost tap or cast', () => {
   const t = touchRig('landscape-phone', 844, 390);
   const [x, y] = t.center(t.tl.stickZone);

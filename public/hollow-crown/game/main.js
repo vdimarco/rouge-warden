@@ -1377,9 +1377,9 @@ export function boot(canvas, opts = {}) {
     decals.push(pulseInk, pulseRing);
   }
   const HINT_MOVE_R = { x: 0, y: 0, w: 0, h: 0 }, CARD_O = { x: 0, y: 0, pinned: false, avoid: null }; // the move hint this frame, for the card
-  const HINT_TOUCH = ['Tap to move', 'Tap a foe to attack'];
+  const HINT_TOUCH = ['Drag anywhere to move', 'Tap a foe to attack'];
   // with Auto attack on (the phone default) the hero hits foes in reach by itself
-  const HINT_AUTO = ['Tap to move', 'Auto attack in range'];
+  const HINT_AUTO = ['Drag anywhere to move', 'Auto attack in range'];
   const HINT_MOUSE = ['Click the ground to move', 'Q W E R cast', 'Space centers the camera'];
   const HINT_LAST = 25, HINT_AFTER = 3; // seconds shown at most; seconds after the first move
   function drawHint(L, dt) {

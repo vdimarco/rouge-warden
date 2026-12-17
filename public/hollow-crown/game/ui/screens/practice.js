@@ -30,7 +30,7 @@ const MID = 1; // lane index of the Crownscar (middle) lane
 // The steps. {k:action} in a line is the live key of that action (keyName); touch lines say what to tap.
 export const PRACTICE_STEPS = Object.freeze([
   { id: 'move', title: 'Move', desk: ['Left click the ground to walk.', 'Go to the gold ring by your tower.'],
-    touch: ['Tap the ground to walk.', 'Go to the gold ring by your tower.'] },
+    touch: ['Tap the ground or drag anywhere.', 'Go to the gold ring by your tower.'] },
   { id: 'tower', title: 'Tower range', desk: ['Enemy towers shoot heroes in the red ring.', 'Stay out of it.', 'Go in only behind your own creeps.'],
     touch: ['Enemy towers shoot heroes in the red ring.', 'Stay out of it.', 'Go in only behind your own creeps.'] },
   { id: 'lasthit', title: 'Last hit', desk: ['Right click a creep with a gold bar tip.', 'The last hit pays gold. Get 2.'],

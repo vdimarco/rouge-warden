@@ -44,7 +44,7 @@ The crossing has a broken stone arch with a gold crown and amethyst, flowing wat
 
 ## Gameplay audit
 
-The [gameplay audit](GAMEPLAY-AUDIT.md) covers the 16 heroes, matched seeds, input tests, economy and remaining gaps. Reviving restores gear and passives, the HUD shows the actual Second Wick timer, and Ashen healing respects the HP cap. A gold spark marks creeps in last-hit range. A confirmed spell can wait up to 200 ms for recharge. Direct movement and channels take priority over auto attacks. Allied bots cover open lanes in 5v5, respect concealment and finish dodging before heading to objectives.
+The [gameplay audit](GAMEPLAY-AUDIT.md) covers the 16 heroes, matched seeds, input tests, economy and remaining gaps. Reviving restores gear and passives, the HUD shows the actual Second Wick timer, and Ashen healing respects the HP cap. On mobile, tap to walk or drag anywhere on the battlefield to steer. A gold spark marks creeps in last-hit range. A confirmed spell can wait up to 200 ms for recharge. Direct movement and channels take priority over auto attacks. Allied bots cover open lanes in 5v5, respect concealment and finish dodging before heading to objectives.
 
 ## Remaining work
 

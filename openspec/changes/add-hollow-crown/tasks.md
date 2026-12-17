@@ -600,3 +600,4 @@ The records above are the original design and iteration log. See `games/hollow-c
 - [x] Protect player orders, explain last hits and check channel behaviour.
 - [x] Correct ability interactions and bot decisions with focused regressions.
 - [x] Verify balance and pacing in seeded matches, test desktop and touch play and document the limits.
+- [x] Allow dragging anywhere on open ground to steer and verify both orientations, taps, pings and simultaneous aiming.

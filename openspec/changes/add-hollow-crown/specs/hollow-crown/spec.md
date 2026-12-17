@@ -1506,6 +1506,13 @@ The game SHALL distinguish the fighters, crowns of trees, lit paving and river a
 
 A hero SHALL follow manual orders before automatic attacks, and the player SHALL be able to identify an opportunity to finish a visible lane creep with an ordinary attack.
 
+#### Scenario: Dragging from anywhere on the battlefield
+- **GIVEN** a phone or tablet in portrait or landscape
+- **WHEN** the player touches any uncovered part of the battlefield and drags past the movement threshold
+- **THEN** a movement stick appears at the starting point and the hero follows the drag direction until release or cancellation
+- **AND** a second finger can aim or attack without stealing movement
+- **AND** short taps, stationary ping holds, the minimap and HUD controls keep their own actions
+
 #### Scenario: A command at the moment of acquisition
 - **GIVEN** automatic attacks are enabled and an enemy enters reach
 - **WHEN** the player moves or starts a channel on the same tick
