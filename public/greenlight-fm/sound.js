@@ -63,6 +63,7 @@ function bar(i){return (i>>2)%4}
 function trafficNote(lane,step,delay){
  const b=bar(step),f=hz(roots[b]+harmony[b][lane%4]+(lane>=4?24:12));
  const p=lane%2?.34:-.34;
+ if(composing()){tone(f,.026,.23,'sine',delay,0,p);return}
  tone(f,.067,.49,'sine',delay,0,p);tone(f*2,.014,.22,'sine',delay,0,p)
 }
 // All four arrangements share a clock and harmony. A new pick can join mid-bar.
@@ -101,11 +102,18 @@ function groove(i,preview=false,offset=0){
  if(track===1||track===3)hit(7200,.026,.05,'noise',.125,0,-.26);
  if(!silk&&!easy&&!rush){
   playParts(state.pattern,i,preview,offset);
+  // Leave space for the player. Successful requests echo their own voicing.
+  if(!beat){
+   hit(hz(root),.069,1.3,'sine');
+   key(1,.036,1.5);key(2,.035,1.45,.02)
+  }
   if(!preview&&state.air.dropUntil>state.t){
-   // The station answers a completed phrase with a syncopated lead.
-   hit(hz(note),.123,.38,'triangle',.02,0,-.24);
-   hit(hz(note+12),.054,.28,'sine',.245,0,.32);
-   if(beat%2===0)for(let j=0;j<3;j++)key(j,.052,.81,.012*j)
+   const row=state.pattern.findLastIndex(r=>r[i%16]!==null);
+   if(row>=0){
+    const pitch=partPitch(row,i,state.pattern[row][i%16]);
+    hit(hz(pitch+(row<2?12:-12)),.07,.33,'sine',.25,0,.23)
+   }
+   hit(6600,.031,.09,'noise',.375)
   }
   return
  }
@@ -200,17 +208,29 @@ window.addEventListener('pageshow',reviveAudio);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCheck()});
 
 // Advanced uses the radio's rhythm section. Its melody comes from the lights.
-// Keep pitch tied to the simulation direction so rotating never transposes a song.
+// Voicings follow the same four chords in the editor and on air.
 const parts=['Bass','Keys','Pluck','Bells'];
-function signalNote(row,step,direction,preview=false,delay=0){
- if(direction===null)return;
- const b=bar(step),root=roots[b],ch=harmony[b];
- const note=(n,v,d,wave='sine',lag=0)=>tone(hz(root+n),v,d,wave,delay+lag,0,(row-1.5)*.3,preview,true);
+function partPitch(row,step,high){
+ const b=bar(step),ch=harmony[b];
+ return roots[b]+[high?0:-5,12+ch[high?1:0],24+ch[high?2:1],36+ch[high?2:0]][row]
+}
+function pickup(row,step,high){
+ tone(hz(partPitch(row,step,high)),.068,.105,'sine',0,0,(row-1.5)*.25,false,true)
+}
+function signalNote(row,step,high,preview=false,delay=0){
+ if(high===null)return;
+ const b=bar(step),ch=harmony[b],pitch=partPitch(row,step,high);
+ const note=(n,v,d,wave='sine',lag=0)=>tone(hz(n),v,d,wave,delay+lag,0,(row-1.5)*.26,preview,true);
  switch(row){
-  case 0:note(direction?0:-5,.28,.49,'triangle');note(direction?-12:-17,.19,.46);break;
-  case 1:for(let k=0;k<3;k++)note(12+ch[k+(direction?0:1)],.115,.83,'sine',k*.018);break;
-  case 2:note(24+ch[direction?1:2],.16,.32,'triangle');note(24+ch[direction?2:1],.07,.18,'sine',.25);break;
-  case 3:note(36+ch[direction?0:2],.115,.86);note(48+ch[direction?0:2],.024,.29);break
+  case 0:
+   note(pitch,.28,.48,'triangle');note(pitch-12,.145,.44);note(pitch+12,.092,.22,'triangle');break;
+  case 1:
+   for(let k=0;k<3;k++)note(roots[b]+12+ch[k+(high?1:0)],.126,.82,'sine',k*.014);
+   note(pitch+12,.065,.27,'triangle');break;
+  case 2:
+   note(pitch,.183,.32,'triangle');note(pitch+12,.052,.12);note(pitch,.055,.18,'sine',.25);break;
+  case 3:
+   note(pitch,.13,.82);note(pitch+12,.024,.27);note(pitch-12,.052,.39);break
  }
 }
 function playParts(pattern,step,preview=false,offset=0){

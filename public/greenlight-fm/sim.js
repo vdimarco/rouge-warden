@@ -14,7 +14,7 @@ const rushRules={goal:40, gold:.60, urgent:.85, seconds:[10,8,6.5]};
 class City{
  constructor(seed=17,event=()=>{},easy=false,rush=false){
   if(!easy&&!rush)this.air={random:random((seed^0x94cc139b)>>>0),recording:true,round:0,
-   completed:0,chain:0,best:0,lastBeat:-1,dropUntil:0,perfectTotal:0,phrase:[],index:0};
+   manualUntil:[0,0,0,0],completed:0,chain:0,best:0,lastBeat:-1,dropUntil:0,perfectTotal:0,phrase:[],index:0};
   this.rush=rush;this.load=[0,0,0,0];this.hits=0;this.streak=0;this.peak=0;
   this.stage=0;this.grade=[0,0,0,0];this.first=[true,true,true,true];
   this.easy=easy;this.duration=easy||rush?60:90;this.limit=easy?18:13;this.saves=easy?2:0;
@@ -70,39 +70,53 @@ class City{
  }
  // Live notes answer the station. Programmed playback and editor clicks
  // still control traffic but cannot answer requests on the player's behalf.
+ chooseRequest(round){
+  // Reserve the final bar for looking ahead. The displayed order is locked
+  // even if queues change before beat one.
+  const pool=[0,1,2,3],weights=pool.map(i=>this.redWait[i]+this.air.random()*2);
+  pool.sort((i,j)=>weights[j]-weights[i]);
+  return pool.slice(0,round<=3?2:round<=7?3:4)
+ }
  nextRequest(){
   const air=this.air;
   if(air.phrase&&air.index<air.phrase.length)air.chain=0;
   air.round++;
   air.index=0;air.perfect=0;air.feedback='';air.feedbackUntil=0;
   if(air.round>11){air.phrase=[];return}
-  // Give waiting traffic first dibs without changing the seeded traffic stream.
-  const pool=[0,1,2,3],weights=pool.map(i=>this.redWait[i]+air.random()*2);
-  pool.sort((i,j)=>weights[j]-weights[i]);
-  air.phrase=pool.slice(0,air.round<=3?2:air.round<=7?3:4);
+  air.phrase=air.upcoming||this.chooseRequest(air.round);
+  air.upcoming=null;
   air.deadline=air.round*8;
-  this.emit('request',air.phrase[0])
- }
- perform(i){
-  if(this.end)return;
-  const air=this.air;
-  if(!air||air.recording)this.edit(i);
-  else this.switch(i,!this.green[i]);
-  if(!air||air.index>=air.phrase.length)return;
-  if(i!==air.phrase[air.index]){
-   if(air.index){
-    air.index=0;air.perfect=0;air.feedback='Try again';air.feedbackUntil=this.t+.65;
-    this.emit('miss',i)
-   }
-   if(i!==air.phrase[0])return
+  this.emit('request',air.phrase[0]);
+  if(air.pickup){
+   const {row,time}=air.pickup;
+   air.pickup=null;this.answer(row,time)
   }
-  // Free timing always works. Syncing with the pulse earns extra points.
-  const beat=Math.round(this.t*2);
-  const timed=Math.abs(this.t-beat*.5)<=.115&&air.lastBeat!==beat;
+ }
+ // An instrument plays one of two voicings. Repeated notes keep the same
+ // light open. A manual rescue never changes the recorded score.
+ rescue(row){
+  // Give the queue two seconds to move, even through a dense drum fill.
+  this.air.manualUntil[row]=this.t+2;
+  this.switch(row,!this.green[row])
+ }
+ writePart(row,step,high){
+  this.pattern[row][step%16]=high;
+  this.edits++;
+  if(step===this.step&&this.t>=this.air.manualUntil[row])this.switch(row,high)
+ }
+ answer(i,time,targetStep){
+  const air=this.air;
+  if(air?.upcoming&&air.index===air.phrase.length&&targetStep===air.round*16&&i===air.upcoming[0]){
+   air.pickup={row:i,time};return
+  }
+  if(!air||this.end||i!==air.phrase[air.index])return;
+  // Extra harmony and other instruments are always welcome between requests.
+  const beat=Math.round(time*2);
+  const timed=Math.abs(time-beat*.5)<=.115&&air.lastBeat!==beat;
   air.lastBeat=beat;
   if(timed)air.perfect++;
   air.index++;
-  air.feedback=timed?'On beat!':'Keep going';air.feedbackUntil=this.t+.52;
+  air.feedback=timed?'On beat!':'Nice!';air.feedbackUntil=this.t+.52;
   this.emit('answer',i,timed);
   if(air.index===air.phrase.length){
    air.completed++;air.chain++;air.best=Math.max(air.best,air.chain);
@@ -140,9 +154,10 @@ class City{
   const step=Math.floor(this.t*2+1e-7);
   if(step!==this.step){
    this.step=step;
+   if(this.air?.round&&step%16===12&&this.air.round<11)this.air.upcoming=this.chooseRequest(this.air.round+1);
    if(this.air?.round&&step%16===0)this.nextRequest();
    this.emit('beat',step);
-   this.pattern.forEach((row,i)=>{if(row[step%16]!==null)this.switch(i,row[step%16])});
+   this.pattern.forEach((row,i)=>{if(row[step%16]!==null&&this.t>=this.air.manualUntil[i])this.switch(i,row[step%16])});
   }
   if(this.rush){
    this.stage=Math.min(2,Math.floor(step/40));

@@ -42,7 +42,7 @@ function mobileState(){
  }else if(rush){
   $('help').textContent=rushHint
  }else if(!easy){
-  $('help').innerHTML='<strong>Tap a light.</strong> Your moves loop every 8 seconds.';
+  $('help').innerHTML='<strong>Tap a light.</strong> Hold pads to record a loop.';
  }else{
   $('help').innerHTML='<strong>Tap a light to flip traffic and play its song.</strong>'
  }
@@ -124,9 +124,9 @@ function renderBeats(){
   for(const [j,mark] of [...b.lastChild.children].entries())mark.classList.toggle('note',state.pattern[i][j]!==null)
  }
  for(const [i,b] of [...$('beatGrid').children].entries()){
-  const direction=state.pattern[beatRow][i],val=direction===null?null:horizontalGreen(direction);
-  b.innerHTML='<span>'+(i+1)+'</span>'+(val===null?'·':val?'↔':'↕');
-  b.setAttribute('aria-label','Beat '+(i+1)+(val===null?', empty':val?', horizontal':', vertical'));
+  const val=state.pattern[beatRow][i];
+  b.innerHTML='<span>'+(i+1)+'</span>'+(val===null?'·':val?'♬↑':'♪↓');
+  b.setAttribute('aria-label','Beat '+(i+1)+(val===null?', empty':val?', high':', low'));
   b.classList.toggle('filled',val!==null)
  }
  showPlayhead(previewClock===null?(mode==='pause'?state.step%16:-1):previewBeat);
@@ -170,7 +170,7 @@ function openComposer(){
 $('editBeats').onclick=openComposer;
 $('remix').onclick=()=>{
  const pattern=state.pattern,track=song;
- seed++;init();state.pattern=pattern;song=track;panelKey=null;render();openComposer()
+ seed++;init();state.pattern=pattern;song=track;panelKey=null;render();openComposer();$('monitor').click()
 };
 $('doneBeats').onclick=()=>closeSheet(beats);
 $('runMix').onclick=()=>{closeSheet(beats,false);begin()};
