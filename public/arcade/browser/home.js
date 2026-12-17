@@ -34,6 +34,7 @@ import { itinerary } from './routes.js';
     breakthrough: 'The planet is warming. Which clean technology gets your funding this year?',
     'follow-suit': 'You play a heart. Now every card in your chain has to follow suit or rank.',
     'silent-depth': 'You’re deep in the Pacific. A convoy passes over your submarine.',
+    'hollow-crown': 'Draft a hero, fight across the river and break the enemy Crownstone.',
     'greenlight-fm': 'Four lights, a waterfront rush hour and a live radio show. Each tap adds a beat.',
     rootfall: 'Your team of five enters the woods. Three paths lead to the rival Heartwood.',
     gta: 'Parc La Fontaine is in trouble. You and a friend race across Montréal.',
@@ -69,7 +70,7 @@ import { itinerary } from './routes.js';
     'flipside-duel':
       'Your blocks build the floor. Your rival’s build the ceiling. The gap shrinks.',
   };
-  const covers = new Set(['fish', 'tidebreak', 'wild', 'vr', 'river-rush', 'plungerd', 'brawl', 'greenlight-fm']);
+  const covers = new Set(['fish', 'tidebreak', 'wild', 'vr', 'river-rush', 'plungerd', 'brawl', 'greenlight-fm', 'hollow-crown']);
   const order = GROUPS.flatMap((g) => g.games);
   const ordered = window.GameSwitch.GAMES.slice().sort(
     (a, b) =>
@@ -942,7 +943,7 @@ import { itinerary } from './routes.js';
         'river-rush tidebreak creek plunge splat-isle lighthouse-keeper silent-depth last-light',
       frost: 'frostwing lake-brawl echoes-under-ice',
       rain: 'neon-revenant neon neon-stack riftwalk last-train-home',
-      petals: 'wild crimson rootfall',
+      petals: 'wild crimson rootfall hollow-crown',
       ember: 'drain olympus ember-drift ember-tide plungerd gloam-downs',
       stars: 'moonwell ahead-of-the-light light-years-home tilt orbital-gardener mirage-runner',
       glow: 'greenlight-fm primordia afterlight firefly-courier hairline first-breath lab misdeal stacko flipside-duel',

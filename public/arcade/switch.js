@@ -25,6 +25,7 @@
     { id: "silent-depth", name: "Silent Depth", sub: "Pacific submarine patrol", url: "/silent-depth/", art: "/arcade/key/silent-depth.webp", color: "#b0cbb8" },
     { id: "rootfall", name: "Rootfall", sub: "5v5 grove lane battle", url: "/rootfall/", art: "/arcade/key/rootfall.webp", color: "#e8742c" },
     { id: "greenlight-fm", name: "Greenlight FM", sub: "Traffic lights and live music", url: "/greenlight-fm/", art: "/arcade/key/greenlight-fm.webp", color: "#80edcd" },
+    { id: "hollow-crown", name: "Hollow Crown", sub: "3v3 or 5v5 · Pixel MOBA", url: "/hollow-crown/", art: "/arcade/key/hollow-crown.webp", color: "#e8a15a" },
     { id: "river-rush", name: "River Rush", sub: "Three wild rivers", url: "/river-rush/", art: "/arcade/key/river-rush.webp", color: "#f9c65b" },
     { id: "light-years-home", name: "Light Years Home", sub: "Drive on", url: "/light-years-home/", art: "/arcade/key/light-years-home.webp", color: "#cfe0ff" },
     { id: "ahead-of-the-light", name: "Ahead of the Light", sub: "Run home", url: "/ahead-of-the-light/", art: "/arcade/key/ahead-of-the-light.webp", color: "#f08a2c" },

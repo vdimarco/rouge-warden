@@ -29,7 +29,9 @@ Warden's Ledger (`/ledger/`) is a Lab game and the arcade's entry for the NEAR H
 
 ## Play
 
-Silent Depth (`/silent-depth/`) is a Pacific submarine patrol for desktop and phones. Track a convoy through the periscope, chart or hydrophone, launch torpedoes, then dive and evade the escort. Start in its control room and visit the periscope, chart, individual torpedo tubes, hydrophone and helm. Its circular periscope has etched angular marks, lens shading and 1.5×/6× optical power. Its ocean has GPU-animated traveling ripples and reflections, with a static fallback. Find its cabinet at the end of Strategy or search All Games. Tests: `node --test qa/silent-depth/*.test.mjs`; browser: `NODE_PATH=qa/browser/node_modules node qa/silent-depth/smoke.e2e.mjs`.
+Silent Depth (`/silent-depth/`) is a Pacific submarine patrol for desktop and phones. Track a convoy through the periscope, chart or hydrophone, launch torpedoes, then dive and evade the escort. Start in its control room and visit the periscope, chart, individual torpedo tubes, hydrophone and helm. Its circular periscope has etched angular marks, lens shading and 1.5×/6× optical power. Its ocean has GPU-animated traveling ripples and reflections, with a static fallback. Find its cabinet in Strategy or search All Games. Tests: `node --test qa/silent-depth/*.test.mjs`; browser: `NODE_PATH=qa/browser/node_modules node qa/silent-depth/smoke.e2e.mjs`.
+
+Hollow Crown (`/hollow-crown/`) is a pixel-art lane battle for desktop and phones. Draft one of 16 heroes for a 3v3 or 5v5 bot match, or let Drawn Lots choose for you. Push with your creeps and destroy the enemy Crownstone in ten minutes. Start with Practice for a guided match. Find the cabinet at the end of Strategy or search All Games. See [the playtest log](games/hollow-crown/STATUS.md).
 
 The arcade is live at <https://arcade.uptick.systems/>. To run your own copy, deploy to Vercel, or serve `public/` from any static server and open it in a browser. Opened locally, a built-in stand-in answers for Jev.
 

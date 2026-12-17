@@ -168,6 +168,14 @@ button { font: inherit; color: inherit; }
 .cab.greenlight-fm .marquee small { margin-top: 0; font-size: max(8px, calc(var(--h) * 0.018)); }
 @container (width < 100px) { .cab.greenlight-fm .marquee small { display: none; } }
 @media (max-height: 660px) { .cab.greenlight-fm .marquee small { display: none; } }
+/* Hollow Crown: the HUD's night-navy panel and amber frame, from public/hollow-crown/game/ui/art.js. The title takes two
+   close lines where it must; the 8-character sub hides in a box under 100px and in a short window, never cut. */
+.cab.hollow-crown { --c1: #0d182c; --c2: #e8a15a; --glow: rgba(232, 161, 90, 0.45); }
+.cab.hollow-crown .marquee { container-type: inline-size; }
+.cab.hollow-crown .marquee b { display: block; font-size: max(12px, calc(var(--h) * 0.03)); line-height: max(10.8px, calc(var(--h) * 0.03)); }
+.cab.hollow-crown .marquee small { margin-top: clamp(0px, calc(var(--h) * 0.03 - 9px), 3px); }
+@container (width < 100px) { .cab.hollow-crown .marquee small { display: none; } }
+@media (max-height: 660px) { .cab.hollow-crown .marquee small { display: none; } }
 .cab.lighthouse-keeper { --c1: #253f63; --c2: #bdd5eb; --glow: #bdd5eb66; }
 .cab.echoes-under-ice { --c1: #234c56; --c2: #b6e5ce; --glow: #b6e5ce66; }
 .cab.last-train-home { --c1: #352551; --c2: #ff85b5; --glow: #ff85b566; }
@@ -710,6 +718,16 @@ button { font: inherit; color: inherit; }
       <div class="door"><button class="slot" type="button" aria-label="Drop a token into Greenlight FM"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Greenlight FM"><i></i><span>25¢</span></button></div>
       <div class="kick"></div>
       </article>
+      <article class="cab hollow-crown" data-game="hollow-crown" data-url="/hollow-crown/" aria-label="Hollow Crown: a pixel lane battle">
+      <div class="marquee"><div><b>HOLLOW CROWN</b><small>LANE WAR</small></div></div>
+      <div class="bezel"><div class="screen">
+      <img src="arcade/key/hollow-crown.webp" alt="Hollow Crown at dusk: heroes clash round a lamp-lit lane by a stone bridge" loading="lazy" decoding="async">
+      <div class="osd"><p class="hi">PUSH · FIGHT · WIN</p><p class="press">INSERT COIN</p><p class="credit">CREDIT 0</p></div>
+      </div></div>
+      <div class="panel"><span class="stick"></span><span class="pbtn a"></span><span class="pbtn b"></span><button class="start" type="button">START</button></div>
+      <div class="door"><button class="slot" type="button" aria-label="Drop a token into Hollow Crown"><i></i><span>25¢</span></button><button class="slot" type="button" aria-label="Drop a token into Hollow Crown"><i></i><span>25¢</span></button></div>
+      <div class="kick"></div>
+      </article>
       <article class="cab river-rush" data-game="river-rush" data-url="/river-rush/" aria-label="River Rush: a three-map whitewater adventure">
       <div class="marquee"><div><b>RIVER RUSH</b><small>THREE WILD RIVERS</small></div></div>
       <div class="bezel"><div class="screen">
@@ -1060,7 +1078,7 @@ const GROUPS = [
   { id: "cottage", label: "Cottage", games: ["plungerd", "drain", "brawl", "wild", "fish", "vr", "pingpong", "lake-brawl"], c1: "#d2332a", c2: "#ffcf4a", glow: "rgba(255, 90, 60, 0.55)", art: "arcade/plungerd.webp", art2: "arcade/plungerd-bosses.webp" },
   { id: "action", label: "Action", games: ["olympus", "crimson", "tidebreak", "moonwell", "primordia", "river-rush", "ahead-of-the-light", "light-years-home", "first-breath", "frostwing", "ember-drift", "ember-tide", "neon-revenant", "hairline"], c1: "#7a0a10", c2: "#ff2a2a", glow: "rgba(255, 30, 30, 0.45)", art: "crimson/art/keyart2.webp", art2: "olympus/art/asphodel.webp" },
   { id: "ascii", label: "ASCII Scenes", games: ["ascii-front", "battle-tanks"], c1: "#344238", c2: "#d2f584", glow: "rgba(210, 245, 132, 0.45)", art: "ascii-front/key.svg", art2: "battle-tanks/key.svg" },
-  { id: "strategy", label: "Strategy", games: ["breakthrough", "follow-suit", "silent-depth", "rootfall", "greenlight-fm"], c1: "#3e5c44", c2: "#f0c56a", glow: "rgba(232, 176, 84, 0.62)", art: "arcade/follow-suit.webp", art2: "arcade/breakthrough.webp" },
+  { id: "strategy", label: "Strategy", games: ["breakthrough", "follow-suit", "silent-depth", "rootfall", "greenlight-fm", "hollow-crown"], c1: "#3e5c44", c2: "#f0c56a", glow: "rgba(232, 176, 84, 0.62)", art: "arcade/follow-suit.webp", art2: "arcade/breakthrough.webp" },
   { id: "gta", label: "GTA", games: ["gta"], c1: "#5a3410", c2: "#f2c14e", glow: "rgba(242, 193, 78, 0.5)", art: "arcade/gta.webp" },
   { id: "lab", label: "Lab", games: ["lab", "worlds", "neon", "echo", "tellme", "plunge", "creek", "tilt", "rules", "afterlight", "last-light", "lighthouse-keeper", "echoes-under-ice", "last-train-home", "firefly-courier", "mirage-runner", "orbital-gardener", "eleven-wells", "ledger", "riftwalk", "splat-isle", "gloam-downs", "neon-stack", "stacko", "misdeal", "flipside-duel"], c1: "#17414c", c2: "#f0b848", glow: "rgba(240, 184, 72, 0.5)", art: "arcade/lab.webp", art2: "arcade/worlds.webp" },
 ];

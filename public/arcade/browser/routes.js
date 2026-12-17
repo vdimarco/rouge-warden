@@ -44,6 +44,7 @@ const settings = {
   breakthrough: 'clouds 0 64eb97 ffce43',
   'follow-suit': 'table 0 ffc738 ff4a4a',
   'silent-depth': 'reef 1 58dbed ffad37',
+  'hollow-crown': 'ruins 2 ffaf32 79e7ff',
   rootfall: 'forest 2 ff882b bdff3d',
   'greenlight-fm': 'night 2 80edcd ffb563',
   gta: 'city 0 10e3ca ffb754',

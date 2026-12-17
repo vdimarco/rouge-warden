@@ -168,6 +168,24 @@ o..oyyyyyyyyyyyo.
 ....boooooooobb..
 `,
 
+  // The cracked crown of the two courts.
+  'hollow-crown': `
+.......h.......
+......hwy......
+.......y.......
+.c....yyy....c.
+cwc..hyyyo..cwc
+.yh..hyooy..hy.
+.yyyyyoboyyyyo.
+.ohyyobbboyyyo.
+..ohobbcbboyo..
+..oyobcwcbooo..
+..oyyobcbooyo..
+..hyyyybyyyyo..
+..boooyyoooob..
+...bbbbbbbbb...
+`,
+
   // A Heartwood maple turning red.
   rootfall: `
 .....hhhyy.....
