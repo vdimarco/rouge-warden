@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hollow Crown UI preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0e24; overflow: hidden; overscroll-behavior: none; }
+  canvas { display: block; position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; outline: none; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0" aria-label="Hollow Crown UI preview"></canvas>
+<script type="module">
+  import { startPreview } from './preview.js';
+  const canvas = document.getElementById('game');
+  startPreview(canvas).then(() => canvas.focus()).catch((e) => console.error(e));
+</script>
+</body>
+</html>
