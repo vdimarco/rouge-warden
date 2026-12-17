@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { canSee, FLAG } from '../../public/hollow-crown/engine/sim/index.js';
+import { canSee, FLAG, queueDamage, spawnUnit } from '../../public/hollow-crown/engine/sim/index.js';
 import { createHeadlessMatch } from '../../public/hollow-crown/game/bots/headless.js';
 import { createObjectiveBots } from '../../public/hollow-crown/game/bots/objectives.js';
+import { ECONOMY } from '../../public/hollow-crown/game/content/economy.js';
 import { OBJECTIVES } from '../../public/hollow-crown/game/content/objectives.js';
 
 const level = JSON.parse(fs.readFileSync(new URL('../../public/hollow-crown/game/content/map/ardenmere.json', import.meta.url), 'utf8'));
@@ -84,4 +85,88 @@ test('a bot heading to a well dodges a telegraph before resuming its trip', () =
   assert.deepEqual(plan([]), [], 'a scheduled move cannot interrupt a dodge');
   ctx.tick += 16;
   assert.equal(plan([])[0].x, x, 'trip resumes after the hazard');
+});
+
+test('Easy farms the early waves while Normal pushes, then starts advancing', () => {
+  const m = match({ difficulty: ['easy', 'normal'] });
+  const checkLane = (seconds, easy) => {
+    m.rules.setTime(seconds);
+    m.ctx.tick += 30;
+    for (const side of m.bots) side.think(m.ctx.tick);
+    for (const b of m.bots[0].bots) assert.equal(b.task.kind, easy);
+    for (const b of m.bots[1].bots) assert.equal(b.task.kind, 'push');
+  };
+  checkLane(100, 'farm');
+  checkLane(180, 'push');
+});
+
+test('a siege call needs visible attackers and only Hard shields a solo push', () => {
+  for (const difficulty of ['easy', 'normal', 'hard']) {
+    const m = match({ difficulty }), { ctx, rules } = m, { world: w } = ctx;
+    m.step(3);
+    const side = m.bots[0], tower = rules.structures.find((s) => s.team === 0 && s.type === 'watch' && s.lane === 1);
+    const attackers = m.heroes.filter((h) => h.team === 1).slice(0, 2);
+    w.f.hp[tower.idx] = w.f.hpMax[tower.idx] * 0.3;
+    for (const h of attackers) {
+      place(m, h.id, tower.x + 3, tower.z);
+      w.f.flags[w.idx(h.id)] |= FLAG.HIDDEN;
+      assert.equal(canSee(ctx, 0, h.id), false);
+    }
+    const decide = () => { ctx.tick += 30; side.think(ctx.tick); };
+    decide();
+    assert.notEqual(side.teams[0].goal, 'defend');
+    assert.equal(rules.state().holdFast[0], 0);
+    w.f.flags[w.idx(attackers[0].id)] &= ~FLAG.HIDDEN;
+    assert.equal(canSee(ctx, 0, attackers[0].id), true);
+    decide();
+    assert.equal(rules.state().holdFast[0] > 0, difficulty === 'hard');
+    w.f.flags[w.idx(attackers[1].id)] &= ~FLAG.HIDDEN;
+    decide();
+    assert.equal(side.teams[0].goal, 'defend');
+    assert.equal(rules.state().holdFast[0] > 0, difficulty !== 'easy');
+  }
+});
+
+test('Hard assigns one nearby defender to a small wave and covers later waves', () => {
+  for (const difficulty of ['normal', 'hard']) {
+    const m = match({ difficulty }), { ctx, rules } = m, { world: w } = ctx;
+    m.step(3);
+    const side = m.bots[0], tower = rules.structures.find((s) => s.team === 0 && s.type === 'watch' && s.lane === 1);
+    w.f.hp[tower.idx] = w.f.hpMax[tower.idx] * 0.7;
+    for (let k = 0; k < 4; k++) {
+      const id = spawnUnit(ctx, 'barkling', 1, tower.x + 2 + k, tower.z);
+      assert.ok(canSee(ctx, 0, id));
+    }
+    w.commit(); // Publish pending spawns to the spatial hash.
+    const defenders = (seconds) => {
+      rules.setTime(seconds);
+      ctx.tick += 30;
+      side.think(ctx.tick);
+      return side.bots.filter((b) => b.task.kind === 'defend').length;
+    };
+    assert.equal(defenders(200), difficulty === 'normal' ? 2 : 1);
+    assert.equal(defenders(300), difficulty === 'normal' ? 0 : 1);
+  }
+});
+
+test('Easy passive income counts actual payments, skips the player and stops at death', () => {
+  const player = match().heroes[0].id;
+  const m = match({ skip: [player], difficulty: ['easy', 'hard'] });
+  const bot = m.heroes.find(h => h.team === 0 && h.id !== player).id;
+  const enemy = m.heroes.find(h => h.team === 1).id;
+  const info = id => m.rules.heroInfo(id);
+  m.step(3);
+  m.rules.setTime(ECONOMY.gold.from + 1);
+  m.step(30);
+  for (const [id, rate] of [[player, 1], [bot, 0.8], [enemy, 1]]) {
+    const expected = rate * ECONOMY.gold.perSecond;
+    assert.ok(Math.abs(info(id).goldBy.passive - expected) < 1e-6, 'income by source');
+    assert.ok(Math.abs(info(id).earned - ECONOMY.gold.start - expected) < 1e-6, 'recap');
+  }
+  queueDamage(m.ctx, { source: enemy, target: bot, amount: 1e6, type: 'true', flags: 0 });
+  m.step(2);
+  const wallet = info(bot).gold;
+  m.step(30);
+  assert.equal(info(bot).alive, false);
+  assert.equal(info(bot).gold, wallet, 'no passive income or deduction during death');
 });

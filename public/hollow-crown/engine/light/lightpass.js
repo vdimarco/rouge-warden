@@ -67,7 +67,7 @@ uniform int uLine;        // unit line width in texels (size.js line: 1 at 'high
 uniform vec3 uSunDir, uKeyColor, uSky, uGround, uShadowTint, uHaze, uViewDir, uInk;
 uniform vec4 uGrade;
 uniform vec2 uActor;      // actor fill on unit pixels (R2 GFX-units): x add (alb x x), y luma floor; by mood
-uniform float uKeyI, uAmbK, uPoolK, uHazeAmt, uShadowOn, uShadowTexel, uShadowSize, uShadowDither, uFogOn, uLightsOn;
+uniform float uKeyI, uAmbK, uPoolK, uDusk, uHazeAmt, uShadowOn, uShadowTexel, uShadowSize, uShadowDither, uFogOn, uLightsOn;
 uniform vec2 uLow, uFogScale;
 uniform ivec2 uOrigin;
 uniform float uGrainWidth; // texels per painted mark, snapped to the pixel grid
@@ -268,8 +268,10 @@ void main() {
       // Use coverage here so the outer ring retains a visible cast shadow.
       float lvf = shv * cl < 0.5 && nl > 0.0 && lv < 1.5 / st ? 0.0 : lv;
       float la = mix(luma(alb.rgb), POOL_ALB, POOL_FLAT * uGrade.w); // retain more of the painted texture at night
-      // At night vary light reflected off the chipped lip of a flagstone.
-      if (terrain) la *= 1.0 + nightW * clamp(2.2 * (luma(alb.rgb) - 0.32), -0.34, 0.27);
+      // Let chipped stone pick up some of the lamp contrast at dusk already,
+      // before the full night response. Keep the glow off the grass.
+      float bounceW = nightW + (paving ? 0.1 * uDusk : 0.0);
+      if (terrain) la *= 1.0 + bounceW * clamp(2.2 * (luma(alb.rgb) - 0.32), -0.34, 0.27);
       // In sunlight the lamp tints worn stone but the ironed edge of a
       // paving slab should never become a second white spell telegraph.
       float exposure = terrain ? (paving ? mix(0.65, 1.0, nightW) : mix(0.82, 1.0, nightW)) : 1.0;
@@ -485,7 +487,7 @@ export function createLightPass(gl, opts = {}) {
       gl.uniform3fv(U.uSky, u.sky); gl.uniform3fv(U.uGround, u.ground); gl.uniform3fv(U.uShadowTint, u.shadowTint);
       gl.uniform3fv(U.uHaze, u.haze); gl.uniform3fv(U.uViewDir, u.viewDir); gl.uniform3fv(U.uInk, u.ink);
       gl.uniform4f(U.uGrade, u.grade[0], u.grade[1], u.grade[2], u.grade[3]);
-      gl.uniform1f(U.uAmbK, u.ambient); gl.uniform2f(U.uActor, u.actor ? u.actor[0] : 0, u.actor ? u.actor[1] : 0); gl.uniform1f(U.uPoolK, u.pool); gl.uniform1f(U.uHazeAmt, u.hazeAmount);
+      gl.uniform1f(U.uAmbK, u.ambient); gl.uniform2f(U.uActor, u.actor ? u.actor[0] : 0, u.actor ? u.actor[1] : 0); gl.uniform1f(U.uPoolK, u.pool); gl.uniform1f(U.uDusk, u.dusk || 0); gl.uniform1f(U.uHazeAmt, u.hazeAmount);
       gl.uniform1f(U.uShadowOn, u.shadowOn); gl.uniform1f(U.uShadowTexel, u.shadowTexel); gl.uniform1f(U.uShadowSize, u.shadowSize);
       gl.uniform1f(U.uShadowDither, u.shadowDither); gl.uniform1f(U.uFogOn, u.fogOn); gl.uniform1f(U.uLightsOn, u.lightsOn);
       gl.uniform2f(U.uLow, u.lowW, u.lowH); gl.uniform2f(U.uFogScale, u.fogScale[0], u.fogScale[1]);

@@ -46,8 +46,12 @@ The crossing has a broken stone arch with a gold crown and amethyst, flowing wat
 
 The [gameplay audit](GAMEPLAY-AUDIT.md) covers the 16 heroes, matched seeds, input tests, economy and remaining gaps. Reviving restores gear and passives, the HUD shows the actual Second Wick timer, and Ashen healing respects the HP cap. On mobile, tap to walk or drag anywhere on the battlefield to steer. A gold spark marks creeps in last-hit range. A confirmed spell can wait up to 200 ms for recharge. Direct movement and channels take priority over auto attacks. Allied bots cover open lanes in 5v5, respect concealment and finish dodging before heading to objectives.
 
+## Difficulty and Veilwood
+
+The [difficulty report](DIFFICULTY.md) compares matched games with the previous audit. Easy takes more risks in lane. Hard can shield a solo siege, sends fewer defenders to small waves and covers towers longer. All tiers respect hidden attackers. The Veilwood gate shows the lane beneath it, ruins have broken stone caps and both bases have continuous ramps.
+
 ## Remaining work
 
-Idle teams won 32/120 compared with 40/120 before the audit, two wins above the 25% goal. Normal bot last hits averaged 9.1 over the first 20 matches against the older 18–24 goal. Emberhold won 94/200 Normal games across 100 mirrored drafts. One 100-game group and the smaller Hard sample missed their side-balance targets. Difficulty separation and the influence of hero kills on wins need more work. On a small phone a banner can briefly cover bodies while their names remain visible.
+Against Normal, Easy won 12/44 and Hard 28/44. Both are closer to their targets. In 200 mirrored games the kill leader won 114/163 untied games, but Emberhold won 44% overall. Teams with one idle hero won 34/120. Normal last hits averaged 9.1 in the first 20 games. Keep measuring sides, idle play and last hits. On a small phone a banner can briefly cover bodies while their names remain visible.
 
 Earlier development records include superseded art experiments and measurements. Keep this change active for the open balance and real-device work. The old development captures and toolkits remain accessible in the draft.

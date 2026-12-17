@@ -234,7 +234,7 @@ export function createRules(ctx, content, opts = {}) {
     if (id < 0) return -1;
     const i = w.idx(id);
     const rec = {
-      id, idx: i, heroId, team, slot: heroes.length, level: 1, xp: 0, gold: E.gold.start, spent: 0,
+      id, idx: i, heroId, team, slot: heroes.length, level: 1, xp: 0, gold: E.gold.start, spent: 0, passiveGoldScale: 1,
       items: new Array(E.shop.slots).fill(null), seeds: [], kills: 0, deaths: 0, assists: 0, streak: 0, lastHits: 0, denies: 0, recalls: 0, outAt: -1e9,
       dmgHeroes: 0, dmgBuildings: 0, healing: 0, respawnAt: -1, wickUntil: -1, wickAt: -1,
       earned: E.gold.start, goldBy: { passive: 0, lane: 0, creeps: 0, camps: 0, kills: 0, assists: 0, structures: 0, tithe: 0, objectives: 0, catchUp: 0 },
@@ -652,7 +652,7 @@ export function createRules(ctx, content, opts = {}) {
   }
   // ---------- the late surge (P4D, sudden death from ECONOMY.surge.from) ----------
   // Score the late surge in gold. Destroyed buildings already pay the whole
-  // team. A hero kill adds about one outer tower’s 3v3 bounty to the score.
+  // team. Hero kills also count toward the surge, even after a team spends gold.
   // This bonus never enters the shop and does not affect the hard stop.
   function standing(team) { let n = 0; for (const S of structures) if (S.team === team && S.tier > 0 && S.alive) n++; return n; }
   function leaderTeam() {
@@ -1332,7 +1332,7 @@ export function createRules(ctx, content, opts = {}) {
       catchUpPct = catchUpTeam < 0 ? 0 : Math.min(CU.max, CU.perK * (Math.abs(gap) - CU.from) / 1000);
     }
     if (t >= E.gold.from && E.gold.perSecond) for (let q = 0; q < heroes.length; q++) if (E.gold.whileDead || !f.dead[heroes[q].idx]) {
-      giveGold(heroes[q], E.gold.perSecond / TPS, 'passive');
+      giveGold(heroes[q], E.gold.perSecond * heroes[q].passiveGoldScale / TPS, 'passive');
     }
     topLevel = 1;
     for (let q = 0; q < heroes.length; q++) if (heroes[q].level > topLevel) topLevel = heroes[q].level;

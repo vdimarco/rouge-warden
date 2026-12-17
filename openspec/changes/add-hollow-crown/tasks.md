@@ -601,3 +601,10 @@ The records above are the original design and iteration log. See `games/hollow-c
 - [x] Correct ability interactions and bot decisions with focused regressions.
 - [x] Verify balance and pacing in seeded matches, test desktop and touch play and document the limits.
 - [x] Allow dragging anywhere on open ground to steer and verify both orientations, taps, pings and simultaneous aiming.
+
+## Difficulty and battlefield readability
+
+- [x] Separate bot decisions by difficulty and check fair information, lane pressure and defensive responses.
+- [x] Compare match outcomes with the previous rules across mirrored drafts, idle players and both team sizes.
+- [x] Repair gate paving, ruin silhouettes and ramp seams. Check the same camera on phones and desktop, including night and true cliffs.
+- [x] Exercise live inputs, matches and rendering, and document results and remaining gaps.

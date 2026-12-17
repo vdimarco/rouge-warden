@@ -22,6 +22,7 @@ const moods = await import(new URL('content/moods.js', GAME));
 const weather = await import(new URL('content/weather.js', GAME));
 const palettes = await import(new URL('content/palettes.js', GAME));
 const props = await import(new URL('content/models/props/index.js', GAME));
+const { buildMapScene } = await import(new URL('content/map/scene.js', GAME));
 const { STRUCTURE_IDS } = await import(new URL('content/structures.js', GAME));
 
 let passed = 0, failed = 0;
@@ -107,6 +108,29 @@ test('point-symmetric around (64, 64): walk, height, entities', () => {
     const m = level.entities.find((f) => f.prefab === want && f.team === team && near(f.at, mirror(e.at), 0.01));
     assert.ok(m, `no mirror for ${e.prefab} team ${e.team} at ${e.at}`);
   }
+});
+
+test('base ramps join across every walkable step and retain the cliffs beside them', () => {
+  const { heightAt } = buildMapScene(level, { apron: false });
+  let steps = 0, cliffs = 0;
+  const check = (i, j, dx, dz) => {
+    const rise = Math.abs(layers.height[i] - layers.height[j]);
+    if (!rise || (rise === 1 && !(layers.walk[i] && layers.walk[j]))) return;
+    const x = i % w, z = Math.floor(i / w);
+    // Test both ends of ramps too. True cliffs can taper at a water corner.
+    for (const t of rise === 1 ? [0.01, 0.5, 0.99] : [0.5]) {
+      const X = (x + dx + dz * t) * navCell, Z = (z + dz + dx * t) * navCell;
+      const gap = Math.abs(heightAt(X - dx * 1e-6, Z - dz * 1e-6) - heightAt(X + dx * 1e-6, Z + dz * 1e-6));
+      assert.ok(rise === 1 ? gap < 0.001 : gap > 0.49, 'unexpected height gap ' + gap + ' at ' + X + ',' + Z);
+    }
+    if (rise === 1) steps++; else cliffs++;
+  };
+  for (let i = 0; i < N; i++) {
+    if (i % w + 1 < w) check(i, i + 1, 1, 0);
+    if (i + w < N) check(i, i + w, 0, 1);
+  }
+  assert.ok(steps > 0 && cliffs > 0);
+  console.log('     ' + steps + ' ramp edges, ' + cliffs + ' cliff edges');
 });
 
 const pathLength = (pts) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
