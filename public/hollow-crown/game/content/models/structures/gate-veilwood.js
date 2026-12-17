@@ -1,6 +1,6 @@
 // Veilwood Gate (the base wall's gate), from refs/structures/vei-gate.webp, BIBLE 7.1.
 // Two dark trees bend toward each other and knot overhead into a root arch with teal veins. A paved
-// road runs through it along the lane (z), so units walk under it. Three violet seed-pod lanterns hang
+// lane runs under the arch. Three violet seed-pod lanterns hang
 // inside the arch, high enough to clear the road, and a violet banner with a teal crescent hangs from
 // a branch beside it. The pods pulse.
 // The sheet is not locked, so its IoU is reported only. Units: 1 = about 40 sheet px.
@@ -39,7 +39,7 @@ export default {
   id: 'gate-veilwood',
   ref: {
     file: 'structures/vei-gate.webp', locked: false, bg: '#222649', px: 3, pitch: 40, yaw: 30,
-    // the arch, its roots and the road; the violet ground pool is a light, not mesh
+    // The arch and roots frame the lane. Its violet pool comes from the pod lights.
     views: { threeQuarter: { rect: [370, 65, 320, 375], keep: [[370, 65, 320, 225], { p: [[372, 290], [480, 290], [600, 345], [690, 365], [690, 432], [600, 436], [530, 402], [430, 368], [372, 335]] }] } },
   },
   kind: 'structure', displayHeight: 5.2,
@@ -49,8 +49,8 @@ export default {
   materials: MATS,
   palette: VEIL_PALETTE,
   parts: [
-    { name: 'road', op: 'box', size: [3.0, 0.08, 4.6], at: [0, 0.04, 0], material: 'stone', color: '#48464c',
-      paint: { pattern: 'bricks', colors: ['#48464c', '#5d605c', '#352f41'], scale: 0.45, rowHeight: 0.45 } },
+    // The terrain already carries continuous paving. A raised slab here covers it
+    // and catches the full stone highlight, making the passage look blocked.
     { name: 'trunkL', op: 'sweep', shape: TRUNK, path: half(-1), material: 'bark', color: '#3a2a20' },
     { name: 'trunkR', op: 'sweep', shape: TRUNK, path: half(1), material: 'bark', color: '#3a2a20' },
     { name: 'knot', op: 'sphere', r: 0.5, seg: 7, at: [0, 5.25, 0], material: 'bark', color: '#2a1d1c' },

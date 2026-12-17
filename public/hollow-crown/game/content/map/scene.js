@@ -8,8 +8,8 @@
 //     placeMap: { w: 128, h: 128, cell: 1, data },          place index per tile (PLACE_IDS order)
 //     heightAt(x, z) }                                      ground height (tiles) at a point
 // toSceneView(scene) gives the createSceneView.load({ statics, waters, lights }) shape.
-// The terrain is built at nav resolution (0.5 tile cells): a flat top per cell, corners averaged with
-// neighbours within a step of 0.375 tiles (smooth ramps and river banks), vertical faces at bigger
+// The terrain is built at nav resolution (0.5 tile cells): one top per cell, corners averaged with
+// neighbours up to one level (0.5 tiles) away (smooth ramps and river banks), vertical faces at bigger
 // steps (the base plateau cliff), after engine/mesh/terrain.js. The river and fords sink 0.6 tiles
 // for the eye only; the level height layer stays flat for vision.
 // Cell colors come from the shared palette (BIBLE 10) by material: a dark, mid and light step per
@@ -41,7 +41,7 @@ function rampAttr(m, steps, baseDark) {
 // Fix round (critic of 580d6f6c): reach 0.3 of the level radius, so the pool lies under the stones; at full reach it
 // was still a flat lavender disc on the grass (#b07aff 14.9% of a crop by day).
 const CRACK = { y: 0.3, reach: 0.3, intensity: 0.5, color: '#ff7ad8' };
-const WATER_DEPTH = -0.6, LAVA_DEPTH = -0.15, STEP = 0.375;
+const WATER_DEPTH = -0.6, LAVA_DEPTH = -0.15, STEP = 0.5;
 // Per place: material -> [dark, mid, light] (hex, all in the shared palette). `*` is the fallback.
 const GRASS = ['#2d5837', '#406d48', '#86b641'], FLOOR = ['#21372c', '#2d5837', '#4f8a48'], RIVER_BED = ['#0d182c', '#1f3a5a', '#2f6a8a'];
 const ROAD = ['#352f41', '#5d605c', '#979779'], PAVING = ['#241c34', '#48464c', '#5d605c'], GREY = ['#48464c', '#5d605c', '#979779'];
@@ -167,16 +167,20 @@ function polyDist(pts, x, z) {
 // Corner heights per cell (x0z0, x1z0, x1z1, x0z1), averaged with neighbours within STEP.
 function cornerHeights(level, H, WF) {
   const { w, h } = level, out = new Float32Array(w * h * 4), WC = waterCorners(level, WF);
-  const at = (x, z) => H[Math.min(h - 1, Math.max(0, z)) * w + Math.min(w - 1, Math.max(0, x))];
+  const walk = level.layers.walk;
+  const at = (x, z) => Math.min(h - 1, Math.max(0, z)) * w + Math.min(w - 1, Math.max(0, x));
   const K = [[0, 0], [1, 0], [1, 1], [0, 1]];
   for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
-    const me = at(x, z);
+    const i = z * w + x, me = H[i];
     for (let k = 0; k < 4; k++) {
       const cx = K[k][0], cz = K[k][1];
       let s = 0, n = 0;
       for (let dz = cz - 1; dz <= cz; dz++) for (let dx = cx - 1; dx <= cx; dx++) {
-        const v = at(x + dx, z + dz);
-        if (Math.abs(v - me) < STEP) { s += v; n++; }
+        const j = at(x + dx, z + dz), v = H[j];
+        // Keep the blocked rim out of the ramp average. At a cliff junction it
+        // could otherwise pull just one side of a shared corner up or down.
+        if (me >= 0 && v >= 0 && !!walk[i] !== !!walk[j]) continue;
+        if (Math.abs(v - me) <= STEP) { s += v; n++; }
       }
       const g = WC[(z + cz) * (w + 1) + x + cx];
       out[(z * w + x) * 4 + k] = g === g ? g : s / n;   // a corner next to water takes the river height
@@ -277,6 +281,8 @@ function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true, WF) {
     }
   }
   const placeOf = (i) => placeOfRegion(layers.region[i]) || 'ashfern-wood';
+  // The exposed rim is stone below the grass, even under a patch of moss or wood.
+  const cliffAttr = withFlecks ? rampAttr(M.stone, PAVING, false) : [M.stone, 0, 0, 0];
   for (let cz0 = 0; cz0 < h; cz0 += chunk) for (let cx0 = 0; cx0 < w; cx0 += chunk) {
     const b = createBuilder();
     for (let z = cz0; z < Math.min(h, cz0 + chunk); z++) for (let x = cx0; x < Math.min(w, cx0 + chunk); x++) {
@@ -293,8 +299,8 @@ function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true, WF) {
       if (x + 1 < w) {
         const j = (i + 1) * 4, a0 = C[k + 1], a1 = C[k + 2], b0 = C[j], b1 = C[j + 3];
         if (Math.abs(a0 - b0) > 1e-4 || Math.abs(a1 - b1) > 1e-4) {
-          const hi = a0 + a1 >= b0 + b1, mm = hi ? m : layers.material[i + 1];
-          b.setColor(cliffColor(hi ? i : i + 1)).setAttr([mm === M.water ? M.stone : mm, 0, 0, 0]);
+          const hi = a0 + a1 >= b0 + b1;
+          b.setColor(PAVING[1]).setAttr(cliffAttr);
           const q = [[X1, b1, Z1], [X1, b0, Z0], [X1, a0, Z0], [X1, a1, Z1]];
           b.poly(hi ? q : q.reverse());
         }
@@ -302,8 +308,8 @@ function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true, WF) {
       if (z + 1 < h) {
         const j = (i + w) * 4, a0 = C[k + 3], a1 = C[k + 2], b0 = C[j], b1 = C[j + 1];
         if (Math.abs(a0 - b0) > 1e-4 || Math.abs(a1 - b1) > 1e-4) {
-          const hi = a0 + a1 >= b0 + b1, mm = hi ? m : layers.material[i + w];
-          b.setColor(cliffColor(hi ? i : i + w)).setAttr([mm === M.water ? M.stone : mm, 0, 0, 0]);
+          const hi = a0 + a1 >= b0 + b1;
+          b.setColor(PAVING[1]).setAttr(cliffAttr);
           const q = [[X0, b0, Z1], [X1, b1, Z1], [X1, a1, Z1], [X0, a0, Z1]];
           b.poly(hi ? q : q.reverse());
         }
@@ -312,12 +318,6 @@ function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true, WF) {
     out.push({ mesh: b.finish(), bounds: [cx0 * s, cz0 * s, Math.min(w, cx0 + chunk) * s, Math.min(h, cz0 + chunk) * s] });
   }
   return out;
-
-  // Cliff faces: the darker shade of the upper cell's place (rock and earth under the top).
-  function cliffColor(i) {
-    const place = placeOf(i), t = TERRAIN[place] || TERRAIN['ashfern-wood'];
-    return (t[M.stone] || t[M.brick] || t['*'])[1];
-  }
 }
 const hexRGB = (c) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
 
@@ -561,7 +561,9 @@ export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks 
   const { w, h, navCell: s, layers } = level;
   const heightAt = (x, z) => {
     const cx = Math.min(w - 1, Math.max(0, Math.floor(x / s))), cz = Math.min(h - 1, Math.max(0, Math.floor(z / s)));
-    return Math.max(0, H[cz * w + cx]);
+    // Follow the triangles on ramps so the camera, feet and ground decals stay together.
+    const u = Math.min(1, Math.max(0, x / s - cx)), v = Math.min(1, Math.max(0, z / s - cz));
+    return Math.max(0, cellHeight(C, (cz * w + cx) * 4, u, v));
   };
   const terrain = buildTerrainChunks(level, H, C, 64, flecks, WF).map((c, k) => ({ id: 'map-terrain-' + k, ...c }));
   // R4 P4F (M-VOID): the apron round the map (chunks after the map's, ids map-apron-*); apron: false leaves it out.

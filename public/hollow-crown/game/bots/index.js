@@ -39,7 +39,6 @@ const BOSS_TTK = 50; // seconds (P3F: 45 -> 50 with a 2600 HP boss and Spit dodg
 const BOSS_SPELLS = 0.9; // attack damage times this: measured kills ran 30% slower than raw attack damage
 const BOSS_RETRY_UNDER = 0.6; // a second try on the same boss spawn only if the last got it under this share (P3F: 0.3 -> 0.6)
 // Match times (P3F, D3: a match takes 10 minutes at most). LATE_PUSH follows ECONOMY.finish.from.
-// GROUP_PUSH: the tier's knobs.pushFrom (Normal 3:30, Hard 5:00; Easy, which makes no group calls, 5:30).
 const FOCUS_EVERY = 6; // ticks: the focus target is chosen again 5 times a second
 const FOCUS_NEAR = 11; // tiles: an enemy hero this close to one of our heroes is in the fight
 const FOCUS_KEEP = 1.3; // a new focus must score this much better than the current one
@@ -219,6 +218,9 @@ export function createBots(ctx, content, opts = {}) {
       if (known.has(rec.id)) continue;
       known.add(rec.id);
       if (skip.has(rec.id) || (onlyTeam >= 0 && rec.team !== onlyTeam)) continue;
+      // Scale the actual payment. A separate deduction would charge dead
+      // bots and make the end screen report more than they earned.
+      if (rules?.heroes) rec.passiveGoldScale = 1 + (knobs.goldPct || 0) / 100;
       const b = createHeroBot(env, rec, bots.length);
       bots.push(b); botById.set(rec.id, b);
       added = true;
@@ -520,6 +522,7 @@ export function createBots(ctx, content, opts = {}) {
         for (let k = 0; k < n; k++) {
           const j = DQ[k];
           if (f.team[j] !== 1 - team || f.dead[j]) continue;
+          if (!canSeeTeam(team, w.id(j))) continue;
           if (f.mask[j] & MASK.HERO) heroes++; else if (f.mask[j] & MASK.CREEP) creeps++;
         }
         const i = w.idx(s.id);
@@ -547,8 +550,12 @@ export function createBots(ctx, content, opts = {}) {
           const sc = (creeps - own) * (baseB ? 3 : 1) * (2 - f.hp[i] / f.hpMax[i]);
           if ((baseB || (knobs.creepLanes && t < (knobs.creepLanesUntil ?? 600))) && creeps - own >= knobs.creepDefend - 1 && sc > cdBest) { cdBest = sc; cWave = s; cCreeps = creeps - own; cBase = baseB; }
         }
-        // Hold Fast: a hurt building under heroes
-        if (knobs.holdFast && heroes >= 2 && f.hp[i] < f.hpMax[i] * 0.35 && !rules.isProtected(s.id) && rules.holdFast) {
+        // Hard also shields against a solo siege or a full wave, while
+        // defenders still have time to arrive.
+        const shield = knobs.siegeDefense
+          ? (heroes > 0 || creeps >= 4) && f.hp[i] < f.hpMax[i] * 0.55
+          : heroes >= 2 && f.hp[i] < f.hpMax[i] * 0.35;
+        if (knobs.holdFast && shield && !rules.isProtected(s.id) && rules.holdFast) {
           if (rules.holdFast(team).ok) T.holdAt = ctx.tick;
         }
       }
@@ -738,10 +745,11 @@ export function createBots(ctx, content, opts = {}) {
       }
       if (bestB && bd < 60) { setTask(bestB, 'defend', bestB.lane, wave.x, wave.z, -1); stats.goals.waveDefend = (stats.goals.waveDefend || 0) + 1; }
     }
-    // R5 P5D fix: heroes go back to a creep push (cWave): one per creepsPer creeps, the whole team at a base
-    // building, nearest first. Not the heroes on the boss unless the base is hit.
+    // Hard leaves the rest of the team pushing when a single defender can
+    // clear the wave. A large base attack or an exposed Crownstone calls everyone.
     if (cWave && (!boss || cBase)) {
-      const want = cBase ? alive.length : Math.max(1, Math.min(alive.length - 1, Math.ceil(cCreeps / (knobs.creepsPer || 5))));
+      const all = cBase && (!knobs.siegeDefense || cCreeps >= 6 || cWave.type === 'crownstone');
+      const want = all ? alive.length : Math.max(1, Math.min(alive.length - 1, Math.ceil(cCreeps / (knobs.creepsPer || 5))));
       const byDist = T.sorted;
       byDist.length = 0;
       for (let k = 0; k < alive.length; k++) if (!alive[k].task || (cBase && alive[k].task.kind !== 'defend')) byDist.push(alive[k]);
@@ -982,11 +990,6 @@ export function createBots(ctx, content, opts = {}) {
     refreshHeroes();
     if (!bots.length) return out;
     stats.thinkTicks++;
-    // passive gold bonus by difficulty (from 0:15, like the base income)
-    if (rules && knobs.goldPct && rules.time() >= C.ECONOMY.gold.from) {
-      const add = C.ECONOMY.gold.perSecond * knobs.goldPct / 100 / TPS;
-      for (let k = 0; k < bots.length; k++) { const r = bots[k].rec; if (r.gold !== undefined) r.gold = Math.max(0, r.gold + add); }
-    }
     if (lanes && (lastTeam < 0 || tick - lastTeam >= TEAM_EVERY)) {
       lastTeam = tick;
       laneState();

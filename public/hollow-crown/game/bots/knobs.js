@@ -1,6 +1,6 @@
 // Difficulty knobs (research/gameplay.md 4.12, research/engine.md 11.2). Package G4, retuned in R4 (P4C).
 // think: ticks between hero thinks (30 Hz sim). reactMs: how long a new enemy hero must be seen before a
-// bot acts on it, 450 / 300 / 220 ms (P4C); react is the same in ticks. lastHit: chance a last hit is
+// bot acts on it, 1200 / 300 / 220 ms (P4C); react is the same in ticks. lastHit: chance a last hit is
 // timed right. lhReach: tiles past its attack range a bot walks for a last hit. aim: skill shot error as a
 // share of the lead distance plus a flat spread in tiles. gank, group: roam and team calls.
 // pushFrom: match time from which the team pushes as one; groupFrom: from then a team with group calls
@@ -28,13 +28,10 @@
 // power ratio under which a bot backs off; fightLH: chance a bot in a fight takes a ready last hit first;
 // gankHp, gankDepth, gankReach: a gank goes for a seen enemy hero under gankHp of its health, at most
 // gankDepth of the way down its lane, with allies within gankReach tiles.
-// R5 P5D fix (critic R5): creepDefend: heroes go back to a building that a creep wave of at least this
-// many (more than ours there) hits with no enemy hero, one per creepsPer creeps, the whole team at a base
-// building (0 or unset: off); only base buildings (gate, spires, Crownstone) unless creepLanes. dive: chance a pushing bot with an ally by it and no enemy hero near hits a
-// building that shoots it. pushHit: chance a pushing bot swings at the wave on a think (Easy holds back).
-// creepDefend and dive are off on every tier after the fix round: on lanes they made 5v5 matches run to
-// 10:00 (9 of 40), and at the base only they moved the series and idle results within noise (idle 57%
-// and 63%, Easy 43%, Hard 40%). The code stays for the next balance round.
+// creepDefend is the minimum size of a visible, unescorted wave to answer. Normal sends one
+// hero per two excess creeps through minute four, Hard one per five through minute six. At the
+// base Normal recalls everyone. With siegeDefense, Hard can keep pushing against small waves.
+// dive allows risky building attacks. pushHit controls how often a pushing hero swings at a wave.
 // R6 P6B (tiers by reaction time and target choice): Easy thinks every 20 ticks, reacts after 1.2 s, never
 // follows the team's focus, rarely casts, aims wide and does not dodge. Against Normal it won 9 of 30
 // (series seeds 1..15) where the R5 Easy won 16 of 30.
@@ -54,12 +51,14 @@ import { PRACTICE_KNOBS } from './practice-tier.js'; // R5 P5F: the guided pract
 const TPS = 30;
 const tier = (o) => Object.freeze({ ...o, react: o.reactMs * TPS / 1000 });
 export const KNOBS = Object.freeze({
+  // Easy spends more time in lane and overcommits to trades. It misses
+  // more chances to siege while its creeps are tanking a tower.
   easy: tier({
     name: 'easy', think: 20, reactMs: 1200, lastHit: 0.15, lhReach: 1, aimLead: 0.2, aimSpread: 3, gank: false, group: false,
-    pushFrom: 330, groupFrom: 330, pushOwn: 90, boss: true, bossTtk: 1.6, goldPct: -20, fightRatio: 1.35, retreatHp: 0.2,
-    holdFast: false, castChance: 0.1, laneTrade: 1, towerHits: 0.3, siege: 0, waveDefend: false,
+    pushFrom: 410, groupFrom: 410, pushOwn: 135, boss: true, bossTtk: 1, goldPct: -20, fightRatio: 1.05, retreatHp: 0.2,
+    holdFast: false, castChance: 0.1, laneTrade: 1.35, towerHits: 0.12, siege: 0, waveDefend: false,
     focus: 0, kite: 0, dodge: 0, initiate: false, campFarm: 0, clear: 0, denyNear: 0, pings: 0.3,
-    commit: 0.2, edge: 0.5, chase: 3, homeHp: 0.3, fleeRatio: 0.7, fightLH: 0, pushHit: 0.5,
+    commit: 0.3, edge: 0.5, chase: 5, homeHp: 0.3, fleeRatio: 0.55, fightLH: 0, pushHit: 0.25,
   }),
   normal: tier({
     name: 'normal', think: 7, reactMs: 300, lastHit: 0.8, lhReach: 3, aimLead: 0.8, aimSpread: 0.6, gank: true, group: true,
@@ -67,7 +66,7 @@ export const KNOBS = Object.freeze({
     holdFast: true, castChance: 0.8, laneTrade: 1, towerHits: 1, waveDefend: false,
     focus: 0.85, kite: 0.5, dodge: 0.5, initiate: true, campFarm: 18, clear: 0.6, denyNear: 10, pings: 0.8,
     commit: 0.4, edge: 1.5, chase: 9, homeHp: 0.22, fleeRatio: 0.55, gankHp: 1.01, gankDepth: 0.8, gankReach: 45, fightLH: 0,
-    creepDefend: 2, creepLanes: true, creepLanesUntil: 240, creepsPer: 2, dive: 0.6, siege: 0.9, // R6 P6B fix: on, see the note above
+    creepDefend: 2, creepLanes: true, creepLanesUntil: 240, creepsPer: 2, dive: 0.6, siege: 0.9,
   }),
   hard: tier({
     name: 'hard', think: 5, reactMs: 220, lastHit: 0.95, lhReach: 4.5, aimLead: 1, aimSpread: 0.25, gank: true, group: true,
@@ -75,7 +74,7 @@ export const KNOBS = Object.freeze({
     holdFast: true, castChance: 1, laneTrade: 1, towerHits: 1, waveDefend: false,
     focus: 1, kite: 1, dodge: 0.6, initiate: true, campFarm: 18, clear: 0.9, denyNear: 10, pings: 1,
     commit: 0.4, edge: 1.5, chase: 9, homeHp: 0.22, fleeRatio: 0.55, gankHp: 1.01, gankDepth: 0.55, gankReach: 30, fightLH: 1,
-    creepDefend: 2, creepLanes: true, creepLanesUntil: 240, creepsPer: 2, dive: 0.6, siege: 0.9, // R6 P6B fix: on, see the note above
+    creepDefend: 2, creepLanes: true, creepLanesUntil: 360, creepsPer: 5, siegeDefense: true, dive: 0.6, siege: 0.9,
   }),
   practice: tier(PRACTICE_KNOBS), // R5 P5F (practice tier only; not in DIFFICULTIES)
 });

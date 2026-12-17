@@ -1108,9 +1108,11 @@ The two sides SHALL be even: on the point-symmetric map, team 1's lane flow fiel
 
 #### Scenario: Normal and Hard heroes answer a creep push
 
-- GIVEN a Normal or Hard bot team before 4:00, and an enemy creep wave of at least 2 more creeps than ours at one of its buildings with no enemy hero there
+- GIVEN at least two more visible enemy creeps than friendly creeps at a damaged, vulnerable lane building with no visible enemy hero there, between 2:00 and 4:00
 - WHEN the team layer thinks (once a second)
-- THEN one hero for every 2 such creeps goes back to that building (the whole team at a base building at any time); Easy bots do not, and a pushing Normal or Hard bot hits a building that its creeps tank
+- THEN Normal assigns one available defender per two extra creeps and Hard assigns one per five, leaving other heroes free to push
+- AND Hard continues to cover those lane waves through minute six and can call the whole team back for a large base wave or an exposed Crownstone
+- AND Easy skips coordinated wave defence
 
 #### Scenario: An idle player's team does not win the probe
 
@@ -1450,7 +1452,7 @@ Hollow Crown SHALL keep the player's match and rebuild its graphics after the br
 
 #### Scenario: Playing for the late lead
 - **GIVEN** a wave at or after 8:30
-- **WHEN** the rules compare team net worth plus 350 per hero kill, using buildings to break a tie
+- **WHEN** the rules compare team net worth plus 600 per hero kill, using buildings to break a tie
 - **THEN** the leading team gets the surge and can attack the opposing Crownstone
 - **AND** tower and creep kills never inflate a team's hero kill counter
 
@@ -1569,3 +1571,29 @@ Combat SHALL apply modifiers to the effect before reporting the amount received.
 - **WHEN** its teammates are ahead of their share of the opposing team's worth
 - **THEN** they receive no extra gold, Ember Tithe or faster revival for that hero's missing income
 - **AND** the correction cannot reward the team ahead, alter the scoreboard or penalise a hero who has returned to base
+
+### Requirement: Fair difficulty and lane pressure
+The game SHALL differentiate bot difficulty through decisions without granting Hard extra damage, gold or vision. The existing Easy and practice income reductions SHALL apply only to passive gold paid to those bots.
+
+#### Scenario: A lane comes under threat
+- **WHEN** a visible attack threatens a friendly tower
+- **THEN** Hard can react more deliberately than Easy using the same defensive tools
+- **AND** a hidden attacker alone cannot reveal the attack to the bots
+
+#### Scenario: Passive gold at reduced difficulty
+- **WHEN** an Easy bot earns passive income
+- **THEN** it receives 80% of the normal amount and the recap counts the actual amount
+- **AND** a dead bot neither gains nor loses passive gold and its human teammate earns the normal rate
+
+#### Scenario: Playing for the objective
+- **WHEN** teams compete on either side in three or five player squads
+- **THEN** active play and coordinated sieges can establish a lead while comeback rewards leave room to recover
+- **AND** matches end by ten minutes with identical victory rules for both teams
+
+### Requirement: Passable gate and ramp surfaces
+The battlefield SHALL show an uninterrupted lane under the gate and continuous walkable slopes on both sides of the map.
+
+#### Scenario: Approaching the middle gate
+- **WHEN** a player steers past the Veilwood gate in portrait, landscape or desktop play
+- **THEN** the painted road remains visible under the arch, nearby ruins read as broken stone and walkable slopes have no staircase of cliff outlines
+- **AND** actual cliff faces, fog and the playable routes remain intact

@@ -40,3 +40,7 @@ Improve the playable field throughout the match. Focus on the river, the silhoue
 ## Gameplay audit
 
 Audit the complete match loop, from practice and drafting through combat, shopping, objectives, end conditions and replay. Improve control reliability, the information available for last hits, ability correctness and allied decisions. Use matched seeds to check progression and how much an active player contributes to winning.
+
+## Difficulty and battlefield readability
+
+Make Easy more forgiving and Hard more deliberate about sieges. Give players a clearer role in deciding matches. Remove the pale rectangles and stepped edges reported at the Veilwood middle gate.

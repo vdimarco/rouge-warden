@@ -273,7 +273,10 @@ void main() {
     // Ground blend: not on emissive ground (lava keeps its own cells) nor off the ground map (the apron).
     vec2 q = vWorld.xz * uGroundGrid.x;
     float grit = vNoise.x;
-    if (uGroundGrid.w > 0.5 && vCol.a < 0.01 && q.x >= 0.0 && q.y >= 0.0 && q.x < uGroundGrid.y && q.y < uGroundGrid.z) {
+    // Vertical plateau faces have their own stone ramp. Looking up the top
+    // material there would stretch a single strip of grass down the wall.
+    bool cliff = abs(n.y) < 0.1;
+    if (!cliff && uGroundGrid.w > 0.5 && vCol.a < 0.01 && q.x >= 0.0 && q.y >= 0.0 && q.x < uGroundGrid.y && q.y < uGroundGrid.z) {
       vec2 grain = texture(uGroundNoise, vWorld.xz / (BLEND_NOISE * 64.0)).rg;
       grit = grain.r;
       vec2 warp = (grain - 0.5) * 2.0 * BLEND_WARP;
@@ -293,7 +296,9 @@ void main() {
       // Stone, brick, clay or the black glass in Crownscar. Run the central
       // causeway along its diagonal and the two outer lanes along their axes.
       vec2 pos = vWorld.xz;
-      if (mat == 8u || (mat == 0u && abs(pos.x + pos.y - 128.0) < 12.0))
+      // Project the same worn stone courses down the sides of the plateau.
+      if (cliff) pos = vec2(pos.x + pos.y, -vWorld.y);
+      else if (mat == 8u || (mat == 0u && abs(pos.x + pos.y - 128.0) < 12.0))
         pos = vec2(pos.x - pos.y, pos.x + pos.y) * 0.70710678;
       col = pave(pos, mid, dark, high, vNoise.x, mat == 2u);
       if (mat == 2u) col = plaza(vWorld.xz - vec2(14.0, 114.0), col, false);
