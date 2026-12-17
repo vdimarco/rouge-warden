@@ -707,7 +707,7 @@ body.studio:not(.handheld) #onAir{top:50%;width:252px}
 }
 .handheld.studio .filling #scoreStrip{visibility:hidden}
 .handheld.studio #rollCue{inset:32px 10px 61px;height:auto}
-#rollCue strong{font:850 16px/1 system-ui}
+#rollCue strong{color:inherit;font:850 16px/1 system-ui}
 #rollCue div{display:flex;gap:4px;padding:0 6px}
 #rollCue i{height:5px;border-radius:2px;flex:1;background:#40545c}
 #rollCue i.lit{background:currentColor}
