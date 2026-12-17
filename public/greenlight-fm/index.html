@@ -117,7 +117,12 @@ body:not(.silk) footer{gap:clamp(10px,1.3vw,22px)}
 <div class="airHead"><strong id="airTitle"></strong><b id="airTally"></b></div>
 <div id="phrase" aria-label="Requested lights"><b></b><b></b><b></b><b></b></div>
 <div id="airReward"></div>
-<div id="scoreStrip" aria-hidden="true"><div id="chords"><b>Am</b><b>F</b><b>C</b><b>G</b></div><div id="steps"></div></div><div id="airTime"></div>
+<div id="scoreStrip" aria-hidden="true"><div id="chords"><b>Am</b><b>F</b><b>C</b><b>G</b></div><div id="steps"></div></div><div id="rollCue" hidden><strong id="rollText"></strong><div aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
+<div id="arrange" role="group" aria-label="Live arrangement">
+<button id="verse" title="Verse · V" aria-keyshortcuts="V">Verse<small id="verseCue"></small></button>
+<button id="chorus" title="Chorus · C" aria-keyshortcuts="C">Chorus<small id="chorusCue"></small></button>
+<button id="fill" title="Hold F for a drum fill. Release before beat one." aria-keyshortcuts="F"><span id="fillLabel">Fill</span><small id="fillCue">Hold</small></button>
+</div><div id="airTime"></div>
 </div>
 <div class="over" id="over" hidden><section><small id="result"></small><h2 id="msg"></h2><p id="desc"></p><div id="guide" hidden></div><div id="take" hidden><small>Your performance</small><audio id="listen" controls preload="metadata" aria-label="Play your performance"></audio><a id="download" download>Save song ↓</a></div><button id="again">Play again</button><button id="remix" hidden>Remix</button><button id="leave" hidden>End shift</button></section></div>
 </div>
@@ -147,8 +152,8 @@ body:not(.silk) footer{gap:clamp(10px,1.3vw,22px)}
 <dialog id="beats" class="sheet" aria-labelledby="beatTitle">
 <div class="flex"><div><small id="studioInfo">Advanced · 120 BPM</small><h2 id="beatTitle">Song studio</h2></div><button id="doneBeats">Done</button></div>
 <div id="channelPick" role="group" aria-label="Instruments"></div>
-<p class="touchIntro"><strong>Hold a pad to record on the beat.</strong> Slide left for low notes or right for high. Stack sounds with two fingers. Tap lights to clear traffic. Play 8 requests for gold.</p>
-<p class="keyIntro"><strong>Play with 1–4 or click the lights.</strong> Write a loop below or try a riff. Play 8 requests for gold. Press J to improvise without recording.</p>
+<p class="touchIntro"><strong>Hold pads and slide for pitch.</strong> Tap Chorus to build on your verse. Hold Fill and let go on “Release” for +100. Tap lights to clear traffic. Play 8 requests for gold.</p>
+<p class="keyIntro"><strong>Play with 1–4 or click the lights.</strong> Switch Verse (V) and Chorus (C) on the next bar. Hold F for a fill and let go on “Release” for +100.</p>
 <div id="beatGrid" role="group" aria-label="Beats"></div>
 <div class="flex tools"><button id="erase" aria-pressed="false">Erase</button><button id="demoMix">Try a riff</button><button id="clearLoop">Clear all</button></div>
 <div class="flex transport"><button id="monitor">Play loop</button><button id="runMix">Start shift</button></div>

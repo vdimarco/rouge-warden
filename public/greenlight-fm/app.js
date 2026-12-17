@@ -21,6 +21,11 @@ function effect(key,a,b,k,fast){
    const angle=tau*j/44,speed=50+(j%7)*22;
    fx.push({x:600,y:270,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,l:.7+j%4*.1,col:tracks[j%4]})
   }
+ }else if(key==='section'||key==='return'){
+  for(const [i,q] of townCross.entries())for(let j=0;j<12;j++){
+   const angle=tau*j/12;
+   fx.push({x:q.x+Math.cos(angle)*38,y:q.y+Math.sin(angle)*38,vx:Math.cos(angle)*95,vy:Math.sin(angle)*95,l:.38,col:key==='return'?gold:tracks[i]})
+  }
  }else if(key==='miss'){
   play(196,.08,.14,'triangle',0,130)
  }else if(key==='gold'){
@@ -76,7 +81,7 @@ function controls(){
    easy?'<p><strong>Listen.</strong> Start shift picks music. Each numbered button flips one light and switches to its track. Click the radio or press N for music alone.</p><p><strong>Watch.</strong> The gold ring marks a waiting queue. Click that light, its matching button or press Space to help it.</p><p><strong>Last 60 seconds.</strong> You get two automatic saves. After that, an 18-second red-light wait ends the shift. Press P to pause.</p>':
    (compact.matches?'<p><strong>Play a part.</strong> Hold a pad and slide left for low notes or right for high. Stack parts with two fingers. Play requested numbers in order, with any extra notes you like. Tap a street light to clear a queue without recording.</p>':
     '<p><strong>Play a part.</strong> Click a light or press 1–4 to record its instrument. The notes also control traffic. Follow the requests in order and add extra notes anywhere.</p>')+
-   '<p><strong>Mix.</strong> Rec snaps your part to the beat. Your loop plays the lights every 8 seconds. Switch to Jam to improvise without changing it. Edit song pauses the shift. N changes the drum backing.</p><p><strong>Go gold.</strong> Complete 8 of 11 requests and survive 90 seconds. Play on the beat for extra points. Each completed phrase doubles crossing points for four seconds.</p>';
+   '<p><strong>Mix.</strong> Rec snaps your part to the beat. Your loop plays the lights every 8 seconds. Switch to Jam to improvise without changing it. N changes the drum backing.</p><p><strong>Arrange.</strong> Verse and Chorus switch on the next bar. Chorus starts as a copy. Hold Fill for at least two beats and release on the cue for +100.</p><p><strong>Go gold.</strong> Complete 8 of 11 requests and survive 90 seconds. Play on the beat for extra points. Each completed phrase doubles crossing points for four seconds.</p>';
   if(compact.matches){
    $('guide').innerHTML=$('guide').innerHTML.replace('Or click corners, then the start. Esc cancels.', 'Or tap corners and finish at the first one. Tap Cancel stitch to start over.').replace('S slows moths for 5s. F mends the largest hole.', 'Tap Slow for five seconds of slower flight or Mend to fix the largest hole.').replace('Click the radio or press N','Tap the radio or the song title').replace('Click that light, its matching button or press Space to help it.', 'Tap the light, its matching pad or Flip.').replace('Press P to pause.', 'Tap the pause icon to take a break.').replace('Press 1–4 or click the lights.', 'Tap a pad or a light.').replace('N changes the drum backing.', 'Tap the song title to change the drum backing.')
   }
@@ -97,7 +102,7 @@ function controls(){
    if(mode==='end'&&state.end==='Rush hour cleared'){
     $('msg').textContent=a.completed===11?'Platinum record':a.completed>=8?'Gold record':a.completed>=4?'Silver record':'Bronze record'
    }
-   $('desc').textContent=a.completed+'/11 requests · '+a.perfectTotal+' on beat · Best streak '+a.best+
+   $('desc').textContent=a.completed+'/11 requests · '+a.perfectTotal+' on beat · Best streak '+a.best+(a.drops?' · '+a.drops+' perfect drop'+(a.drops===1?'':'s'):'')+
     (mode==='end'&&state.end.startsWith('Gridlock')?' · Flip a red queue before it fills.':a.completed<8?' · Get 8 for gold.':'')
   }
  }
@@ -120,7 +125,7 @@ function resize(){
   townLayout(document.querySelector('header').getBoundingClientRect().bottom,$('pads').getBoundingClientRect().top);
   // Anchor to the camera, so it stays between the two roads on short phones.
   airDisplay.style.top=tall?((camera.top+camera.zoom*270)/camera.h*100)+'%':'';
-  if(tall)document.body.style.setProperty('--hintY', (camera.top+camera.zoom*270+Math.min(82,camera.zoom*98))+'px');
+  if(tall)document.body.style.setProperty('--hintY', (camera.top+camera.zoom*270+(innerHeight<=680?88:102)*Math.max(1,Math.min(innerWidth/390,innerHeight/790)))+'px');
   ctx=cityLayer(arena);base=cityLayer(document.createElement('canvas'));
   if(camera)boardWidth=camera.zoom*W;
   cityArt(base);if(beats.open)renderBeats()
@@ -203,9 +208,9 @@ function render(){
    const id=state.redWait.indexOf(longest);
    toast='Flip '+(id+1)+' · '+Math.ceil(state.limit-longest)+'s to gridlock'
   }else if(a.noticeUntil>state.t)toast=a.notice;
-  else if(a.round===1&&state.t<3.1&&compact.matches)toast='Hold pads · Slide for pitch';
+  else if(!a.fill&&a.round===1&&state.t<3.1&&compact.matches)toast='Hold pads · Slide for pitch';
   else if(a.upcoming&&a.index===a.phrase.length&&compact.matches)toast=a.pickup?'Ready on beat one':'Next in '+Math.ceil((a.deadline-state.t)*2);
-  else if(a.round===1&&state.t>4&&state.t<6&&a.recording&&state.edits>0)toast='Loop restarts in '+Math.ceil(8-state.t)+'s'
+  else if(a.round===1&&state.t>4&&state.t<6&&!a.change&&!a.section&&!a.fill)toast='Try Chorus on the next bar'
  }
  set('toast',silk?'':toast);if(silk||!easy||mode!=='play')set('tip',silk?toast:'')
 }
@@ -295,7 +300,11 @@ loop.onpointerdown=e=>{
 };
 loop.oncontextmenu=e=>e.preventDefault();
 function guide(){
- if(mode==='guide'){mode=guideFrom;lastFrame=0;controls();return}
+ if(mode==='guide'){
+  if(guideFrom==='play'){mode='pause';begin()}
+  else{mode=guideFrom;lastFrame=0;controls()}
+  return
+ }
  if(mode==='play'&&state.end){finish();render()}
  guideFrom=mode;if(mode==='play')pause();mode='guide';controls()
 }
@@ -320,11 +329,16 @@ window.addEventListener('keydown',e=>{
  if(k==='escape'&&silk&&state.path.length){state.cancel();drag=null;pins=false;return}
  if(k==='p'||k==='escape')pause();
  if(!silk&&k==='n')nextSong();
- if(composing()&&k==='j'&&mode==='play')$('recordMode').click();
+ if(composing()&&mode==='play'){
+  if(k==='j')$('recordMode').click();
+  if(k==='v'||k==='c')cueSection(k==='v'?0:1);
+  if(k==='f')startFill('key')
+ }
  if(k===' '&&!silk&&easy&&mode==='play'){e.preventDefault();mainButton()}
  else if(k===' '&&e.target===document.body){e.preventDefault();$('go').click()}
  if(!silk&&'1234'.includes(k)&&k.length===1&&(mode==='play'||mode==='ready'))flip(+k-1)
 });
+window.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='f')endFill('key')});
 function interrupt(){
  if(mode==='play')pause();
  if(takeUrl)$('listen').pause();

@@ -677,3 +677,38 @@ body.studio:not(.handheld) #toast{top:auto;bottom:4%}
 }
 
 .handheld .keyIntro,body:not(.handheld) .touchIntro{display:none}
+
+/* Keep the transport over the plaza, away from the four junctions. */
+body.studio:not(.handheld) #onAir{top:50%;width:252px}
+#arrange{grid-column:1/-1;display:grid;grid-template-columns:1fr 1.12fr 1fr;gap:5px;margin-top:6px;pointer-events:auto}
+#arrange button{
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+ min-height:44px;min-width:0;padding:0 1px;border-radius:9px;background:#263f48;
+ color:#eefbfc;font:800 14px/1 system-ui;letter-spacing:-.4px;touch-action:none;
+ user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+#arrange small{display:block;color:inherit;font:750 10px/1 ui-monospace,monospace;letter-spacing:0;text-transform:uppercase;opacity:.85}
+#arrange [aria-pressed=true]{background:#80edcd;color:#0e292d}
+#arrange #chorus[aria-pressed=true]{background:#9fcfff;color:#0e263d}
+#arrange button.queued,#arrange #fill.release{background:#ffda81;color:#30220d;box-shadow:0 0 10px #ffcd7470}
+#arrange #fill{color:#ffdb95;background:#493929;border:1px solid #ffc16987}
+#arrange #fill.rolling:not(.release){background:#ff947e;color:#311813}
+@media(orientation:landscape){
+ .handheld.studio.running:not(.silk) #toast{top:calc(49% + 91px)}
+}
+@media(max-width:350px),(orientation:landscape) and (max-width:730px){
+ #arrange{gap:3px;margin-top:4px}
+ #arrange button{font-size:12px}
+ #arrange small{font-size:9px}
+}
+#rollCue{
+ position:absolute;inset:28px 10px auto;display:grid;gap:5px;align-content:center;
+ height:38px;background:#10282e;color:#ffcb94;text-align:center;border-radius:6px
+}
+.handheld.studio .filling #scoreStrip{visibility:hidden}
+.handheld.studio #rollCue{inset:32px 10px 61px;height:auto}
+#rollCue strong{font:850 16px/1 system-ui}
+#rollCue div{display:flex;gap:4px;padding:0 6px}
+#rollCue i{height:5px;border-radius:2px;flex:1;background:#40545c}
+#rollCue i.lit{background:currentColor}
+#rollCue.ready{color:#0b292e;background:#ffda81}
