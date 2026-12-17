@@ -99,7 +99,7 @@ const STUB_TITLE = { collector: 'COLLECTOR', shop: 'SHOP', scroll: 'STAT CHIP' }
 const MAX_STACK = 4;
 /** The compact layout: design size in units, and the view width (HUD units) under which it is used. */
 const CW = 320, CH = 170, NARROW_W = 470;
-const MAX_HITS = 32, HIT_VOL_DOWN = 10, HIT_VOL_UP = 11;
+const MAX_HITS = 32, HIT_VOL_DOWN = 10, HIT_VOL_UP = 11, HIT_HEAT_DOWN = 12, HIT_HEAT_UP = 13;
 /** A click on volume bar k (0..9) sets the volume to k + 1 (or 0, on the first bar when it is the only one lit). */
 const HIT_VOL_BAR = 40;
 const HELP_TOUCH = ['LEFT THUMB: move.  Up climbs, down + JUMP drops.', 'RIGHT THUMB: jump, roll, saber, shot, parry.'];
@@ -114,12 +114,20 @@ const COLD_KEYS = 'PRESS ANY KEY', COLD_TOUCH = 'TAP TO PLAY', TAGLINE = 'A CYBE
  * @param {object} ui ui/draw.js createUi(...)
  * @param {{onStart?:Function, onResume?:Function, onRestart?:Function, onTitle?:Function,
  *          onVolume?:(v:number)=>void, onQuality?:(name:string)=>void, bindings?:object,
- *          keyTarget?:object, pauseKey?:boolean, touch?:boolean}} [opts]
+ *          keyTarget?:object, pauseKey?:boolean, touch?:boolean,
+ *          heat?:{max:()=>number, get:()=>number, set:(n:number)=>void}}} [opts]
+ *        heat (jam build): once a heat is unlocked, the title's START RUN shows it and LEFT / RIGHT change it.
  * @returns {Menus}
  */
 export function createMenus(font, input, save, ui, opts) {
   const o = opts || {};
   const rows = controlRows(o.bindings);
+  // Jam build: the heat the next run starts at, once one is open. Made once (draw makes no strings): the compact
+  // START RUN button's label, and the wide title's two lines under its items (the heat, the rule it adds).
+  const HEAT_LABELS = [], HEAT_LINES = [], HEAT_RULE = ['NO RULES', 'HEAVY HANDS', '+ IRON SKIN', '+ RUSHED BOSSES', '+ NO MEDKITS', '+ GLASS CORE'];
+  for (let h = 0; h <= 5; h++) { HEAT_LABELS.push('START RUN  < HEAT ' + h + ' >'); HEAT_LINES.push('< HEAT ' + h + ' >'); }
+  const heatOn = () => !!(o.heat && (o.heat.max() | 0) > 0);
+  const heatNow = () => Math.max(0, Math.min(5, o.heat.get() | 0));
   const stack = new Array(MAX_STACK).fill('');
   const cursors = new Int8Array(MAX_STACK);
   let depth = 0, frame = 0, enterLatch = 0;
@@ -218,6 +226,10 @@ export function createMenus(font, input, save, ui, opts) {
       const code = hits[o5 + 4];
       if (name === 'lessons') lessonResult(o.lessons.press(code));
       else if (code === HIT_VOL_DOWN || code === HIT_VOL_UP) { cursors[d] = 0; changeValue(0, code === HIT_VOL_UP ? 1 : -1); }
+      else if ((code === HIT_HEAT_DOWN || code === HIT_HEAT_UP) && heatOn()) {
+        const h = heatNow(), to = code === HIT_HEAT_UP ? Math.min(o.heat.max() | 0, h + 1) : Math.max(0, h - 1);
+        cursors[d] = 0; if (to !== h) { o.heat.set(to); cue.move(); }
+      }
       else if (name === 'options' && code >= HIT_VOL_BAR && code < HIT_VOL_BAR + 10) {
         const k = code - HIT_VOL_BAR, want = k === 0 && volume === 1 ? 0 : k + 1;
         cursors[d] = 0; changeValue(0, want - volume);
@@ -270,7 +282,7 @@ export function createMenus(font, input, save, ui, opts) {
     cStat('ROOMS CLEARED', 18, y + 28, st.rooms, COL.white, 1);
     cStat('BITS', 166, y, st.bits, COL.yellow, 1);
     cStat('NEURAL CELLS BANKED', 166, y + 14, st.cells, COL.cyan, 1);
-    cStat('SEED', 166, y + 28, st.seed, COL.dim, 1);
+    if (st.heat > 0) cStat('HEAT', 166, y + 28, st.heat, COL.orange, 1); else cStat('SEED', 166, y + 28, st.seed, COL.dim, 1);
   }
 
   function compactTitle() {
@@ -286,7 +298,7 @@ export function createMenus(font, input, save, ui, opts) {
     ui.icon(ICON.PORTRAIT0 + ((frame >> 3) & 3), ox + 18 * mu, oy + 62 * mu, 2 * mu, 0xffffff, 1);
     ui.frame(ox + 16 * mu, oy + 60 * mu, 56 * mu, 56 * mu, 4 * mu, mu, COL.line, 1);
     const cur = cursors[depth - 1];
-    button(SCREENS.title[0], 86, 52, 148, 32, 0, cur === 0);
+    button(heatOn() ? HEAT_LABELS[heatNow()] : SCREENS.title[0], 86, 52, 148, 32, 0, cur === 0);
     button(SCREENS.title[1], 86, 90, 148, 32, 1, cur === 1);
     const help = isTouch() ? HELP_TOUCH : HELP_KEYS;
     cText(help[0], CW / 2, 136, COL.dim, 0, 1);
@@ -347,7 +359,7 @@ export function createMenus(font, input, save, ui, opts) {
     compactBegin(0.8);
     const nb = Math.min(3, menus.ending.length);
     cPanel('RUN COMPLETE', COL.cyan, 8, 3, 304, 165);
-    cText('THE FOREMAN IS DOWN.', CW / 2, 27, COL.dim, 0, 1);
+    cText(menus.winLine || 'THE FOREMAN IS DOWN.', CW / 2, 27, COL.dim, 0, 1);
     endingBeats(ticks, ox + 14 * mu, oy + 38 * mu, 292 * mu, mu, 20);
     cStats(nb ? 40 + nb * 20 : 56);
     const ready = ticks > 45;
@@ -432,7 +444,14 @@ export function createMenus(font, input, save, ui, opts) {
     const mx = L + Math.round(W * (narrow ? 0.06 : 0.1));
     ui.icon(ICON.PORTRAIT0 + ((frame >> 3) & 3), mx - 6 * u, top, 2 * u, 0xffffff, 1);
     ui.frame(mx - 8 * u, top - 2 * u, 56 * u, 56 * u, 4 * u, 2 * u, COL.line, 1);
-    drawItems('title', mx, top + 66 * u, u, narrow ? u : Math.max(2, u));   // the items stay left of the controls panel at any unit
+    const iy = drawItems('title', mx, top + 66 * u, u, narrow ? u : Math.max(2, u));   // the items stay left of the controls panel at any unit
+    if (heatOn()) {                                // jam build: LEFT / RIGHT on START RUN change it
+      const h = heatNow(), sel = cursors[depth - 1] === 0;
+      ui.text(HEAT_LINES[h], mx, iy + 6 * u, sel ? COL.orange : COL.dim, 0, u);
+      addHitPx(mx - 4 * u, iy + 2 * u, 16 * u, 14 * u, HIT_HEAT_DOWN);           // a click on < or > changes it too
+      addHitPx(mx + 46 * u, iy + 2 * u, 18 * u, 14 * u, HIT_HEAT_UP);
+      ui.text(HEAT_RULE[h], mx, iy + 16 * u, COL.dim, 0, u);
+    }
     const cx = narrow ? L + Math.round(W * 0.42) : L + Math.round(W * 0.42);
     drawControls(cx, top - 2 * u, R - Math.round(W * 0.05) - cx, u);
     footer(u);
@@ -467,7 +486,7 @@ export function createMenus(font, input, save, ui, opts) {
     const nb = Math.min(3, menus.ending.length), w = 300 * u, h = (192 + nb * 22) * u;
     const y = drawPanel('RUN COMPLETE', COL.cyan, w, h, u, 2);
     const x = ((ui.left + ui.right - w) >> 1) + 24 * u, cw = w - 48 * u;
-    center('THE FOREMAN IS DOWN.',(ui.left + ui.right) / 2, y + 45 * u, COL.dim, 0, u);
+    center(menus.winLine || 'THE FOREMAN IS DOWN.', (ui.left + ui.right) / 2, y + 45 * u, COL.dim, 0, u);
     endingBeats(ticks, x - 12 * u, y + 60 * u, cw + 24 * u, u);
     const ry = drawStats(x, y + (62 + nb * 22) * u, cw, u);
     const ready = ticks > 45, by = ry + 24 * u, bw = 210 * u, bx = (ui.left + ui.right - bw) >> 1;
@@ -487,7 +506,9 @@ export function createMenus(font, input, save, ui, opts) {
     ry += 14 * u; statRow('ROOMS CLEARED', x, ry, cw, u); ui.number(st.rooms, rx - font.numberWidth(st.rooms, 0, u, 1), ry, COL.white, 0, u, 1);
     ry += 14 * u; statRow('BITS', x, ry, cw, u); ui.number(st.bits, rx - font.numberWidth(st.bits, 0, u, 1), ry, COL.yellow, 0, u, 1);
     ry += 14 * u; statRow('NEURAL CELLS BANKED', x, ry, cw, u); ui.number(st.cells, rx - font.numberWidth(st.cells, 0, u, 1), ry, COL.cyan, 0, u, 1);
-    ry += 14 * u; statRow('SEED', x, ry, cw, u); ui.number(st.seed, rx - font.numberWidth(st.seed, 0, u, 1), ry, COL.dim, 0, u, 1);
+    ry += 14 * u;
+    if (st.heat > 0) { statRow('HEAT', x, ry, cw, u); ui.number(st.heat, rx - font.numberWidth(st.heat, 0, u, 1), ry, COL.orange, 0, u, 1); }
+    else { statRow('SEED', x, ry, cw, u); ui.number(st.seed, rx - font.numberWidth(st.seed, 0, u, 1), ry, COL.dim, 0, u, 1); }
     return ry;
   }
 
@@ -511,8 +532,10 @@ export function createMenus(font, input, save, ui, opts) {
   const menus = {
     /** Lane STORY: the death screen's line ([l1, l2] or null), the title's sub line ('' = default), the ending beats. */
     deathLine: null, subline: '', ending: [],
-    /** Numbers for the death screen. Set the fields; the object is never replaced. */
-    stats: { timeTicks: 0, kills: 0, rooms: 0, bits: 0, cells: 0, seed: 0 },
+    /** Jam build: the line under RUN COMPLETE ('' = THE FOREMAN IS DOWN.). */
+    winLine: '',
+    /** Numbers for the death screen. Set the fields; the object is never replaced. heat > 0 shows HEAT in place of SEED. */
+    stats: { timeTicks: 0, kills: 0, rooms: 0, bits: 0, cells: 0, seed: 0, heat: 0 },
     /** Name of the open screen, '' when none. */
     get active() { return depth > 0 ? stack[depth - 1] : ''; },
     /** True while the title is up: the HUD should not be drawn under it. */
@@ -601,6 +624,11 @@ export function createMenus(font, input, save, ui, opts) {
       if (name !== 'codex' && input.pressed(ACTION.UP)) { cursors[d] = (cursors[d] + n - 1) % n; eat(ACTION.UP); if (n > 1) cue.move(); }
       if (name !== 'codex' && input.pressed(ACTION.DOWN)) { cursors[d] = (cursors[d] + 1) % n; eat(ACTION.DOWN); if (n > 1) cue.move(); }
       if (name === 'map' && input.pressed(ACTION.MAP)) { eat(ACTION.MAP); enterLatch = 0; back(); return depth > 0; }
+      if (name === 'title' && cursors[d] === 0 && o.heat && (o.heat.max() | 0) > 0) {
+        const h = o.heat.get() | 0, max = o.heat.max() | 0;
+        if (input.pressed(ACTION.LEFT)) { eat(ACTION.LEFT); if (h > 0) { o.heat.set(h - 1); cue.move(); } }
+        if (input.pressed(ACTION.RIGHT)) { eat(ACTION.RIGHT); if (h < max) { o.heat.set(h + 1); cue.move(); } }
+      }
       if (name === 'options') {
         if (input.pressed(ACTION.LEFT)) { changeValue(cursors[d], -1); eat(ACTION.LEFT); }
         if (input.pressed(ACTION.RIGHT)) { changeValue(cursors[d], 1); eat(ACTION.RIGHT); }

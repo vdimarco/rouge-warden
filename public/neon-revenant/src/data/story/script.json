@@ -1,4 +1,4 @@
-{"source":"docs/STORY_BIBLE.md (tools/story/extract.mjs)","count":300,"lines":[{"id":"TITLE.0","when":"wins=0","lines":["A CYBERPUNK ROGUELIKE.","THE CITY REMEMBERS YOU."]},
+{"source":"docs/STORY_BIBLE.md (tools/story/extract.mjs)","count":310,"lines":[{"id":"TITLE.0","when":"wins=0","lines":["A CYBERPUNK ROGUELIKE.","THE CITY REMEMBERS YOU."]},
 {"id":"TITLE.W1","when":"wins>=1","lines":["06:10. THE RAIN CAME BACK."]},
 {"id":"TITLE.W3","when":"wins>=3","lines":["IT RAINS LESS IN HALCYON NOW."]},
 {"id":"START.FIRST","when":"runs=1, once","lines":["NINE YEARS TO GET YOU LIT.","GO ON, THEN. UP."]},
@@ -297,4 +297,14 @@
 {"id":"CODEX.NUNES","when":"met foreman","lines":["LEANDRO NUNES. SIGNED FOR ALL 38.","THEY ARE THE PRESSES. HE IS THE CRANE."]},
 {"id":"CODEX.PIM","when":"met pim","lines":["PIM ARAK, 14. SELLS YOUR OLD GEAR.","SAVING 9,000 BITS FOR A SISTER."]},
 {"id":"CODEX.DESSA","when":"frag:4","lines":["DESSA ARAK. YOUR ROPE PARTNER.","CHECKED YOUR CARABINER TWICE."]},
-{"id":"CODEX.RUI","when":"after SAFE.NAME","lines":["RUI QUIST. RIGGER, ROW 40, NIGHT","CREW. HALF OF YOU IS UPSTAIRS."]}]}
+{"id":"CODEX.RUI","when":"after SAFE.NAME","lines":["RUI QUIST. RIGGER, ROW 40, NIGHT","CREW. HALF OF YOU IS UPSTAIRS."]},
+{"id":"BODYNEAR.FIRST","when":"once","lines":["YOUR LAST BODY IS DOWN HERE,","OFF THE MAIN ROAD. IT KEPT YOUR KIT."]},
+{"id":"BODYNEAR.1","when":"pool","lines":["YOUR OLD BODY IS IN HERE","SOMEWHERE. VISIT IF YOU LIKE."]},
+{"id":"BODYNEAR.2","when":"pool","lines":["THE LAST ONE NEVER LEFT. IT'S","WAITING OFF THE ROAD."]},
+{"id":"BODY.FIRST","when":"once","lines":["THAT'S YOU. WAS YOU. IT FIGHTS","THE WAY YOU DID. TAKE YOUR KIT BACK."]},
+{"id":"BODY.1","when":"pool","lines":["SAME BODY. SAME BAD HABITS.","PUNISH THEM."]},
+{"id":"BODY.2","when":"pool","lines":["IT REMEMBERS HOW YOU SWING.","SWING BETTER."]},
+{"id":"BODY.3","when":"pool","lines":["DON'T WAVE. IT WON'T WAVE BACK."]},
+{"id":"BODYWIN.FIRST","when":"once","lines":["THERE. IT CAN REST NOW.","YOU CAN'T. KEEP MOVING."]},
+{"id":"BODYWIN.1","when":"pool","lines":["ONE LESS OF YOU DOWN HERE."]},
+{"id":"BODYWIN.2","when":"pool","lines":["TAKE IT. IT WAS YOURS ANYWAY."]}]}

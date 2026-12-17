@@ -415,7 +415,9 @@ export function createEnemyView(ai, deps) {
      * @param {{[name:string]: object}|null} clipJsons by clip name (idle, walk, windup, attack, hurt, death)
      */
     addType(def, rigJson, clipJsons) {
-      const t = { def, rig: null, clips: null, handle: -1, placeholder: true, pool: [], warnings: [], aimBone: -1, aimSub: [] };
+      const t = { def, rig: null, clips: null, handle: -1, placeholder: true, pool: [], warnings: [], aimBone: -1, aimSub: [],
+        // look.ghost: every part takes this ramp and glows a little (your last body). The wind-up and hit cues still win.
+        ghost: def.look && def.look.ghost ? rampOf(def.look.ghost, 0) : 0 };
       if (rigJson && clipJsons && clipJsons.idle) {
         try {
           const rig = loadRig(rigJson);
@@ -517,6 +519,7 @@ export function createEnemyView(ai, deps) {
             else em = Math.round(WINDUP_EMISSIVE_SOFT * u);
           }
         } else if (ai.elite[i]) em = ai.enraged[i] ? 22 : 10;
+        if (t.ghost && swap === 0) { swap = t.ghost; em = Math.max(em, 4 + Math.round(3 * (1 + Math.sin(age[i] * 4)))); }
         const shade = dead ? -2 : lift;
         let bones;
         if (anim[i]) {

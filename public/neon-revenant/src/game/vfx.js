@@ -134,7 +134,9 @@ export function createVfx(opts) {
   };
   // version starts from the seed so two vfx objects rarely share a number; fxdraw also compares
   // the rain object itself before it skips the column upload (round-2 code finding 3).
-  const rain = { amount: 0, heights: /** @type {Uint16Array|null} */ (null), version: (rs[0] & 0xffff) << 8 };
+  // clock: ticks the rain has fallen (-1: follow the frame tick). ice 0..1: frozen rain (game/frozenrain.js), the drops
+  // hang where they are and turn bright. main.js moves the clock and sets ice.
+  const rain = { amount: 0, heights: /** @type {Uint16Array|null} */ (null), version: (rs[0] & 0xffff) << 8, clock: -1, ice: 0 };
   const entityFlash = new Float32Array(256);     // ticks left, by entity id & 255
   let tick = 0, glitchPhase = 0;
 
