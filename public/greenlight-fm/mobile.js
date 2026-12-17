@@ -133,7 +133,8 @@ function renderBeats(){
  const occupied=state.pattern.some(row=>row.some(v=>v!==null));
  $('demoMix').disabled=occupied&&riffIndex<0;
  set('demoMix',riffIndex<0?'Try a riff':'Next riff');
- set('studioInfo',riffIndex<0?'Advanced · 120 BPM':songs[riffIndex].name+' · 120 BPM');
+ set('studioInfo',(state.air.section?'Chorus':'Verse')+' · '+(riffIndex<0?'120 BPM':songs[riffIndex].name));
+ set('clearLoop',state.air.section?'Clear chorus':'Clear verse');
  $('erase').setAttribute('aria-pressed',String(eraser))
 }
 function writeBeat(i,j,remove=false){
@@ -169,8 +170,10 @@ function openComposer(){
 }
 $('editBeats').onclick=openComposer;
 $('remix').onclick=()=>{
- const pattern=state.pattern,track=song;
- seed++;init();state.pattern=pattern;song=track;panelKey=null;render();openComposer();$('monitor').click()
+ const {sections,section}=state.air,track=song;
+ seed++;init();
+ Object.assign(state.air,{sections,section});
+ state.pattern=sections[section];song=track;panelKey=null;render();openComposer();$('monitor').click()
 };
 $('doneBeats').onclick=()=>closeSheet(beats);
 $('runMix').onclick=()=>{closeSheet(beats,false);begin()};

@@ -96,21 +96,49 @@ function groove(i,preview=false,offset=0){
  const hit=(f,v,d,type='sine',lag=0,end=0,p=0)=>tone(f,v,d,type,offset+lag,end,p,preview,true);
  const note=songs[track].lead[i%16],chord=harmony[b];
  const key=(j,v,d,lag=0,type='sine')=>hit(hz(root+12+chord[j]),v,d,type,lag,0,(j-1.5)*.25);
- if(beat%2===0||track===1)hit(157,.26,.22,'sine',0,42);
- if(beat%2){hit(168,.092,.14,'triangle',0,95);hit(1700,track===2?.035:.074,.16,'noise')}
- hit(6100,track===2?.02:.046,.067,'noise',track===2?.29:.25,0,.22);
- if(track===1||track===3)hit(7200,.026,.05,'noise',.125,0,-.26);
- if(!silk&&!easy&&!rush){
-  playParts(state.pattern,i,preview,offset);
+ const studio=composing(),fill=studio&&!preview&&state.air.fill;
+ const chorus=studio&&(preview?state.air.section:state.sectionAt(i))===1;
+ const rolling=fill&&i>=fill.start&&i<fill.end;
+ // Pull the kick out under the roll, keeping every pad and the traffic live.
+ if(rolling){
+  const age=i-fill.start,count=age<1?2:age<3?4:8;
+  for(let n=0;n<count;n++){
+   const lag=.5*n/count,pan=n%2?.22:-.22;
+   const lift=Math.min(4,age+n/count);
+   hit(145+lift*38,.09,.115,'triangle',lag,98+lift*24,pan);
+   hit(1100+lift*290,n%2?.046:.074,.093,'noise',lag,0,pan)
+  }
+ }else{
+  if(studio&&!preview&&(i===fill?.end||i===state.air.lastReturn)){
+   hit(184,.28,.42,'sine',0,38);
+   hit(3300,.115,.19,'noise');
+   for(let n=0;n<3;n++)hit(hz(root+24+chord[n]),.079,.68,'triangle',n*.025,0,(n-1)*.45)
+  }
+  if(beat%2===0||track===1||chorus)hit(157,.26,.22,'sine',0,42);
+  if(beat%2){hit(168,.092,.14,'triangle',0,95);hit(1700,track===2?.035:.074,.16,'noise')}
+  hit(6100,track===2?.02:.046,.067,'noise',track===2?.29:.25,0,.22);
+  if(track===1||track===3)hit(7200,.026,.05,'noise',.125,0,-.26);
+ }
+ if(studio){
+  const score=preview?state.pattern:state.scoreAt(i);
+  playParts(score,i,preview,offset);
+  if(chorus&&!rolling){
+   // Answer the player's highest voice between beats, over a moving bass.
+   const lane=score.findLastIndex(row=>row[i%16]!==null);
+   const pitch=lane<0?root+24+chord[beat%3]:partPitch(lane,i,score[lane][i%16])+[24,12,0,-12][lane];
+   hit(hz(root+(beat===3?7:0)),.16,.29,'triangle',.25);
+   hit(hz(pitch),.094,.26,'triangle',.25,0,beat%2?.32:-.32);
+   hit(5800,.03,.09,'noise',.375)
+  }
   // Leave space for the player. Successful requests echo their own voicing.
   if(!beat){
    hit(hz(root),.069,1.3,'sine');
    key(1,.036,1.5);key(2,.035,1.45,.02)
   }
   if(!preview&&state.air.dropUntil>state.t){
-   const row=state.pattern.findLastIndex(r=>r[i%16]!==null);
+   const row=score.findLastIndex(r=>r[i%16]!==null);
    if(row>=0){
-    const pitch=partPitch(row,i,state.pattern[row][i%16]);
+    const pitch=partPitch(row,i,score[row][i%16]);
     hit(hz(pitch+(row<2?12:-12)),.07,.33,'sine',.25,0,.23)
    }
    hit(6600,.031,.09,'noise',.375)

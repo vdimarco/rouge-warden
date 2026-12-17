@@ -25,7 +25,11 @@ async function layout(width,height){
  const metrics=await page.evaluate(()=>{
   const box=document.querySelector('#onAir').getBoundingClientRect();
   const lights=townCross.map(({x,y})=>[camera.left+x*camera.zoom,camera.top+y*camera.zoom]);
-  const clear=lights.every(([x,y])=>x<box.left-24||x>box.right+24||y<box.top-24||y>box.bottom+24);
+  const controls=[...document.querySelectorAll('#arrange button')].every(b=>{
+   const r=b.getBoundingClientRect();
+   return r.width>=44&&r.height>=44&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+  });
+  const clear=controls&&lights.every(([x,y])=>x<box.left-24||x>box.right+24||y<box.top-24||y>box.bottom+24);
   return {clear,lights,pads:[...document.querySelectorAll('#pads button')].map(b=>{
    const r=b.getBoundingClientRect();
    return r.width>=44&&r.height>=44&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth+1;
@@ -109,8 +113,58 @@ async function instrument(){
  console.log('PASS song replay, download and remix');
  console.log('PASS multi-touch recording, slide, Jam, repeat, editor and resume')
 }
+async function arrange(){
+ const page=await open(390,844);
+ await page.tap('#demoMix');
+ await page.tap('#runMix');
+ const section=async()=>page.evaluate(()=>state.air.section);
+ const notes=async()=>page.evaluate(()=>state.pattern);
+ const verse=await notes();
+ const cdp=await page.context().newCDPSession(page);
+ const pos=async(id,n)=>{
+  const b=await page.locator(id).boundingBox();
+  return {x:b.x+b.width/2,y:b.y+b.height/2,id:n}
+ };
+ const touch=(type,...touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+ const fill=await pos('#fill',1),chorus=await pos('#chorus',2);
+ await page.waitForFunction(()=>state.t>.15);
+ await touch('touchStart',fill);
+ await touch('touchStart',fill,chorus);
+ await touch('touchEnd',chorus);
+ await page.waitForFunction(()=>state.air.change?.to===1&&state.air.fill?.end===Infinity,null,{timeout:1500});
+ await shot(page,'build');
+ await page.waitForSelector('#rollCue.ready',{timeout:3500});
+ await touch('touchEnd');
+ await page.waitForFunction(()=>state.air.drops===1,null,{timeout:2400});
+ assert.equal(await section(),1);
+ assert.deepEqual(await notes(),verse);
+ await shot(page,'downbeat');
+ await page.tap('#editBeats');
+ await page.tap('#clearLoop');
+ await page.tap('#beatGrid button:nth-child(3)');
+ const hook=await notes();
+ assert.notDeepEqual(verse,hook);
+ await page.tap('#runMix');
+ await page.tap('#verse');
+ await page.waitForFunction(()=>state.air.section===0);
+ assert.deepEqual(await notes(),verse);
+ await page.keyboard.press('c');
+ await page.waitForFunction(()=>state.air.section===1);
+ assert.deepEqual(await notes(),hook);
+ await page.keyboard.down('f');
+ await page.waitForFunction(()=>!!state.air.fill);
+ await page.tap('#pause');
+ await page.keyboard.up('f');
+ assert.deepEqual(await page.evaluate(()=>[state.air.fill,state.air.drops]),[null,1]);
+ await page.tap('#leave');
+ await page.tap('#remix');
+ assert.deepEqual(await page.evaluate(()=>state.air.sections),[verse,hook]);
+ await page.close();
+ console.log('PASS held fill with second-finger chorus cue, downbeat bonus, keyboard, pause, section editing and remix')
+}
 try{
- if(process.env.ONLY!=='music')for(const size of [[390,844],[320,568],[360,640],[430,932],[844,390],[667,375]])await layout(...size);
- if(process.env.ONLY!=='layout')await instrument();
+ if(!process.env.ONLY||process.env.ONLY==='layout')for(const size of [[390,844],[320,568],[360,640],[430,932],[844,390],[667,375]])await layout(...size);
+ if(!process.env.ONLY||process.env.ONLY==='music')await instrument();
+ if(!process.env.ONLY||process.env.ONLY==='arrange')await arrange();
  assert.deepEqual(errors,[])
 }finally{await browser.close()}
