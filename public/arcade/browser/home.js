@@ -163,7 +163,7 @@ import { itinerary } from './routes.js';
       caption = document.createElement('span');
     button.type = 'button';
     button.dataset.id = g.id;
-    button.title = g.title;
+    if (small) button.title = g.title;
     button.setAttribute('aria-label', g.title);
     img.alt = '';
     img.decoding = 'async';
@@ -186,7 +186,19 @@ import { itinerary } from './routes.js';
     return button;
   }
   for (const g of games) {
-    badges.set(g.id, tile(g, false));
+    const card = document.createElement('div');
+    const preview = tile(g, false);
+    const description = document.createElement('p');
+    description.id = 'about-' + g.id;
+    description.textContent = g.caption;
+    preview.setAttribute('aria-describedby', description.id);
+    const play = document.createElement('a');
+    play.href = g.url;
+    play.textContent = '▶ Play';
+    play.setAttribute('aria-label', 'Play ' + g.title);
+    play.addEventListener('click', () => recordLaunch(g.id));
+    card.append(preview, description, play);
+    badges.set(g.id, card);
     thumbs.set(g.id, tile(g, true));
   }
   for (const group of new Set(games.map((g) => g.group))) category.add(new Option(group, group));
@@ -522,7 +534,7 @@ import { itinerary } from './routes.js';
     for (const [id, b] of thumbs) {
       b.setAttribute('aria-pressed', String(id === g.id));
       b.tabIndex = id === g.id ? 0 : -1;
-      badges.get(id).setAttribute('aria-current', String(id === g.id));
+      badges.get(id).firstElementChild.setAttribute('aria-current', String(id === g.id));
     }
     fit();
     scrollToChoice(instant);
@@ -762,7 +774,6 @@ import { itinerary } from './routes.js';
       group = category.value;
     const matches = games.filter((g) => {
       if (group && g.group !== group) return false;
-      if (!words.length && !group && g.lab) return false;
       const terms = clean(
         [g.title, g.sub, g.caption, g.group, g.id, g.id === 'fish' ? 'fishing' : ''].join(' '),
       );
@@ -776,7 +787,7 @@ import { itinerary } from './routes.js';
   function directory(focus = false) {
     strip(false);
     snap(current, true);
-    category.value = filter;
+    category.value = '';
     search.value = '';
     results();
     library.showModal();
@@ -803,7 +814,7 @@ import { itinerary } from './routes.js';
   search.onkeydown = (e) => {
     if (e.key === 'Enter' && titles.firstChild) {
       e.preventDefault();
-      titles.firstChild.click();
+      titles.firstChild.querySelector('button').click();
     }
   };
   $('#prev').onclick = () => move(-1);
@@ -879,11 +890,14 @@ import { itinerary } from './routes.js';
       e.preventDefault();
       return;
     }
-    try {
-      sessionStorage.setItem('arcade.last', current.id);
-    } catch {}
-    window.GameSwitch.record(current.id);
+    recordLaunch(current.id);
   });
+  function recordLaunch(id) {
+    try {
+      sessionStorage.setItem('arcade.last', id);
+    } catch {}
+    window.GameSwitch.record(id);
+  }
   stage.addEventListener('pointerdown', (e) => {
     swiped = 0;
     down =

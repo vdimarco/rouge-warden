@@ -734,6 +734,39 @@ h2 {
   gap: 1.7vw 1.25vw;
   font-size: clamp(15px, 1.32vw, 28px);
 }
+#titles > div {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#titles a {
+  color: var(--gold);
+  align-self: flex-start;
+  min-width: 44px;
+  margin-top: auto;
+}
+#titles a:hover { text-decoration: underline; }
+#titles p {
+  margin: 0;
+  padding: 0.35em 0.1em;
+  font: 500 clamp(14px, 1.1vw, 22px)/1.35 system-ui, sans-serif;
+  color: var(--cream);
+  pointer-events: none;
+}
+@media (hover: hover) and (min-width: 1050px) {
+  #titles p {
+    position: absolute;
+    inset: 0 0 auto;
+    padding: 0.65em;
+    background: #070c2bf5;
+    border-radius: 8px;
+    opacity: 0;
+    z-index: 1;
+  }
+  #titles button:hover + p,
+  #titles button:focus-visible + p { opacity: 1; }
+}
 #titles button {
   display: flex;
   flex-direction: column;
