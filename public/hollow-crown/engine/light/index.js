@@ -92,7 +92,7 @@ export function createLighting(gl, renderer, opts = {}) {
   const u = {
     invViewProj: inv, shadowMat: null, sunDir: new Float32Array(3), keyColor: new Float32Array(3), keyIntensity: 1,
     sky: new Float32Array(3), ground: new Float32Array(3), shadowTint: new Float32Array(3), haze: new Float32Array(3),
-    viewDir: new Float32Array(3), ink: new Float32Array(INK), ambient: 0.6, pool: 1.3, hazeAmount: 0.12,
+    viewDir: new Float32Array(3), ink: new Float32Array(INK), ambient: 0.6, pool: 1.3, dusk: 0, hazeAmount: 0.12,
     shadowOn: 1, shadowTexel: 0, shadowSize: 2048, shadowDither: 0, grainWidth: 1, fogOn: 0, lightsOn: 1,
     lowW: 1, lowH: 1, fogScale: [1 / 128, 1 / 128], origin: [0, 0], tilesX: 1, clouds: null, cloudDim: 0, grade: [0, 1, 0.5, 1], actor: [0, 0],
   };
@@ -237,6 +237,7 @@ export function createLighting(gl, renderer, opts = {}) {
       u.hazeAmount = sun.hazeAmount;
       moodGrade(sun, u.grade);
       const wd = Math.min(1, Math.max(0, sun.dusk || 0)), wn = Math.min(1, Math.max(0, sun.night || 0));
+      u.dusk = wd;
       u.actor[0] = ACTOR_DUSK[0] * wd + ACTOR_NIGHT[0] * wn; u.actor[1] = ACTOR_DUSK[1] * wd + ACTOR_NIGHT[1] * wn;
       u.shadowOn = debug.shadows ? 1 : 0;
       u.shadowTexel = shadow.texelWorld; u.shadowSize = shadow.mapSize; // real map texels (with the snap pad)

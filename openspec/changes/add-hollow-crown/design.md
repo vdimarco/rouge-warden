@@ -671,7 +671,7 @@ A WebGL restore creates a new set of resources. GPU timing queries must be creat
 Bring the draft's game and test fixtures onto the current arcade. Leave the old screenshot archive and development toolkits on draft #900. Keep every existing cabinet and date. Test views through the arcade launcher and direct game page.
 
 
-In 3v3, two allies fill the lanes the player leaves open. Escorted waves hit buildings harder. At 8:30, compare team net worth plus 350 per hero kill with buildings as a tiebreaker. Recheck on every wave. Keep that score separate from spendable gold and from the 10:00 result calculation.
+In 3v3, two allies fill the lanes the player leaves open. Escorted waves hit buildings harder. At 8:30, compare team net worth plus 600 per hero kill with buildings as a tiebreaker. Recheck on every wave. Keep that score separate from spendable gold and from the 10:00 result calculation.
 
 Keep the colour sampling area anchored to the fighter even when its animation bounds extend beyond the screen. Pack the sign of the left edge separately from the magnitude and unit ID. Sample around the body inside the extra space for animation. This stops the entire fighter changing colour during camera motion.
 
@@ -708,3 +708,13 @@ Death clears statuses. Restore persistent effects from the current inventory and
 The comeback adjustment uses the existing once-per-second record of leaving the fountain area. After 30 seconds, reduce the trailing team's eligible deficit by any shortfall attributable to teammates who have never ventured beyond 14 tiles. Stop at zero. Apply this to earned gold bonuses, Ember Tithe and respawn scaling only. Use actual net worth for the score, the lead and the final push. Check both team placements, multiple seed groups, a hero returning home and the case where controlling the bonus used to reverse the lead.
 
 On mobile, a free battlefield touch becomes a movement stick when it travels more than ten CSS pixels, matching the threshold that cancels a pending ping. Track the first steering finger until release, including when it crosses a control. Keep the existing compass area available for resting a thumb without opening the ping wheel. A stationary touch on the other side still opens pings. Test steering in both orientations and while aiming with the other hand.
+
+## Difficulty and battlefield readability
+
+Keep stats and rewards symmetric. Compare alternating sides against Normal on the same seeds before and after bot changes. Use mixed and matched tiers to distinguish better tactics from changes to the economy. Test changes in siege damage and comeback strength separately. Compare the fraction of Crownstone finishes, elapsed time, side wins, leads and idle wins before settling on a change. Keep the ten-minute stop.
+
+Reproduce the portrait view with Wren near the Veilwood middle gate. Reuse the paved lane under the arch and the existing model palette for chipped stone instead of drawing a plain box across the road. For the terrain, adapt the distinction between slope and cliff edges in [Catlike Coding, Hex Map 3](https://catlikecoding.com/unity/tutorials/hex-map/part-3/) to the square tile grid. Check visible seams and surface heights together. Leave navigation, movement, vision and the authored cliff layout alone.
+
+Use the existing paving function on upright cliff faces with height as the second texture coordinate. This simplifies the side projection in [Catlike Coding, Triplanar Mapping](https://catlikecoding.com/unity/tutorials/advanced-rendering/triplanar-mapping/) because these walls are axis aligned. The other changes reshape existing models with their current materials.
+
+Filter tower threats through the same team sight test as focus picks. Hard can shield a damaged tower before the team arrives. Easy takes longer to push. Charge the existing Easy and practice income reduction at payment time so a dead bot loses no gold and the result screen reports actual earnings. Skip human heroes. Keep the 8:30 Crown surge check and use its existing scoring rule to give hero kills more weight. The value affects surge selection only.

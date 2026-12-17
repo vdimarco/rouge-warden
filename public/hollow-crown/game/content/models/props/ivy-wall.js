@@ -1,14 +1,25 @@
-// Ivy wall (props-ruins; Kilnmoor Ruins): a broken brick wall with ivy hanging down.
+// A low remnant of brickwork under hanging ivy. Stepped, cracked coping breaks
+// up the sunlit top edge where the wall peeks through the forest.
 import { PROP_PALETTE } from './_palette.js';
+
+const brick = (name, shape, depth, color) => ({
+  name, op: 'extrude', shape, depth, bevel: 0.055, material: 'brick', color,
+});
+const ivy = (name, at, scale, color) => ({
+  name, op: 'sphere', r: 1, level: 0, at, scale, material: 'ivy', color, smooth: false,
+});
+
 export default {
   id: 'ivy-wall', kind: 'prop', displayHeight: 1.9, materials: { brick: 'brick', ivy: 'foliage' }, palette: PROP_PALETTE,
   parts: [
-    { name: 'wall', op: 'box', size: [2.4, 1.6, 0.5], at: [0, 0.8, 0], material: 'brick', color: '#9c4a2f',
-      paint: { pattern: 'bricks', colors: ['#9c4a2f', '#5a2e22'], scale: 0.35, rowHeight: 0.2 } },
-    { name: 'top', op: 'box', size: [1.2, 0.4, 0.5], at: [-0.5, 1.75, 0], material: 'brick', color: '#c8703f',
-      paint: { pattern: 'bricks', colors: ['#c8703f', '#9c4a2f'], scale: 0.35, rowHeight: 0.2 } },
-    { name: 'ivy-a', op: 'box', size: [0.7, 1.2, 0.56], at: [-0.6, 1.2, 0], jitter: 0.05, material: 'ivy', color: '#2d5837',
-      paint: { pattern: 'noise', colors: ['#2d5837', '#406d48'], scale: 0.2 } },
-    { name: 'ivy-b', op: 'box', size: [0.5, 0.8, 0.56], at: [0.8, 0.7, 0], jitter: 0.05, material: 'ivy', color: '#21372c' },
+    brick('base', [[-1.2, 0], [1.2, 0], [1.15, 0.86], [-1.18, 0.92]], 0.56, '#5a2e22'),
+    brick('left', [[-1.17, 0.91], [-0.24, 0.89], [-0.31, 1.47], [-1.1, 1.54]], 0.52, '#9c4a2f'),
+    brick('right', [[-0.25, 0.89], [1.16, 0.84], [1.07, 1.13], [0.63, 1.18], [0.52, 1.42], [-0.31, 1.47]], 0.49, '#5a2e22'),
+    brick('cap', [[-1.16, 1.52], [-0.5, 1.47], [-0.38, 1.84], [-0.91, 1.92], [-1.15, 1.82]], 0.56, '#5a2e22'),
+    brick('chip', [[-0.5, 1.48], [0.2, 1.43], [0.11, 1.63], [-0.4, 1.83]], 0.46, '#9c4a2f'),
+    ivy('crest', [-0.62, 1.82, 0], [0.53, 0.25, 0.45], '#406d48'),
+    ivy('trail', [-0.8, 1.33, 0.23], [0.31, 0.72, 0.19], '#2d5837'),
+    ivy('back', [-0.43, 1.4, -0.28], [0.29, 0.57, 0.17], '#21372c'),
+    ivy('edge', [0.76, 1.1, 0], [0.38, 0.32, 0.4], '#2d5837'),
   ],
 };

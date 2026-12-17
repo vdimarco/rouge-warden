@@ -107,7 +107,7 @@ export const ECONOMY = Object.freeze({
   // Basic attacks reward an active lane. A living hero close to the target
   // lends the wave siege strength. Otherwise creeps chip the building until
   // the late surge. Lane damage applies only against enemy lane creeps.
-  siege: Object.freeze({ laneHit: 3.5, hero: 4.5, radius: 14, escorted: 1.75, solo: 0.38, soloUntil: 510 }),
+  siege: Object.freeze({ laneHit: 3.5, hero: 5, radius: 14, escorted: 1.75, solo: 0.35, soloUntil: 510 }),
   // From 6:00 (P3F, D3; was 13:00): creeps +50% damage to buildings; Crownstones lose 5 armor at 6:00 and each
   // minute after (floor 0). Spire stage end (also from 6:00): Spires lose 5 armor a minute and their backdoor
   // guard, and the Crownstone opens when crownAfterSpires of its Spires are down (2 before 6:00).
@@ -137,7 +137,7 @@ export const ECONOMY = Object.freeze({
   // (checked at each wave, buildings break ties) sends waves with hpPct and dmgPct more, buildingPct more against buildings;
   // the other Crownstone opens (openCrown) and takes crownPct more from the team ahead. A stomp ends on a
   // Crownstone before 10:00.
-  surge: Object.freeze({ from: 510, killValue: 350, hpPct: 75, dmgPct: 75, buildingPct: 100, crownPct: 50, openCrown: true }),
+  surge: Object.freeze({ from: 510, killValue: 600, hpPct: 75, dmgPct: 100, buildingPct: 100, crownPct: 50, openCrown: true }),
   // Recall (P3F, M-RECALL): a 4 s channel home. slack: tiles the hero may be pushed before it breaks.
   recall: Object.freeze({ seconds: 4, slack: 0.3 }),
 });
