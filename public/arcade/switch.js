@@ -36,7 +36,7 @@
     { id: "lake-brawl", name: "Lake Brawl", sub: "Whose lake is it anyway?", url: "/lake-brawl/", art: "/arcade/key/lake-brawl.webp", color: "#ffd23f" },
     // credits: false keeps a game off the end card of Crimson Rogue (the Lab tile covers the four toys)
   // The Lab and the games it lists. A game inside the Lab has a longer address than the Lab, and the longest match wins.
-  // labOnly: a game that stands only in the Lab. All Games leaves it out (the Lab tile covers it), and so do the Crimson Rogue credits.
+  // labOnly: Lab collection only on the featured rail. All Games includes every entry.
     { id: "lab", name: "The Lab", sub: "Early prototypes and toys", url: "/lab/", art: "/arcade/key/lab.webp", color: "#f0b848" },
     { id: "neon", name: "Neon Ronin", sub: "Gyro sword duels", url: "/neon/", art: "/arcade/key/neon.webp", color: "#caff54" },
     { id: "echo", name: "Loon Echo", sub: "Rescue the flock", url: "/echo/", art: "/arcade/echo.webp", color: "#9ff2de", labOnly: true },
@@ -207,7 +207,7 @@
     if (!home) return;
     const query = box.querySelector('input').value.trim().toLowerCase();
     let matches = 0;
-    for (const tile of box.querySelectorAll('.gsw-game')) { tile.hidden = !tile.dataset.search.includes(query); if (!tile.hidden) matches++; }
+    for (const tile of box.querySelectorAll('.gsw-game')) { tile.hidden = !query.split(/\s+/).every(word => tile.dataset.search.includes(word)); if (!tile.hidden) matches++; }
     box.querySelector('.board-empty').hidden = matches > 0;
   }
   async function refresh() {
@@ -378,7 +378,7 @@
     if (!box) build();
     here = current || thisGame();
     const shown = [];
-    for (const g of GAMES) if ((!g.labOnly || !home) && (!g.probe || g.id === here || (await live[g.id]))) shown.push(g);
+    for (const g of GAMES) if ((!g.probe || g.id === here || (await live[g.id]))) shown.push(g);
     boardGames = shown;
     if (home) await loadDates();
     render();
