@@ -1,0 +1,602 @@
+#more,#powers,#editBeats,.mobileOnly{display:none}
+:root{--safeT:env(safe-area-inset-top,0px);--safeR:env(safe-area-inset-right,0px);--safeB:env(safe-area-inset-bottom,0px);--safeL:env(safe-area-inset-left,0px)}
+body.handheld{
+ --h:calc(100dvh - max(7px,var(--safeT)) - max(9px,var(--safeB)));padding:max(7px,var(--safeT)) max(12px,var(--safeR)) max(9px,var(--safeB)) max(12px,var(--safeL));
+ grid-template-columns:minmax(0,1fr);min-height:100svh;min-height:100dvh;
+ -webkit-text-size-adjust:100%;overscroll-behavior:none
+}
+.handheld main,.handheld:not(.silk) main{
+ width:100%;max-width:800px;padding:0;min-width:0;
+ --space:clamp(7px,calc(4dvh - 17px),18px);display:grid;align-items:center;gap:var(--space);grid-template-columns:minmax(0,1fr);
+ user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent
+}
+.handheld header,.handheld:not(.silk) header{gap:var(--space);padding:0;flex-wrap:wrap}
+.handheld #sound span,.handheld #other,.handheld #reset,.handheld #tips,.handheld .deck{display:none}
+.handheld #more{display:flex}
+.handheld nav{gap:5px}
+.handheld button,.handheld a,.handheld #again,.handheld #difficulty button,.handheld #go{
+ min-width:44px;min-height:44px;padding:0 10px;touch-action:manipulation
+}
+.handheld nav button{width:44px;height:44px;padding:0}
+.handheld button:hover{filter:none}
+.handheld button:active{filter:brightness(1.22)}
+.handheld .logo,.handheld:not(.silk) .logo{display:flex;width:34px;height:36px}
+.handheld h1,.handheld.silk h1{font-size:clamp(19px,5.8vw,27px);white-space:nowrap}
+.handheld .flex{gap:6px}
+.handheld .stats{width:100%;order:3;justify-content:space-between;padding:0 5px}
+.handheld .stats b{font-size:clamp(21px,6vw,30px)}
+.handheld .stats div{min-width:0}
+.handheld .stats div:nth-child(2){text-align:center}
+.handheld .stats div:last-child{text-align:right}
+.handheld .stats small{font-size:11px;letter-spacing:1.1px}
+.handheld .view{width:100%;border-radius:15px;justify-self:center;isolation:auto}
+.handheld:not(.silk) .view{height:clamp(min(45vw,360px),min(calc(var(--h) - 385px),32dvh),min(61vw,484px));display:flex;justify-content:center}
+.handheld:not(.silk) #arena{height:100%;width:auto;flex:none;max-width:none}
+.handheld #arena{touch-action:none;-webkit-touch-callout:none}
+.handheld #toast{top:1%;font-size:11px;padding:5px 9px}
+.handheld #pads,.handheld #powers{
+ margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,1.4dvh,14px)
+}
+.handheld.silk #pads,.handheld:not(.silk) #powers{display:none}
+.handheld #pads button{
+ border-radius:14px;flex-direction:row;justify-content:flex-start;text-align:left;min-width:0;
+ padding:6px clamp(8px,3vw,16px);gap:clamp(6px,2.2vw,14px);height:clamp(54px,9.4dvh,92px);min-height:44px
+}
+.handheld #pads b{width:clamp(28px,8vw,39px);height:clamp(28px,8vw,39px);font-size:clamp(16px,4vw,22px)}
+.handheld #pads strong{font-size:clamp(13px,3.8vw,18px)}
+.handheld #pads small{font-size:clamp(10px,2.6vw,12px);letter-spacing:.9px}
+.handheld #pads em{display:none}
+.handheld #pads .tuned:not(.hot) b{box-shadow:0 0 0 2px #13262c,0 0 0 4px var(--track)}
+.handheld #pads .hot{outline-width:2px}
+.handheld footer,.handheld:not(.silk) footer{
+ padding:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space) 9px;
+ grid-template-areas:'track setting' 'play play' 'hint hint';align-items:center
+}
+.handheld footer>div:last-child{display:none}
+.handheld #skip,.handheld:not(.silk) #skip{grid-area:track;min-width:0;width:100%;padding:0 6px 0 0;gap:8px;font-size:14px}
+.handheld #skip .disc{display:grid}
+.handheld #difficulty,.handheld #rescue,.handheld #editBeats{grid-area:setting;justify-self:end}
+.handheld #difficulty button{min-width:60px;font-size:14px}
+.handheld #rescue,.handheld #editBeats{height:50px;align-content:center;font-size:13px}
+.handheld:not(.silk):not(.direct) #editBeats:not([hidden]){display:flex}
+.handheld #go,.handheld:not(.silk) #go{
+ grid-area:play;width:100%;min-height:clamp(48px,7dvh,62px);font-size:18px;font-weight:800;border-radius:14px
+}
+.handheld .help,.handheld:not(.silk) .help{grid-area:hint;min-height:2.8em;text-align:center;font-size:14px;line-height:1.38;order:0}
+.handheld .over{position:fixed;z-index:8;inset:0;backdrop-filter:none;background:#070916d9;
+ padding:calc(12px + var(--safeT)) calc(12px + var(--safeR)) calc(12px + var(--safeB)) calc(12px + var(--safeL))}
+.handheld .over section{width:min(410px,100%);max-height:100%;padding:18px}
+.handheld .over h2{font-size:24px}
+.handheld .over p,.handheld #guide p{font-size:15px;margin:12px 0}
+.handheld #mixer,.handheld .sheet{max-width:calc(100vw - 28px - var(--safeL) - var(--safeR));max-height:calc(100dvh - 24px - var(--safeT) - var(--safeB));padding:18px}
+.handheld #mixer::backdrop,.sheet::backdrop{backdrop-filter:none;background:#040b12cb}
+.handheld #volume,.handheld #output{margin:2px 0;min-height:44px;font-size:16px}
+.sheet{width:min(380px,96vw);border:1px solid #ffffff20;border-radius:20px;background:var(--bg);color:#fff8e9}
+.sheet h2{font-size:22px;margin:0}.sheet .flex{justify-content:space-between}
+.sheet p{font-size:14px;color:var(--sub);line-height:1.4}
+#options button,#options a{display:flex;width:100%;margin-top:9px;font-size:16px}
+#options #dismiss{background:var(--a);color:var(--ink)}
+#options summary{padding:13px 0;cursor:pointer;color:var(--a)}
+#options .flex b{color:var(--a)}
+.handheld.silk footer{grid-template-areas:'play play' 'hint hint'}
+#readings,#silkTrack{grid-column:1/-1;display:flex;justify-content:space-between;gap:6px;color:#ffda9e;font-size:14px}
+#silkTrack{color:var(--sub);font:600 13px system-ui}
+#powers{padding:12px;border-radius:14px;background:#351728}
+#powers button{font-size:15px;min-height:48px;gap:5px}
+#powers button:not(:disabled){background:var(--a);color:var(--ink)}
+#powers button:disabled{color:#e9bfae}
+#cancelLoop{grid-column:1/-1}
+#channelPick,#beatGrid{display:grid;gap:6px;grid-template-columns:repeat(4,1fr);margin:12px 0}
+#channelPick button{color:var(--track);font-size:19px}
+#channelPick [aria-pressed=true]{background:var(--track);color:var(--ink)}
+#beatGrid button{position:relative;font-size:19px}
+#beatGrid .filled{background:var(--track);color:var(--ink)}
+#beatGrid .current{outline:2px solid #ffcf67}
+#beatGrid span{position:absolute;top:2px;left:4px;font-size:10px}
+#erase[aria-pressed=true]{color:var(--ink);background:var(--a)}
+#doneBeats{background:var(--a);color:var(--ink)}
+@media(max-width:370px){
+ .handheld:not(.silk) .logo,.handheld.silk .logo{display:none}
+ .handheld header{column-gap:3px}
+ .handheld h1,.handheld.silk h1{font-size:18px}
+ .handheld #skip .disc{display:none}
+ .handheld #difficulty button{min-width:54px;padding:0 8px}
+ .handheld .help,.handheld:not(.silk) .help{font-size:13px}
+ .handheld #powers{padding:8px}
+ .handheld #powers button{font-size:13px}
+}
+@media(max-height:660px){
+ .handheld main,.handheld:not(.silk) main{--space:8px}
+ .handheld .stats b{font-size:20px}
+ .handheld #pads button{height:52px}
+ .handheld #go,.handheld:not(.silk) #go{min-height:46px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ body.handheld{--h:calc(100dvh - max(7px,var(--safeT)) - max(9px,var(--safeB)))}
+ .handheld main,.handheld:not(.silk) main{
+  max-width:none;grid-template-columns:minmax(0,1fr) clamp(208px,31vw,328px);
+  grid-template-areas:'head head' 'town pads' 'town foot';gap:8px 12px;
+  grid-template-rows:44px auto auto;align-content:center
+ }
+ .handheld header{grid-area:head;flex-wrap:nowrap}
+ .handheld .logo,.handheld:not(.silk) .logo{width:31px}
+ .handheld h1,.handheld.silk h1{font-size:clamp(17px,2.8vw,24px)}
+ .handheld .stats{order:0;width:auto;gap:clamp(10px,4vw,36px);padding:0}
+ .handheld .stats div{min-width:0}
+ .handheld .stats small{font-size:10px}
+ .handheld .stats b{font-size:18px}
+ .handheld .view,.handheld:not(.silk) .view{
+  grid-area:town;align-self:center;width:100%;max-width:calc((var(--h) - 52px)*2.222);
+  height:auto;aspect-ratio:20/9
+ }
+ .handheld:not(.silk) #arena{height:auto;width:100%}
+ .handheld #pads,.handheld #powers{grid-area:pads;gap:7px;align-self:end}
+ .handheld #pads button{flex-direction:column;justify-content:center;gap:3px;padding:0 1px;text-align:center;height:clamp(44px,calc((var(--h) - 181px)*.5),84px)}
+ .handheld #pads b{width:26px;height:26px;font-size:15px}
+ .handheld #pads strong{font-size:13px}
+ .handheld #pads small{display:none}
+ .handheld footer,.handheld:not(.silk) footer{
+  grid-area:foot;align-self:start;gap:6px;grid-template-areas:'track setting' 'play play'
+ }
+ .handheld #difficulty{padding:0!important}
+ .handheld #difficulty button{min-width:44px;padding:0 6px;font-size:12px}
+ .handheld #skip .disc,.handheld .help,.handheld:not(.silk) .help{display:none}
+ .handheld:not(.silk) #skip{font-size:12px;gap:3px;padding:0}
+ .handheld #rescue,.handheld #editBeats{font-size:12px;height:44px}
+ .handheld #go,.handheld:not(.silk) #go{min-height:44px;font-size:16px}
+ .handheld #powers{padding:6px}
+ .handheld #powers button{font-size:12px;min-height:44px;padding:0 3px}
+ .handheld #silkTrack,.handheld #readings{font-size:11px;gap:2px;flex-wrap:wrap}
+ .handheld.silk footer{grid-template-areas:'play play' 'hint hint'}
+ .handheld.silk .help{display:block;font-size:12px;min-height:3.5em}
+ .handheld.silk #cancelLoop{min-height:44px}
+ .handheld .sheet,.handheld #mixer{padding:12px 16px}
+}
+@media(orientation:landscape) and (max-height:355px){
+ .handheld.silk .help{display:none}
+ .handheld #pads button{flex-direction:row;gap:4px}
+ .handheld #pads b{width:20px;height:20px;font-size:13px}
+ .handheld #pads strong{font-size:12px}
+ .handheld main,.handheld:not(.silk) main{gap:5px 10px}
+}
+@media(orientation:landscape) and (max-width:625px){
+ .handheld:not(.silk) .logo,.handheld.silk .logo{display:none}
+ .handheld nav{gap:2px}.handheld header{column-gap:4px}
+}
+/* Short portrait screens and portrait split views */
+@media(min-height:541px) and (max-height:715px) {
+ .handheld main,.handheld:not(.silk) main{--space:7px;max-width:min(800px,calc((var(--h) - 399px)*2.22));min-width:min(100%,288px)}
+ .handheld:not(.silk) .view{height:auto;aspect-ratio:20/9}
+ .handheld:not(.silk) #arena{width:100%;height:auto}
+ .handheld .stats b{font-size:20px}
+ .handheld #pads button{height:clamp(44px,calc((var(--h) - 407px)*.4),61px)}
+ .handheld .help,.handheld:not(.silk) .help{font-size:13px}
+ .handheld #powers{padding:8px}
+}
+@media(orientation:portrait) and (max-height:540px){
+ .handheld .help,.handheld:not(.silk) .help{display:none}
+ .handheld:not(.silk) .view{height:auto;aspect-ratio:20/9}
+ .handheld:not(.silk) #arena{width:100%;height:auto}
+ .handheld #pads button{height:44px;min-height:44px}
+}
+@media(min-height:716px) and (max-height:910px){
+ .handheld main,.handheld:not(.silk) main{max-width:min(800px,calc((var(--h) - 455px)*2.22))}
+ .handheld:not(.silk) .view{height:clamp(min(45vw,calc(var(--h) - 455px)),min(calc(var(--h) - 455px),32dvh),61vw)}
+}
+@media(min-height:541px) and (min-width:701px){
+ .handheld main,.handheld:not(.silk) main{--space:12px}
+ .handheld header{flex-wrap:nowrap}
+ .handheld .stats{order:0;width:auto;gap:22px}
+ .handheld .stats b{font-size:22px}
+ .handheld #pads{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+ .handheld #pads button{height:70px;justify-content:center;gap:8px;padding:5px}
+ .handheld #pads strong{font-size:14px}
+ .handheld #pads small{font-size:10px}
+ .handheld #pads b{width:31px;height:31px;font-size:17px}
+ .handheld:not(.silk) .view{height:auto;aspect-ratio:20/9}
+ .handheld:not(.silk) #arena{width:100%;height:auto}
+ .handheld main,.handheld:not(.silk) main{max-width: min(1050px,calc((var(--h) - 335px)*2.22))}
+ .handheld.silk main{max-width:min(1000px,calc((var(--h) - 470px)*2.22))}
+}
+@media(min-width:701px) and (max-height:650px) and (min-height:541px){
+ .handheld .logo,.handheld:not(.silk) .logo{display:none}
+ .handheld .stats{gap:10px}.handheld h1,.handheld.silk h1{font-size:18px}
+ .handheld .stats b{font-size:18px}
+ .handheld main,.handheld:not(.silk) main{--space:8px;max-width: min(840px,calc((var(--h) - 270px)*2.22))}
+ .handheld .help,.handheld:not(.silk) .help{display:none}
+ .handheld #pads button{flex-direction:column;gap:4px;height:58px}
+ .handheld #pads small{display:none}
+ .handheld.silk main{max-width:min(800px,calc((var(--h) - 315px)*2.22))}
+}
+@media(orientation:landscape) and (max-height:540px) {
+ .handheld #beats[open]{
+  width:635px;display:grid;grid-template-columns:minmax(195px,1fr) minmax(202px,1fr);
+  grid-template-rows:repeat(4,auto);gap:6px 16px;align-items:center
+ }
+ #beatGrid{grid-column:2;grid-row:1/5}
+ #beatGrid,#channelPick,#beats p{margin:0}
+ #beats p{font-size:13px}
+ .handheld #mixer[open]{width:680px;display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-items:center}
+ .handheld #mixer .flex:first-child{grid-column:1/-1}
+ #mixer label,#mixer .flex,#mixer p{margin:4px 0}
+ #mixer label[for=output],#output,#routeTip,#vu{grid-column:1}
+ #mixer label[for=volume],#volume,#mixer .flex:not(:first-child),#mixState{grid-column:2}
+ #mixer label[for=volume]{grid-row:2}#volume{grid-row:3}
+ #mixer .flex:nth-of-type(2){grid-row:4}
+ #mixer .flex:nth-of-type(3){grid-row:5}
+ #mixer #mixState{grid-column:1;grid-row:6}
+ #mixer button{font-size:13px;padding:0 4px}
+ #mixer #routeTip{font-size:12px}
+}
+/* The visual viewport can be much shorter than the phone's screen. */
+.handheld main{container-type:inline-size}
+@container (max-width:380px){
+ .handheld:not(.silk) .logo,.handheld.silk .logo{width:30px}
+ .handheld h1,.handheld.silk h1{font-size:clamp(17px,5.5cqw,21px)}
+ .handheld header{column-gap:3px}
+ .handheld #pads strong{font-size:clamp(12px,4.1cqw,15px)}
+ .handheld #pads button{padding-inline:8px;gap:7px}
+ .handheld #pads b{width:28px;height:28px;font-size:16px}
+}
+@container (max-width:350px){
+ .handheld:not(.silk) .logo,.handheld.silk .logo{display:none}
+ .handheld #skip .disc{display:none}
+ .handheld #difficulty button{min-width:54px;padding:0 8px}
+}
+
+/* The town reaches the screen edges. Only the floating controls use safe insets. */
+#expand{display:none}
+body.handheld:not(.silk){
+ position:fixed;inset:0;padding:0;min-height:0;height:100vh;height:100dvh;overflow:hidden;
+ --left:max(10px,var(--safeL));--right:max(10px,var(--safeR));
+ --top:max(8px,var(--safeT));--bottom:max(10px,var(--safeB));
+ --glass:linear-gradient(175deg,#213a40f7,#10242bf7)
+}
+.handheld:not(.silk) main{
+ display:block;width:100%;height:100%;max-width:none;min-width:0;position:relative;isolation:isolate
+}
+.handheld:not(.silk) .view{
+ position:absolute;inset:0;width:100%;height:100%;max-width:none;aspect-ratio:auto;
+ border-radius:0;box-shadow:none;outline:none;overflow:hidden
+}
+.handheld:not(.silk) #arena{display:block;width:100%;height:100%;aspect-ratio:auto}
+.handheld:not(.silk) main::after{
+ content:'';position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(#071720e6,#0717208a 10%,transparent 23%,transparent 75%,#06161cad 90%,#06161cf7)
+}
+.handheld:not(.silk) header,.handheld:not(.silk) #pads,.handheld:not(.silk) footer{
+ position:absolute;z-index:2;left:var(--left);right:var(--right);padding:0;margin:0;gap:6px
+}
+.handheld:not(.silk) header{top:var(--top);flex-wrap:wrap;justify-content:space-between;pointer-events:none}
+.handheld:not(.silk) nav{pointer-events:auto;gap:4px}
+.handheld:not(.silk) nav button{background:var(--glass);border-radius:50%;color:#fffae6}
+.handheld:not(.silk) #expand{display:flex;color:var(--a)}
+.handheld:not(.silk) .stats{
+ width:100%;padding:5px 14px;order:3;background:var(--glass);border:1px solid #ffffff24;
+ border-radius:15px;box-shadow:0 3px 9px #05152455
+}
+.handheld:not(.silk) .stats small{font-size:10px}
+.handheld:not(.silk) .stats b{font-size:clamp(18px,5.5vw,24px)}
+.handheld:not(.silk) .logo{width:28px;height:36px}
+.handheld:not(.silk) h1{font-size:clamp(17px,5vw,26px);text-shadow:0 2px 3px #020a10}
+.handheld:not(.silk) #toast{top:calc(var(--top) + 104px);z-index:3;white-space:nowrap}
+.handheld:not(.silk) #pads{
+ bottom:calc(var(--bottom) + 59px);grid-template-columns:repeat(4,minmax(0,1fr))
+}
+.handheld:not(.silk) #pads button{
+ padding:3px 0;gap:4px;height:clamp(54px,7.8dvh,72px);flex-direction:column;justify-content:center;
+ text-align:center;background:var(--glass);border-radius:15px;box-shadow:0 3px 4px #07121873
+}
+.handheld:not(.silk) #pads button.tuned{border-color:var(--track);background:#173034}
+.handheld:not(.silk) #pads button.hot{background:#ffcf67;border-color:#ffe9a2}
+.handheld:not(.silk) #pads b{width:28px;height:28px;font-size:17px}
+.handheld:not(.silk) #pads strong{font-size:clamp(11px,3.1vw,15px);letter-spacing:-.04em}
+.handheld:not(.silk) #pads small,.handheld:not(.silk) #pads em{display:none}
+.handheld:not(.silk) footer{
+ bottom:var(--bottom);grid-template-columns:minmax(0,1fr) auto;grid-template-areas:'play setting';
+ align-items:center;gap:8px
+}
+.handheld:not(.silk) #difficulty{padding:3px;background:#10232bf7}
+.handheld:not(.silk) #go{font-size:17px;min-height:50px}
+.handheld:not(.silk) #skip,.handheld:not(.silk) #rescue,.handheld:not(.silk) .help{display:none}
+.handheld:not(.silk).lobby .help{
+ display:block;position:absolute;bottom:calc(60px + clamp(54px,7.8dvh,72px));
+ width:100%;min-height:0;pointer-events:none;line-height:1.4;font-size:13px;color:white;
+ text-shadow:0 1px 4px #03181b,0 0 9px #03181b,0 0 4px #03181b
+}
+.handheld:not(.silk).running.direct #skip{
+ display:flex;grid-area:setting;gap:8px;height:50px;min-width:135px;font-size:14px;
+ background:var(--glass);border-radius:14px;padding:0 10px
+}
+.handheld:not(.silk).running #editBeats{background:var(--glass)}
+.handheld:not(.silk).running #go.waiting{color:#d2edeb;background:var(--glass)}
+.handheld:not(.silk) #audioNotice{position:fixed;z-index:4;top:40%;left:50%;transform:translateX(-50%)}
+.handheld:not(.silk) .over{z-index:8}
+@media (max-width:371px){
+ .handheld:not(.silk) .logo{display:none}
+ .handheld:not(.silk) nav{gap:2px}
+ .handheld:not(.silk) .stats{padding:3px 10px}
+ .handheld:not(.silk) #pads strong{font-size:10.5px}
+ .handheld:not(.silk) .help{font-size:12px}
+}
+@media (max-width:344px){
+ .handheld:not(.silk) #difficulty button{min-width:48px;padding:0 6px}
+}
+.handheld:not(.silk).immersive header>.flex:first-child,
+.handheld:not(.silk).immersive .stats div:nth-child(2),
+.handheld:not(.silk).immersive #pads span,
+.handheld:not(.silk).immersive.lobby .help{display:none}
+.handheld:not(.silk).immersive header{flex-wrap:nowrap}
+.handheld:not(.silk).immersive .stats{width:auto;order:0;gap:14px;padding:3px 9px}
+.handheld:not(.silk).immersive .stats b{font-size:18px}
+.handheld:not(.silk).immersive #pads{display:flex;justify-content:center;gap:12px}
+.handheld:not(.silk).immersive #pads button{width:46px;height:46px;border-radius:50%}
+@media (orientation:landscape){
+ .handheld:not(.silk) header{flex-wrap:nowrap}
+ .handheld:not(.silk) header>.flex:first-child,.handheld:not(.silk).lobby .help{display:none}
+ .handheld:not(.silk) .stats{width:auto;gap:16px;order:0;padding:3px 10px}
+ .handheld:not(.silk) .stats b{font-size:18px}
+ .handheld:not(.silk) #toast{top:calc(var(--top) + 49px)}
+ .handheld:not(.silk) #pads,.handheld:not(.silk).immersive #pads{
+  width:clamp(198px,39vw,395px);bottom:var(--bottom);right:auto;display:grid;gap:5px
+ }
+ .handheld:not(.silk) #pads button{height:49px;gap:2px;border-radius:14px}
+ .handheld:not(.silk) #pads b{width:23px;height:23px;font-size:15px}
+ .handheld:not(.silk) #pads strong{font-size:11px}
+ .handheld:not(.silk) footer{left:calc(var(--left) + clamp(198px,39vw,395px) + 8px);gap:6px}
+ .handheld:not(.silk) #go{min-height:48px}
+ .handheld:not(.silk) #difficulty button{min-width:45px;padding:0 6px}
+ .handheld:not(.silk) #difficulty{padding:2px!important}
+ .handheld:not(.silk).running.direct #skip{min-width:112px;height:48px;font-size:12px}
+ .handheld:not(.silk).running.direct #skip .disc{display:none}
+}
+@media(orientation:landscape) and (max-width:790px){
+ .handheld:not(.silk) #pads span{display:none}
+ .handheld:not(.silk) #pads b{width:27px;height:27px;font-size:17px}
+}
+/* Compact controls for short browser windows and narrow safe areas. */
+.handheld:not(.silk) #pads button{min-width:44px}
+.handheld:not(.silk).running:not(.direct) #go{display:none}
+.handheld:not(.silk).running:not(.direct) #skip{
+ display:flex;grid-area:play;background:var(--glass);padding:0 10px;border-radius:14px;
+ height:48px;min-width:0;gap:6px;font-size:14px
+}
+.handheld:not(.silk) #go.waiting{font-size:15px}
+@media (orientation:portrait) and (max-height:745px){
+ .handheld:not(.silk).lobby .help{display:none}
+}
+@media (orientation:portrait) and (max-height:664px){
+ .handheld:not(.silk) header{flex-wrap:nowrap}
+ .handheld:not(.silk) header>.flex:first-child,.handheld:not(.silk) .stats div:nth-child(2){display:none}
+ .handheld:not(.silk) .stats{width:auto;order:0;gap:12px;padding:3px 7px}
+ .handheld:not(.silk) .stats b{font-size:17px}
+ .handheld:not(.silk) #pads button{height:46px;gap:2px}
+ .handheld:not(.silk) #pads b{width:23px;height:23px;font-size:14px}
+ .handheld:not(.silk) #pads{bottom:calc(var(--bottom) + 56px)}
+ .handheld:not(.silk) #toast{top:calc(var(--top) + 48px)}
+}
+@media (orientation:portrait) and (max-height:540px){
+ .handheld:not(.silk) #pads span{display:none}
+ .handheld:not(.silk) #pads button{width:45px;border-radius:50%}
+ .handheld:not(.silk) #pads{display:flex;justify-content:center;gap:10px}
+}
+@media (max-width:370px){
+ .handheld:not(.silk) .stats small{white-space:nowrap}
+ .handheld:not(.silk) .stats,.handheld:not(.silk).immersive .stats{gap:5px;padding-inline:4px}
+ .handheld:not(.silk) .stats small{font-size:9px;letter-spacing:.25px}
+ .handheld:not(.silk) .stats b,.handheld:not(.silk).immersive .stats b{font-size:16px}
+ .handheld:not(.silk) h1{font-size:16px}
+}
+@media(orientation:landscape) and (max-width:540px){
+ .handheld:not(.silk) .stats div:nth-child(2){display:none}
+ .handheld:not(.silk) #pads,.handheld:not(.silk).immersive #pads{width:188px;gap:4px}
+ .handheld:not(.silk) footer{left:calc(var(--left) + 194px)}
+ .handheld:not(.silk) #go{font-size:14px}
+ .handheld:not(.silk) #go::before{display:none}
+ .handheld:not(.silk).running.direct #skip{min-width:45px}
+ .handheld:not(.silk) #skip span{display:none}
+}
+
+/* Phone portrait. Two vertical streets, each with its own column of pads. */
+@media (orientation:portrait) and (max-aspect-ratio:999/1000){
+ .handheld:not(.silk) #pads,.handheld:not(.silk).immersive #pads{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,auto);
+  grid-auto-flow:column;gap:8px;bottom:calc(var(--bottom) + 62px)
+ }
+ .handheld:not(.silk) #pads button,.handheld:not(.silk).immersive #pads button{
+  width:100%;height:clamp(52px,6.85dvh,72px);border-radius:16px;
+  flex-direction:row;justify-content:flex-start;gap:9px;padding-inline:11px;text-align:left
+ }
+ .handheld:not(.silk) #pads b{width:34px;height:34px;font-size:20px}
+ .handheld:not(.silk) #pads strong{font-size:clamp(15px,4vw,19px);letter-spacing:-.035em}
+ .handheld:not(.silk) #pads small{display:block;font-size:10px;letter-spacing:1px;margin:1px 0 0}
+ .handheld:not(.silk).lobby .help{display:none}
+ .handheld:not(.silk) #go,.handheld:not(.silk) #go.live{font-size:19px;min-height:52px}
+ .handheld:not(.silk) #difficulty button{font-size:15px}
+ .handheld:not(.silk).running.direct #skip{font-size:15px}
+ .handheld:not(.silk).immersive #pads{display:flex;gap:10px}
+ .handheld:not(.silk).immersive #pads button{
+  height:clamp(52px,7dvh,68px);width:auto;flex:1;justify-content:center;padding:0
+ }
+ .handheld:not(.silk).immersive #pads b{width:36px;height:36px;font-size:23px}
+ .handheld:not(.silk) #toast{top:50%;font-size:14px;transform:translate(-50%,-50%)}
+}
+@media (orientation:portrait) and (max-height:740px){
+ .handheld:not(.silk) header>.flex:first-child,.handheld:not(.silk) .stats div:nth-child(2){display:none}
+ .handheld:not(.silk) header{flex-wrap:nowrap}
+ .handheld:not(.silk) .stats{order:0;width:auto;gap:10px;padding:4px 8px}
+ .handheld:not(.silk) #pads{gap:6px;bottom:calc(var(--bottom) + 56px)}
+ .handheld:not(.silk) #pads button{height:47px;padding-inline:8px}
+ .handheld:not(.silk) #pads b{width:29px;height:29px;font-size:18px}
+ .handheld:not(.silk) #pads strong{font-size:14px}
+ .handheld:not(.silk) #pads small{display:none}
+ .handheld:not(.silk) #go,.handheld:not(.silk) #go.live{min-height:48px;font-size:17px}
+}
+@media (orientation:portrait) and (max-height:610px){
+ .handheld:not(.silk) #pads{display:flex}
+ .handheld:not(.silk) #pads button{justify-content:center;padding:0;flex:1}
+ .handheld:not(.silk) #pads span{display:none}
+}
+
+/* Keep thumb controls phone-sized in wide CSS viewports, including when
+   the browser is requesting desktop pages. The camera uses physical bounds. */
+.handheld.scaledPhone:not(.silk) :is(header,footer,#pads,#toast,.over section,dialog){
+ zoom:var(--phoneScale)
+}
+.handheld.scaledPhone:not(.silk) .over section{max-width:calc(92vw / var(--phoneScale));max-height:calc(90dvh / var(--phoneScale))}
+.handheld.scaledPhone:not(.silk) dialog{max-width:calc(94vw / var(--phoneScale));max-height:calc(90dvh / var(--phoneScale))}
+.handheld.scaledPhone:not(.silk) h1{font-size:20px}
+.handheld.scaledPhone:not(.silk) #pads button{height:57px}
+.handheld.scaledPhone:not(.silk) #pads strong{font-size:16px}
+.handheld.scaledPhone:not(.silk) #pads small{font-size:11px}
+.handheld.scaledPhone:not(.silk) .stats b{font-size:22px}
+.handheld.scaledPhone:not(.silk) .stats small{font-size:11px}
+.handheld.scaledPhone:not(.silk) #go{font-size:18px}
+#options #largeView[aria-pressed=true]{background:var(--a);color:var(--ink)}
+@media (orientation:portrait){
+ .handheld.largeCity:not(.silk) header{flex-wrap:nowrap}
+ .handheld.largeCity:not(.silk) header>.flex:first-child,.handheld.largeCity:not(.silk) .stats div:nth-child(2){display:none}
+ .handheld.largeCity:not(.silk) .stats{width:auto;order:0;padding:6px 9px;gap:14px}
+ .handheld.largeCity:not(.silk) .stats b{font-size:clamp(20px,6.2vw,25px)}
+ .handheld.largeCity:not(.silk) .stats small{font-size:11px;letter-spacing:.4px}
+ .handheld.largeCity:not(.silk) #pads button{padding:0 8px;gap:7px}
+ .handheld.largeCity:not(.silk) #pads b{width:38px;height:38px;font-size:24px}
+ .handheld.largeCity:not(.silk) #pads strong{font-size:clamp(16px,4.55vw,18px)}
+ .handheld.largeCity:not(.silk) #pads small{display:none}
+ .handheld.largeCity:not(.silk) #go{font-size:20px}
+ .handheld.largeCity:not(.silk) #difficulty button{font-size:16px}
+ .handheld.largeCity:not(.silk) #toast{font-size:16px;max-width:96vw}
+}
+@media (orientation:portrait) and (max-width:389px){
+ .handheld.largeCity:not(.silk) .stats{gap:6px;padding-inline:4px}
+ .handheld.largeCity:not(.silk) .stats b{font-size:clamp(16px,5.1vw,19px)}
+ .handheld.largeCity:not(.silk) .stats small{font-size:10px;letter-spacing:0}
+ .handheld.largeCity:not(.silk) #pads button{gap:5px;padding:0 5px}
+ .handheld.largeCity:not(.silk) #pads b{width:32px;height:32px;font-size:20px}
+ .handheld.largeCity:not(.silk) #pads strong{font-size:15px}
+}
+
+/* Rush keeps the song pads but gives the player every switch decision. */
+body.rush #go.live{background:var(--a);box-shadow:0 3px #33997f}
+body.rush #pads .urgent{outline-color:#ff5746;box-shadow:0 0 13px #ff584a}
+.handheld.rush.running #go{display:none}
+.handheld.rush.running #rescue:not([hidden]){
+ display:grid;place-items:center;grid-area:play;background:var(--glass);border:1px solid #ffce655c;
+ border-radius:14px;font:bold clamp(15px,4.8vw,19px) monospace;letter-spacing:-.6px
+}
+.rush #rescue.complete{color:var(--a)}
+.handheld.rush #toast{pointer-events:none}
+.handheld:not(.silk) #difficulty button{min-width:44px;padding-inline:8px}
+@media (max-width:374px), (orientation:landscape) and (max-width:700px){
+ .handheld:not(.silk) #difficulty button{padding-inline:5px;font-size:14px}
+ .handheld:not(.silk) #go{font-size:15px;padding-inline:5px;min-width:0}
+ .handheld:not(.silk) #go::before{display:none}
+ .handheld.rush.running #rescue:not([hidden]){font-size:15px}
+ .handheld.rush #toast{font-size:13px}
+}
+@media (orientation:landscape) and (max-width:540px){
+ .handheld.lobby:not(.silk) #pads{display:none}
+ .handheld.lobby:not(.silk) footer{left:var(--left)}
+ .handheld.rush.running #skip{display:none}
+ .handheld.rush.running #rescue:not([hidden]){grid-column:1/-1}
+}
+
+/* Shared four-track editor. Each miniature strip shows all sixteen beats. */
+.studio #editBeats:not([hidden]){display:flex;min-height:44px;padding:0 14px;color:var(--a)}
+.handheld.studio.lobby #go{display:none}
+.handheld.studio.lobby #editBeats:not([hidden]){
+ grid-area:play;justify-self:stretch;height:50px;background:var(--a);color:var(--ink);font-size:17px;font-weight:800;padding:0 4px
+}
+@media (max-width:345px){
+ .handheld.largeCity:not(.silk) #go{font-size:16px}
+}
+#remix{min-height:44px;padding:0 14px;margin-left:6px;color:var(--a)}
+#beats{width:min(410px,94vw);padding:16px;max-height:94dvh;overflow:auto}
+#beats small{color:var(--a);font-size:10px;margin-bottom:2px}
+#beats button{min-height:44px;padding:0 6px}
+#beats .flex button{padding:0 12px}
+#beats p{margin:10px 0}
+#beats #channelPick button{display:flex;flex-direction:column;font-size:14px;padding:5px 2px;gap:2px}
+#channelPick span{font:700 12px monospace}
+#channelPick button>i{display:flex;gap:1px;width:94%;height:7px}
+#channelPick i i{flex:1;background:currentColor;opacity:.22}
+#channelPick i i.note{opacity:1}
+#channelPick i i.now{opacity:1;background:#fff;box-shadow:0 0 4px #fff}
+#beatGrid button{min-height:48px;font-size:23px;font-weight:800}
+#beatGrid .current{outline:3px solid #ffce69;outline-offset:-1px}
+#beatGrid span{font-weight:700}
+#beats .tools,#beats .transport{gap:6px}
+#beats .tools button,#beats .transport button{flex:1;padding:0 4px;white-space:nowrap}
+#beats .transport{margin-top:10px}
+#beats .transport button{font-size:16px;font-weight:750}
+#beats #runMix{background:var(--a);color:var(--ink)}
+#beats #doneBeats{background:var(--b);color:var(--sub)}
+#monitor{color:#ffda88;border:1px solid #efbd617a}
+#monitor[aria-pressed=true]{background:#ffda88;color:var(--ink)}
+#demoMix:disabled{opacity:.45}
+@media(max-width:375px),(max-height:630px){
+ .handheld #beats{padding:10px}
+ #beats p,#beats .tools button{font-size:12px}
+ #beats #channelPick button{font-size:12px}
+ #beats #beatGrid,#beats #channelPick{margin:7px 0}
+ .handheld:not(.silk) #difficulty button{font-size:13px;padding-inline:4px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ .handheld #beats[open]{grid-template-rows:repeat(5,auto);gap:4px 12px}
+ #beats #beatGrid{grid-row:1/6}
+ #beats #channelPick,#beats .transport,#beats p{margin:0}
+ #beats #beatTitle{font-size:18px}
+ #beats .transport button{font-size:14px}
+}
+
+/* The live request floats between the junctions above the radio. */
+#onAir{
+ position:absolute;top:11%;left:50%;transform:translate(-50%,-50%);pointer-events:none;
+ width:206px;overflow:hidden;padding:7px 12px 10px;border-radius:16px;
+ border:1px solid #ffe8a58a;background:linear-gradient(160deg,#223c42fa,#0c2027fa);
+ box-shadow:inset 0 1px #ffffff2b,0 4px 12px #10182066;color:#ffdd8c
+}
+.airHead{display:flex;justify-content:space-between;align-items:center;line-height:18px;margin-bottom:5px}
+.airHead strong{font-weight:850;font-size:14px;letter-spacing:-.25px}
+.airHead b{font:bold 14px monospace}
+#phrase{display:flex;align-items:center;justify-content:center;gap:10px;height:32px}
+#phrase b{display:grid;place-items:center;font-weight:900;font-size:19px;line-height:1;
+ background:var(--track);color:#0e242a;width:31px;height:31px;border-radius:50%;box-shadow:inset 0 -3px #0307071f}
+#phrase .next{outline:2px solid #ffed99;outline-offset:2px}
+#phrase .played{background:#0f2629;color:var(--track);border:1.5px solid}
+#airReward,.answered #phrase{display:none}
+.answered #airReward{display:block;text-align:center;font:bold 18px/32px monospace;color:var(--a)}
+#airTime{position:absolute;left:0;bottom:0;height:4px;width:100%;background:currentColor;transform-origin:left}
+#onAir.boost{color:#7effcf;border-color:#90ffdb;box-shadow:0 0 22px #30fdbe55}
+#onAir.late{border-color:#ff9371;color:#ff9674}
+.studio #pads button.wanted{border-color:#ffe986;box-shadow:0 0 0 2px #ffdf81,0 0 13px #ffbe5b80}
+.studio #pads button.danger{border-color:#ff7358;box-shadow:0 0 0 2px #ff6047,0 0 14px #ff462d99}
+.studio #recordMode{min-height:44px;min-width:78px;background:#10252c;color:var(--a);font-size:16px;font-weight:800;white-space:nowrap}
+.studio #recordMode[aria-pressed=true]{color:#ff9f8f;background:#392427}
+.handheld.studio.running footer{grid-template-areas:'play lock setting';grid-template-columns:minmax(0,1fr) auto auto}
+.handheld.studio #recordMode{grid-area:lock;min-width:74px;height:48px;padding:0 7px;border-radius:14px}
+.handheld.studio #editBeats:not([hidden]){padding:0 10px}
+.handheld.studio.running #skip .disc{display:none}
+.handheld.studio #onAir{top:25%;zoom:var(--phoneScale)}
+.handheld.studio #toast{top:51%;font-size:13px}
+@media (orientation:landscape){
+ .handheld.studio #onAir{top:30%;transform:translate(-50%,-50%) scale(.86)}
+ .handheld.studio #toast{top:65%}
+}
+@media (orientation:portrait) and (max-height:660px){
+ .handheld.studio #onAir{transform:translate(-50%,-50%) scale(.8)}
+}
+@media (max-width:360px),(orientation:landscape) and (max-width:620px){
+ .handheld.studio.running footer{gap:5px}
+ .handheld.studio #recordMode{min-width:57px;font-size:14px;padding-inline:4px}
+ .handheld.studio #editBeats:not([hidden]){padding:0 7px}
+ .handheld.studio.running:not(.direct) #skip{padding:0 6px;gap:1px;font-size:13px}
+}
+@media (max-width:330px),(orientation:landscape) and (max-width:555px){
+ .handheld.studio.running #skip svg{display:none}
+}
+body.studio:not(.handheld) #toast{top:auto;bottom:4%}
+.handheld.studio.running #toast{font-size:clamp(13px,3.6vw,16px)}
+@media(max-height:550px) and (orientation:portrait){
+ .handheld.studio.running #toast{top:54%}
+}

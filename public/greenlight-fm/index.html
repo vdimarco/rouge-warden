@@ -1,0 +1,173 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#11232a"><title>Greenlight FM</title>
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Greenlight FM"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script src="/arcade/quiet.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f8f5eb;--a:#80facc;--bg:#081120;--b:#172440;--sub:#a5b9d3;--ink:#080f1e;background:var(--bg);font:500 15px system-ui,sans-serif;min-height:100dvh;display:grid;place-items:center}body.silk{--a:#ffcf76;--b:#40232f;--bg:#1c0e19;--sub:#deb7ad;--ink:#2a101b}
+main{width:min(96vw,146vh,1550px);padding:10px 0}header,footer,.flex,nav{display:flex;align-items:center;gap:12px}header{justify-content:space-between;padding:0 0 14px}h1{line-height:1;font-size:clamp(22px,2.3vw,36px);letter-spacing:-1.5px;margin:0;font-weight:850}h1 i{color:var(--a);font-size:.8em} .silk h1{font:italic bold clamp(26px,2.7vw,40px) Georgia;color:#ffdf9c}button,a{appearance:none;display:inline-flex;align-items:center;justify-content:center;border:1px solid #ffffff24;background:var(--b);color:inherit;cursor:pointer;min-height:38px;min-width:38px;border-radius:10px;font:600 14px system-ui;text-decoration:none;transition:filter .18s;touch-action:manipulation}button:hover,a:hover{filter:brightness(1.4)}button:focus-visible,a:focus-visible{outline:2px solid var(--a)}a{padding:0 13px;gap:9px;color:var(--sub)}small,.label{display:block;font:bold 11px/1.4 monospace;letter-spacing:1.6px;text-transform:uppercase;color:var(--sub)}.stats{gap:clamp(14px,3vw,50px)}.stats b{font:bold clamp(19px,1.85vw,28px)/1.1 monospace;letter-spacing:-1px}.stats div{min-width:75px}.stats div:first-child b{color:var(--a)}nav{gap:7px}.logo{width:44px;height:44px;color:var(--a)}.view{position:relative;border-radius:16px;overflow:hidden;outline:1px solid #ffffff22}canvas{display:block;width:100%;touch-action:none;user-select:none}#arena{cursor:pointer;aspect-ratio:20/9}.silk #arena{cursor:crosshair}#loop{cursor:pointer;background:#101c31}footer{justify-content:space-between;padding-top:14px;gap:18px}#go,#again{padding:0 22px;background:var(--a);color:var(--ink);min-height:44px;font-weight:800;white-space:nowrap}.help{flex:1;color:var(--sub);line-height:1.45;font-size:clamp(13px,1.1vw,16px)}strong{color:white}#best{display:block;font-size:14px;color:var(--a);font-family:monospace;white-space:nowrap}.over{position:absolute;inset:0;display:grid;place-items:center;background:#07091699;backdrop-filter:blur(5px);text-align:center}.over section{padding:25px 40px;border-radius:16px;background:var(--bg);border:1px solid #ffffff36;box-shadow:0 14px 50px #0006}h2{font-size:34px;margin:8px 0;letter-spacing:-1.3px}.over p{color:var(--sub);margin:12px 0 18px}#toast{position:absolute;top:8%;left:50%;transform:translateX(-50%);font-weight:700;font-size:15px;padding:8px 16px;background:var(--ink);color:var(--a);border-radius:32px;pointer-events:none}#toast:empty,[hidden]{display:none!important}#meter{position:fixed;bottom:0;left:0;font:12px monospace;background:black;color:lime;z-index:2}.silk #loop{background:#301824}
+@media(max-width:850px){header{flex-wrap:wrap;gap:8px}.stats{order:3;width:100%;justify-content:space-between}.stats div{min-width:50px}nav{gap:4px}.logo{width:32px}.flex{gap:6px}footer{flex-wrap:wrap;gap:8px}.help{flex:auto;width:100%;order:3}a{font-size:12px;padding:0 6px}#go{min-height:36px}button,a{min-height:32px;min-width:30px}.label,small{font-size:10px}}@media(max-width:540px){nav a{max-width:80px}.logo{display:none}h1{font-size:20px}.silk h1{font-size:21px}.over section{padding:6px 12px}.over h2{font-size:18px}.over p{margin:5px 0;font-size:12px}#again{min-height:32px}}
+@media(max-width:750px){main{width:97vw}#loop{height:78px}.silk #loop{height:63px}#toast{font-size:12px;text-align:center;padding:5px 10px}.stats{padding:0 3px}h1{letter-spacing:-1px}}
+@media(min-width:851px) and (max-height:680px){main{padding:3px 0;width:min(96vw,143vh)}footer{padding-top:7px}header{padding-bottom:6px}}
+body{background:radial-gradient(ellipse at 20% 4%,#19213f,transparent 53%),radial-gradient(ellipse at 90% 93%,#291939,transparent 59%),#070b19}
+body.silk{background:radial-gradient(ellipse at 50% 35%,#441225,#160d18 73%)}
+.view{box-shadow:0 10px 55px #01031382;outline:1px solid #778ed952}
+.silk .view{outline:1px solid #f2bd6580}
+#go,#again{box-shadow:0 1px 20px #56ffc218;border-radius:30px}
+#tips{font-size:19px;color:var(--a)}
+#guide{max-width:490px;text-align:left;line-height:1.4;font-size:14px}#guide p{margin:10px 0}
+.over section{max-height:98%;overflow:auto;padding:18px 26px}
+.over h2{font-size:26px}
+.silk h1{text-shadow:0 2px 16px #f5854344}
+.logo svg{max-width:100%}
+#toast{top:3%;text-align:center;max-width:90%;width:max-content;box-shadow:0 3px 8px #120d1599}
+#toast:empty{box-shadow:none}
+@media(max-width:850px){#loop{height:80px}.silk #loop{height:72px}.over section{padding:12px 16px}.over h2{font-size:20px}#guide{font-size:13px}}
+@media(max-width:470px){nav a{width:71px;text-align:center;font-size:10px}nav{gap:2px}button{min-width:26px;padding:3px}h1,.silk h1{font-size:18px}.over{position:fixed;z-index:8}.over section{max-width:90vw}}
+#tip{color:var(--a)}#tip:not(:empty)+#help{visibility:hidden;display:block}
+.help{position:relative}#tip:not(:empty){position:absolute;top:50%;transform:translateY(-50%);left:0;right:0}
+#sound{gap:6px;padding-inline:10px}#sound.quiet,#audioNotice{color:#ffac7c}
+#mixer{width:min(380px,94vw);color:white;background:var(--bg);border:1px solid #ffffff26;border-radius:20px;padding:24px;box-shadow:0 12px 80px #000b}
+#mixer::backdrop{background:#060815a6;backdrop-filter:blur(6px)}
+#mixer h2{font-size:24px;margin:0}#mixer p{font-size:14px;color:var(--sub);line-height:1.45}
+#mixer button{flex:1;padding:0 12px}#mixer .flex{margin-top:12px}
+#mixer label{display:block;color:var(--sub);margin-top:15px;font-weight:600}
+#mixer input,progress,select{width:100%;accent-color:var(--a);display:block;margin:10px 0}
+#mixer select{font:inherit;color:white;background:var(--b);padding:8px;border:0;border-radius:6px}
+#vol{float:right;font-family:monospace;color:var(--a)}#mixer #check{background:var(--a);color:var(--ink);flex:2}
+#mixState{font:13px monospace;color:var(--a)}#vu{height:7px}#mixer #done{flex:none;margin-left:auto}
+@media(max-width:600px){#sound span{display:none}#sound{padding:3px}}
+body:not(.silk){
+ --bg:#11232a;--b:#223940;--ink:#0d252c;--a:#84efcb;--sub:#b7ceca;
+ color:#fff5dc;background:radial-gradient(ellipse at 12% 0%,#264449,transparent 52%),radial-gradient(ellipse at 96% 72%,#3a2b30,transparent 59%),#09171e
+}
+body:not(.silk) header{padding-bottom:clamp(9px,1.6vh,20px)}
+body:not(.silk) .logo{width:52px;display:flex;align-items:center}
+body:not(.silk) h1{font-family:system-ui;font-weight:950;font-style:italic;letter-spacing:-.06em;text-shadow:0 3px 0 #122532}
+body:not(.silk) h1 i{display:inline-block;background:#ff9161;color:#1e2428;padding:2px 6px 3px;transform:skew(-9deg) translateY(-1px);font-style:normal;border-radius:5px;font-size:.68em;text-shadow:none;letter-spacing:-.04em;box-shadow:0 3px #b45339}
+body:not(.silk) .view{outline:2px solid #465252;box-shadow:0 3px 0 2px #080e17,0 8px 26px #040b1355}
+body:not(.silk) .stats b{font-variant-numeric:tabular-nums}
+body:not(.silk) .stats div:nth-child(2) b{color:#ffbe78}
+body:not(.silk) button,body:not(.silk) a{box-shadow:inset 0 1px 0 #ffffff18,0 2px 0 #060e14;border-color:#ffffff15}
+body:not(.silk) #go,body:not(.silk) #again{border-radius:12px;box-shadow:inset 0 2px 0 #ffffff50,0 3px 0 #33997f,0 5px 12px #08161d}
+body:not(.silk) #go:active{transform:translateY(2px)}
+body:not(.silk) #go::before{content:"";width:0;height:0;border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:10px solid var(--ink);margin-right:10px}
+body:not(.silk) #go.live::before{border:0;border-inline:3px solid var(--ink);height:11px;width:3px}
+body:not(.silk) .deck{box-shadow:0 2px 0 1px #020b10,0 0 0 1px #405055}
+body:not(.silk) #toast{background:#231828;color:#ffe3a3}
+@media(max-width:850px){body:not(.silk) .logo{width:40px}}
+#pads,#rescue,#difficulty,#skip{display:none}
+.direct .deck{display:none}
+.direct #pads{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+#pads button{border-radius:14px;gap:11px;text-align:left;justify-content:flex-start;min-height:clamp(62px,9vh,88px);padding:8px 7%;background:linear-gradient(#2d4247,#20343c);position:relative}
+#pads b{background:var(--track);color:#18232b;border-radius:50%;width:34px;height:34px;display:grid;place-items:center;font-size:20px;font-weight:900;flex-shrink:0;box-shadow:0 3px #101e25}
+#pads strong{font-size:clamp(14px,1.35vw,21px);letter-spacing:-.03em;white-space:nowrap}
+#pads small{font-size:clamp(10px,.9vw,14px);color:var(--track);margin-top:2px;letter-spacing:1.2px}
+#pads em{font-style:normal;color:var(--track);margin-left:auto;font-size:22px}
+#pads .tuned{background:color-mix(in srgb,var(--track) 13%,#13252c);border-color:var(--track)}
+#pads .hot{outline:3px solid #ffe79a;background:#ffcf67;box-shadow:0 4px #af6024}
+#pads .hot :is(strong,small,em){color:#241d17}
+#pads .hot b{background:#342722;color:#fff0bf}
+#pads button:active{transform:translateY(2px)}
+body:not(.silk) #difficulty:not([hidden]){display:flex;gap:2px;background:#101e25;border-radius:11px;padding:3px}
+#difficulty button{background:none;box-shadow:none;border:0;color:#b2c9c6;min-height:32px;padding:0 10px;font-size:13px}
+#difficulty [aria-pressed=true]{background:#375155;color:#a3ffdf}
+.direct #rescue:not([hidden]){display:block;color:#ffdd9b;font-weight:700;font-size:13px;white-space:nowrap}
+body:not(.silk) #skip{display:flex;background:transparent;border:0;box-shadow:none;gap:10px;text-align:left;padding:0;justify-content:space-between;color:var(--track);min-width:145px}
+#skip span:nth-child(2){flex:1}
+#skip b{white-space:nowrap}
+#skip small{font-size:10px}
+#skip .disc{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:repeating-radial-gradient(#26343b 0 1px,#142126 1px 3px);border:1px solid #ffffff38}
+.disc:before{content:'';width:13px;height:13px;background:radial-gradient(#09131b 0 2px,transparent 2px),linear-gradient(80deg,white,var(--track) 40%);border-radius:50%}
+@keyframes record{to{transform:rotate(360deg)}}
+.playing .disc{animation:record 2s infinite linear}
+body.direct #go{min-width:130px}
+body.direct #go.live:before{display:none}
+body.direct #go.live{background:#ffcf67;box-shadow:0 3px #bc7b21;font-size:17px}
+body.direct #go.waiting{background:#274343;box-shadow:none;color:#a4d3bf;cursor:default;font-size:14px}
+#leave{padding:0 16px;margin-left:8px}
+body:not(.silk) footer{gap:clamp(10px,1.3vw,22px)}
+@media(max-width:1030px){
+ #pads em{display:none}
+ #pads button{gap:8px}
+ #pads b{width:28px;height:28px;font-size:17px}
+ body:not(.silk) footer{flex-wrap:wrap;padding-top:12px}
+ body:not(.silk) .help{flex:auto;width:100%;order:5;min-height:22px}
+ body:not(.silk) main{width:min(96vw,138vh)}
+}
+@media(max-width:700px){
+ .direct #pads{gap:6px}#pads button{flex-direction:column;justify-content:center;text-align:center;padding:6px 1px;gap:5px;border-radius:9px}
+ #pads strong{font-size:12px}#pads small{font-size:9px;letter-spacing:.3px}#pads b{width:24px;height:24px;font-size:15px}
+ body:not(.silk) #skip{min-width:96px;font-size:12px;gap:5px}#skip .disc{display:none}
+ body.direct #go,body:not(.silk) #go{min-width:90px;padding:0 9px;font-size:13px}
+ #difficulty button{padding:0 6px;font-size:12px}
+ body:not(.silk) footer>div:last-child{display:none}
+}
+@media(prefers-reduced-motion:reduce){.playing .disc{animation:none}}
+</style>
+<link rel="stylesheet" href="mobile.css">
+<style>
+#other, #swap { min-height:44px }
+</style>
+<main>
+<header><div class="flex"><div id="logo" class="logo"></div><h1 id="game"></h1></div>
+<div class="flex stats"><div><small>Score</small><b id="score">00000</b></div><div><small id="tag"></small><b id="count"></b></div><div><small id="tt">Time left</small><b id="time"></b></div></div>
+<nav><button id="tips" title="How to play (H)" aria-label="How to play">?</button><button title="Sound settings · M to mute" id="sound" aria-label="Sound settings"></button><button id="pause" title="Pause (P)" aria-label="Pause"></button><button id="reset" title="Restart (R)" aria-label="Restart"></button><button id="expand" aria-label="Full screen" title="Full screen"></button><button id="more" aria-label="Game menu" aria-haspopup="dialog"><svg width="23" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><a id="other" href="/" data-switch></a></nav></header>
+<div class="view"><canvas id="arena" width="1200" height="540"></canvas><div id="toast"></div>
+<div id="onAir" hidden>
+<div class="airHead"><strong id="airTitle"></strong><b id="airTally"></b></div>
+<div id="phrase" aria-label="Requested lights"><b></b><b></b><b></b><b></b></div>
+<div id="airReward"></div><div id="airTime"></div>
+</div>
+<div class="over" id="over" hidden><section><small id="result"></small><h2 id="msg"></h2><p id="desc"></p><div id="guide" hidden></div><button id="again">Play again</button><button id="remix" hidden>Remix</button><button id="leave" hidden>End shift</button></section></div>
+</div>
+<div id="pads" role="group" aria-label="Signal and music buttons"></div>
+<div class="deck" style="margin-top:12px;border-radius:13px;overflow:hidden"><canvas id="loop" width="1200" height="104"></canvas></div>
+<div id="powers">
+<div id="readings"><span id="flight"></span><span id="threadLeft"></span><span id="silkLeft"></span></div>
+<div id="silkTrack"><span id="targetKind"></span><span id="chain"></span><span id="gems"></span></div>
+<button id="slow">Slow · 2 ◆</button><button id="mend">Mend · 2 ◆</button><button id="cancelLoop">Cancel stitch</button>
+</div>
+<footer><button id="recordMode" hidden></button><button id="editBeats" aria-haspopup="dialog">Compose</button><button id="go"></button><div class="help"><strong id="tip" role="status"></strong><span id="help"></span></div>
+<div id="difficulty" role="group" aria-label="Difficulty"><button id="easy">Easy</button><button id="rush">Rush</button><button id="advanced">Advanced</button></div>
+<span id="rescue"></span>
+<button id="skip" title="Next song · N" aria-label="Next song"><span class="disc"></span><span><small id="songState"></small><b id="songName"></b></span><svg viewBox="0 0 18 18" width="17" height="17" fill="currentColor"><path d="M3 3v12l9-6zM13 3h2v12h-2z"/></svg></button>
+<div><small>Personal best</small><b id="best"></b></div></footer>
+<button hidden id="audioNotice">Audio unavailable · Check sound</button></main>
+<dialog id="options" class="sheet" aria-labelledby="menuHeading">
+<div class="flex"><h2 id="menuHeading">Game menu</h2><div>Best <b id="high"></b></div></div>
+<button id="largeView" aria-pressed="false">Extra large</button>
+<button id="instructions">How to play</button>
+<button id="againMobile">Restart</button>
+<a id="swap" href="/" data-switch></a>
+<details><summary>Play from the home screen</summary>
+<p>For a view without browser bars, choose Share in Safari or the menu in Chrome, then Add to Home Screen. Open the game from its new icon.</p></details>
+<button id="dismiss">Done</button>
+</dialog>
+<dialog id="beats" class="sheet" aria-labelledby="beatTitle">
+<div class="flex"><div><small id="studioInfo">Advanced · 120 BPM</small><h2 id="beatTitle">Song studio</h2></div><button id="doneBeats">Done</button></div>
+<div id="channelPick" role="group" aria-label="Instruments"></div>
+<p>Tap beats to write your loop or try a riff. During the shift, play the numbers in order. Finish 8 requests for gold.</p>
+<div id="beatGrid" role="group" aria-label="Beats"></div>
+<div class="flex tools"><button id="erase" aria-pressed="false">Erase</button><button id="demoMix">Try a riff</button><button id="clearLoop">Clear all</button></div>
+<div class="flex transport"><button id="monitor">Play loop</button><button id="runMix">Start shift</button></div>
+</dialog>
+
+<dialog id="mixer" aria-labelledby="mixTitle">
+<div class="flex" style="margin:0"><h2 id="mixTitle">Sound check</h2><button id="done">Done</button></div>
+<label for="output">Speaker</label><select id="output"><option>System default</option></select>
+<p id="routeTip"></p>
+<label for="volume">Game volume <span id="vol">64%</span></label><input type="range" id="volume" value="64" min="0" max="100">
+<div class="flex"><button id="check">Test sound</button><button id="silence">Mute</button></div>
+<div class="flex"><button id="left">Left speaker</button><button id="right">Right speaker</button></div>
+<progress id="vu" max="60" value="0" aria-label="Output level"></progress>
+<div id="mixState">Starting audio…</div></dialog><div id="meter"></div>
+<script src="sim.js"></script>
+<script src="paint.js"></script>
+<script src="district.js"></script>
+<script src="sound.js"></script>
+<script src="radio.js"></script>
+<script src="mobile.js"></script>
+<script src="app.js"></script>
+<script src="/arcade/analytics.js" data-game="greenlight-fm"></script>
+<script src="/arcade/switch.js"></script>
+</html>
