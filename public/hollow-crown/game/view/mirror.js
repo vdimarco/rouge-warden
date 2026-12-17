@@ -21,7 +21,7 @@
 //   scene.feedEvents as one reused batch { n, kind (1 hit, 2 kill), src, tgt (view indices, -1 none),
 //   gen, amt, type (DTYPE), flags (DMG), ult (an ultimate's hit: slot R), big (amount >= BIG_HIT of
 //   the target's max HP), hero (bits: 1 source is a hero, 2 target is a hero) }. A killed unit with a
-//   corpse slot reports the corpse index as tgt.
+//   corpse slot reports the corpse index as tgt and any local gold reward as amt.
 // No allocation per tick after the first: every array is made at the world capacity.
 import { canLastHit } from '../rules/auto-attack.js';
 import { MASK, FLAG, canSee } from '../../engine/sim/index.js';
@@ -140,6 +140,14 @@ export function createMirror(ctx, opts = {}) {
     if (j + 1 > count) count = j + 1;
     note('death', j);
     hitPush(2, e.source, j, 0, 0, 0, -1);
+  });
+  ctx.events.on('creepBounty', (e) => {
+    if (e.unit !== opts.player) return;
+    // Death comes first in the same flush. Only attach gold to a visible corpse.
+    for (let k = hitN - 1; k >= 0; k--) if (H.kind[k] === 2 && f.simId[H.tgt[k]] === e.target) {
+      H.amt[k] = e.gold;
+      break;
+    }
   });
 
   const m = {

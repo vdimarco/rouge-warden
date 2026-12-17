@@ -22,7 +22,8 @@ const moods = await import(new URL('content/moods.js', GAME));
 const weather = await import(new URL('content/weather.js', GAME));
 const palettes = await import(new URL('content/palettes.js', GAME));
 const props = await import(new URL('content/models/props/index.js', GAME));
-const { buildMapScene } = await import(new URL('content/map/scene.js', GAME));
+const { buildMapScene, groundMap } = await import(new URL('content/map/scene.js', GAME));
+const { MATERIALS } = await import(new URL('public/hollow-crown/engine/light/ramps.js', ROOT));
 const { STRUCTURE_IDS } = await import(new URL('content/structures.js', GAME));
 
 let passed = 0, failed = 0;
@@ -110,24 +111,53 @@ test('point-symmetric around (64, 64): walk, height, entities', () => {
   }
 });
 
-test('base ramps join across every walkable step and retain the cliffs beside them', () => {
+test('lava participates in the ground blend and water keeps its own shore', () => {
+  const { data } = groundMap(level);
+  let lava = 0;
+  for (let i = 0; i < N; i++) {
+    if (layers.material[i] === MATERIALS.water) assert.equal(data[4 * i], 0);
+    if (layers.material[i] !== MATERIALS.lava) continue;
+    assert.ok(data[4 * i] > 0, 'missing lava ramp at cell ' + i);
+    assert.equal(data[4 * i + 3], MATERIALS.lava);
+    lava++;
+  }
+  assert.ok(lava > 0);
+});
+
+test('terrain joins across ramp shoulders and flat seams, retaining the cliffs beside them', () => {
   const { heightAt } = buildMapScene(level, { apron: false });
   let steps = 0, cliffs = 0;
   const check = (i, j, dx, dz) => {
     const rise = Math.abs(layers.height[i] - layers.height[j]);
-    if (!rise || (rise === 1 && !(layers.walk[i] && layers.walk[j]))) return;
+    const cliff = rise > 1;
     const x = i % w, z = Math.floor(i / w);
-    // Test both ends of ramps too. True cliffs can taper at a water corner.
-    for (const t of rise === 1 ? [0.01, 0.5, 0.99] : [0.5]) {
+    // Two-level cliffs can taper at a ramp end. The full plateau drop
+    // must stay intact even beside a bog under the trees.
+    const minDrop = rise === 2 ? 0.49 : rise * 0.5 - 0.001;
+    for (const t of rise === 2 ? [0.5] : [0.01, 0.5, 0.99]) {
       const X = (x + dx + dz * t) * navCell, Z = (z + dz + dx * t) * navCell;
       const gap = Math.abs(heightAt(X - dx * 1e-6, Z - dz * 1e-6) - heightAt(X + dx * 1e-6, Z + dz * 1e-6));
-      assert.ok(rise === 1 ? gap < 0.001 : gap > 0.49, 'unexpected height gap ' + gap + ' at ' + X + ',' + Z);
+      assert.ok(cliff ? gap > minDrop : gap < 0.001, 'unexpected height gap ' + gap + ' at ' + X + ',' + Z);
     }
-    if (rise === 1) steps++; else cliffs++;
+    if (cliff) cliffs++; else if (rise === 1) steps++;
   };
   for (let i = 0; i < N; i++) {
     if (i % w + 1 < w) check(i, i + 1, 1, 0);
     if (i + w < N) check(i, i + w, 0, 1);
+  }
+  // Walk each lane into both bases. The old ramps had flat half-tiles
+  // between each rise, visible as stripes across the road.
+  for (const [x, z, dx, dz] of [[95, 10, 1, 0], [118, 33, 0, -1], [97, 31, 1, -1]]) {
+    for (const mirror of [false, true]) {
+      let prev = 0;
+      for (let i = 0; i < 20; i++) {
+        const X = x + i * navCell * dx, Z = z + i * navCell * dz;
+        const y = mirror ? heightAt(Z, X) : heightAt(X, Z);
+        if (prev > 0 && prev < 2) assert.ok(y > prev, 'flat or descending ramp at ' + X + ',' + Z);
+        prev = y;
+      }
+      assert.equal(prev, 2);
+    }
   }
   assert.ok(steps > 0 && cliffs > 0);
   console.log('     ' + steps + ' ramp edges, ' + cliffs + ' cliff edges');

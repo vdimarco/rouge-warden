@@ -87,7 +87,7 @@ test('a bot heading to a well dodges a telegraph before resuming its trip', () =
   assert.equal(plan([])[0].x, x, 'trip resumes after the hazard');
 });
 
-test('Easy farms the early waves while Normal pushes, then starts advancing', () => {
+test('Easy farms first, pushes its own lanes and then commits to one wave', () => {
   const m = match({ difficulty: ['easy', 'normal'] });
   const checkLane = (seconds, easy) => {
     m.rules.setTime(seconds);
@@ -98,6 +98,11 @@ test('Easy farms the early waves while Normal pushes, then starts advancing', ()
   };
   checkLane(100, 'farm');
   checkLane(180, 'push');
+  const coverage = (side) => new Set(side.bots.map((b) => b.task.lane)).size;
+  assert.equal(coverage(m.bots[0]), 3);
+  checkLane(300, 'push');
+  assert.equal(coverage(m.bots[0]), 1, 'Easy leaves the side lanes open');
+  assert.ok(coverage(m.bots[1]) > 1, 'Normal still covers a second lane');
 });
 
 test('a siege call needs visible attackers and only Hard shields a solo push', () => {

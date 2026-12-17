@@ -129,6 +129,58 @@ test('scaling: creep HP and damage grow ECONOMY.waves.growthPct every growthEver
   assert.ok(near(m.f.damage[i], C.UNITS[k.melee].kind.stats.damage * g), 'damage at the cap');
 });
 
+test('new waves count fielded heroes per team, keeping credit through trips home and death', () => {
+  for (const count of [3, 5]) {
+    const m = match();
+    const team = ['sela', 'oriel', 'wren', 'brannoc', 'dace'].slice(0, count).map((h) => m.rules.spawnHero(h, 0));
+    const foe = m.rules.spawnHero('mirrow', 1);
+    const home = [m.f.x[I(m, team[0])], m.f.z[I(m, team[0])]];
+    const checkWave = (n, share, other) => {
+      const plan = C.wavePlan(n);
+      m.rules.setTime(plan.time - 2);
+      run(m, T(2) + 1);
+      for (const side of [0, 1]) {
+        const melee = C.CREEPS_BY_TEAM[side].melee;
+        const id = m.spawned.filter((s) => s.kind === melee && s.team === side).at(-1).id;
+        const stats = C.UNITS[melee].kind.stats;
+        const scale = 1 + plan.growth * E.waves.growthPct / 100 * (side ? other : share);
+        assert.ok(near(m.f.hpMax[I(m, id)], stats.hpMax * scale, 1e-3), 'wave HP ' + n + ' side ' + side);
+        assert.ok(near(m.f.damage[I(m, id)], stats.damage * scale, 1e-3), 'wave damage');
+      }
+    };
+    for (let i = 1; i < count; i++) tp(m, team[i], 42 + i, 42);
+    checkWave(2, 1, 1); // opening grace
+    checkWave(3, 0.5 * (count - 1) / count, 0);
+    tp(m, team[0], 42, 42); tp(m, foe, 90, 90);
+    checkWave(4, 1, 1); // a late arrival restores the next wave
+    tp(m, team[0], ...home);
+    hit(m, team[1], foe, 1e6); run(m, 1);
+    assert.ok(!aliveU(m, foe));
+    checkWave(5, 1, 1);
+    run(m, T(E.waves.fieldGrace + 1));
+    checkWave(10, 0.5 * (count - 1) / count, 0); // only the heroes still in the field
+  }
+});
+
+test('creep payouts report the whole-gold change including catch-up on a reduced-strength wave', () => {
+  const m = match(5, { gold: { ...E.gold, perSecond: 0 } });
+  const a = m.rules.spawnHero('sela', 0), foe = m.rules.spawnHero('mirrow', 1);
+  m.rules.giveGold(foe, 5000);
+  m.rules.giveGold(a, 0.8);
+  const paid = [];
+  m.ctx.events.on('creepBounty', (e) => paid.push(e));
+  const plan = C.wavePlan(3);
+  m.rules.setTime(plan.time - 2); run(m, T(2) + 1);
+  const kind = C.CREEPS_BY_TEAM[1].melee;
+  const target = m.spawned.find((s) => s.kind === kind).id;
+  const before = m.rules.heroInfo(a).gold;
+  hit(m, a, target, 1e6); run(m, 1);
+  const after = m.rules.heroInfo(a);
+  assert.ok(near(after.goldBy.creeps, C.UNITS[kind].bounty.gold * (1 + plan.growth * E.waves.bountyPct / 100)));
+  assert.ok(after.goldBy.catchUp > 0);
+  assert.deepEqual(paid.map((e) => [e.unit, e.target, e.gold]), [[a, target, Math.floor(after.gold) - Math.floor(before)]]);
+});
+
 // ---------- structures ----------
 test('tower order: Watch, Keep, Gate per lane, then Spires (any Gate), then the Crownstone (both Spires)', () => {
   const m = match();
@@ -547,6 +599,8 @@ test('gold and XP: start ECONOMY.gold.start, gold.perSecond from gold.from, pass
   // passive XP off here so the XP sums are exact; it has its own check below
   const m = match(5, { xp: { perSecond: 0, from: 0 } });
   const a = m.rules.spawnHero('sela', 0), b = m.rules.spawnHero('oriel', 0), foe = m.rules.spawnHero('mirrow', 1);
+  const paid = [];
+  m.ctx.events.on('creepBounty', (e) => paid.push(e));
   assert.equal(m.rules.heroInfo(a).gold, G.start);
   run(m, T(G.from));
   assert.ok(near(m.rules.heroInfo(a).gold, G.start, G.perSecond / 30 + 0.01), 'no income before gold.from');
@@ -584,6 +638,7 @@ test('gold and XP: start ECONOMY.gold.start, gold.perSecond from gold.from, pass
   const fx0 = m.rules.heroInfo(foe).xp;
   hit(m, a, own, 1e6); run(m, 1);
   assert.equal(m.rules.heroInfo(a).denies, 1, 'denied');
+  assert.deepEqual(paid.map((e) => e.target), [lane], 'only the last hit paid');
   assert.equal(m.rules.heroInfo(foe).xp - fx0, B.xp * E.deny.xpShare, 'the enemy gets half the XP');
   // hero kill: heroKillGold(level) gold, heroKillXp(level) XP shared within 10
   const ga = m.rules.heroInfo(a).gold, xa = m.rules.heroInfo(a).xp;

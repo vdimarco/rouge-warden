@@ -36,7 +36,8 @@ export const NUM_MAX = 6;
 export const NUM_LIFE = 0.8, NUM_LIFE_BIG = 1.0;
 export const POP_PX = 6, POP_S = 0.2;
 export const MERGE_S = 0.3, LOW_GAP = 0.4;
-export const COLORS = { steel: '#f2ead8', arcane: '#c08cff', true: '#ffd27a', self: '#ff6b5a' };
+export const COLORS = { steel: '#f2ead8', arcane: '#c08cff', true: '#ffd27a', self: '#ff6b5a', bounty: '#ffe467' };
+const BOUNTY = 3;
 const TYPE_COLOR = [COLORS.steel, COLORS.arcane, COLORS.true];
 const DX = [0, -5, 5];
 
@@ -73,7 +74,7 @@ export function createHitFeel() {
     // merge: same source, same target, young
     for (let k = 0; k < NUM_MAX; k++) {
       const n = pool[k];
-      if (n.live && n.idx === i && n.gen === gen && n.src === src && n.type === type && n.age < MERGE_S) {
+      if (type !== BOUNTY && n.live && n.idx === i && n.gen === gen && n.src === src && n.type === type && n.age < MERGE_S) {
         n.amt += amt; n.text = Math.round(n.amt) | 0; n.age = 0; if (prio > n.prio) n.prio = prio;
         if (big && n.scale !== 2) { n.scale = 2; n.life = NUM_LIFE_BIG; }
         stats.merged++;
@@ -93,7 +94,10 @@ export function createHitFeel() {
     for (let k = 0; k < NUM_MAX; k++) { const n = pool[k]; if (n !== slot && n.live && n.idx === i && n.gen === gen) lane++; }
     slot.live = true; slot.idx = i; slot.gen = gen; slot.src = src; slot.type = type; slot.amt = amt; slot.text = Math.max(1, Math.round(amt)) | 0;
     slot.age = 0; slot.prio = prio; slot.lane = lane % 3; slot.scale = big ? 2 : 1; slot.life = big ? NUM_LIFE_BIG : NUM_LIFE;
-    slot.color = self ? COLORS.self : TYPE_COLOR[type] || COLORS.steel;
+    if (type === BOUNTY) {
+      slot.text = '+' + amt;
+      slot.color = COLORS.bounty;
+    } else slot.color = self ? COLORS.self : TYPE_COLOR[type] || COLORS.steel;
     slot.dx = DX[(spawnN++) % 3]; slot.dy = 4; slot.x = slot.y = slot.z = NaN;
     if (prio === 0) T[0] = 0;
     stats.spawned++;
@@ -106,6 +110,8 @@ export function createHitFeel() {
     const on = !ctx.onScreen || ctx.onScreen(tgt);
     if (kind === 2) { // kill: both poses stop a beat
       stop(tgt, STOP_BIG); stop(src, STOP_BIG);
+      if (ctx.numbers && on && src >= 0 && src === ctx.self && b.amt[k] > 0)
+        number(b, k, tgt, gen, src, BOUNTY, 3, true, false);
       return;
     }
     if (on) flashN[tgt] = (soft ? FLASH_SOFT : FLASH).length;
@@ -129,7 +135,7 @@ export function createHitFeel() {
       for (let k = 0; k < b.length; k++) {
         const e = b[k];
         S.kind[0] = e.kind === 'kill' || e.kind === 2 ? 2 : 1; S.src[0] = e.src ?? -1; S.tgt[0] = e.tgt;
-        S.gen[0] = e.gen ?? (ctx.gen ? ctx.gen(e.tgt) : 0); S.amt[0] = e.amount ?? e.amt ?? 0; S.type[0] = e.type | 0;
+        S.gen[0] = e.gen ?? (ctx.gen ? ctx.gen(e.tgt) : 0); S.amt[0] = S.kind[0] === 2 ? e.gold ?? 0 : e.amount ?? e.amt ?? 0; S.type[0] = e.type | 0;
         S.flags[0] = e.flags | 0; S.ult[0] = e.ult ? 1 : 0; S.big[0] = e.big ? 1 : 0; S.hero[0] = e.hero | 0;
         one(S, 0, ctx);
       }

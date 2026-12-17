@@ -1,6 +1,6 @@
 // Browser checks for the Hollow Crown sound content (package G7) in headless Chromium.
 // Run (site served on 8765): node qa/hollow-crown/sound.e2e.mjs
-// Env: SITE_URL (default http://127.0.0.1:8765). ONLY=gesture,mood,fight,voices,hidden,loud,bake picks checks.
+// Env: SITE_URL (default http://127.0.0.1:8765). ONLY=gesture,mood,fight,combat,voices,hidden,loud,bake picks checks.
 // Checks:
 // - no sound before a gesture (no AudioContext, nothing plays), even after load() and events;
 // - the music state follows screen, mood and place, and the fight layer turns on during a scripted
@@ -161,6 +161,48 @@ await check('fight', 'fight layer turns on in a scripted hero fight and off afte
   assert.ok(loud > quiet * 1.1, `fight layer not heard: ${loud} vs ${quiet}`);
 });
 
+await check('combat', 'real tower windup precedes the shot and the player collects one last hit', async () => {
+  if (await page.evaluate(() => audio.state !== 'running')) {
+    await page.click('#b');
+    await page.waitForFunction(() => audio.state === 'running');
+  }
+  const played = await page.evaluate(async () => {
+    const { createRules } = await import('/hollow-crown/game/rules/index.js');
+    const level = await (await fetch('/hollow-crown/game/content/map/ardenmere.json')).json();
+    const ctx = SIM.createSimContext({ content: C.simContent(), seed: 5, level });
+    const rules = createRules(ctx, C);
+    rules.setup();
+    const me = rules.spawnHero('brannoc', 0);
+    // Only a rules-spawned lane creep pays gold.
+    rules.setTime(C.ECONOMY.waves.first - 1);
+    for (let i = 0; i < 32; i++) { SIM.stepSim(ctx); rules.step(); }
+    const w = ctx.world, f = w.f;
+    let creep;
+    w.each(SIM.MASK.CREEP, (i) => { if (f.team[i] === 1) creep = w.id(i); });
+    for (const [id, x] of [[me, 60], [creep, 61.2]]) {
+      const i = w.idx(id);
+      f.x[i] = f.px[i] = x; f.z[i] = f.pz[i] = 60;
+    }
+    f.hp[w.idx(creep)] = 1;
+    const tower = SIM.spawnUnit(ctx, 'watch', 1, 64, 60);
+    SIM.stepSim(ctx);
+    const log = [];
+    const game = GA.createGameAudio({
+      play(id, opts) { if (audio.play(id, opts)) log.push(id); },
+    }, { lookup: GA.simLookup(ctx), player: () => me, now: () => ctx.tick / 30 });
+    ctx.events.on('*', (e, type) => game.onSimEvent(e, type));
+    SIM.queueCommand(ctx, { unit: me, type: 'attack', target: creep });
+    SIM.queueCommand(ctx, { unit: tower, type: 'attack', target: me });
+    for (let i = 0; i < 65; i++) SIM.stepSim(ctx);
+    return log;
+  });
+  // Other units in the real wave can land ordinary hits in the same interval.
+  const cues = ['tower-lock', 'tower-veil', 'hit-strike', 'coin'];
+  assert.deepEqual(played.filter((id) => cues.includes(id)).slice(0, 4), cues);
+  assert.equal(played.filter((id) => id === 'tower-lock').length, 1);
+  assert.equal(played.filter((id) => id === 'coin').length, 1);
+});
+
 await check('voices', 'at most 32 voices in a 200-hit burst', async () => {
   const r = await page.evaluate(async () => {
     const { ctx, a, b } = sim;
@@ -206,6 +248,23 @@ await check('hidden', 'hidden page is silent, shown page resumes', async () => {
   await wait(1200);
   const s = await page.evaluate(() => ({ rms: ga.info().musicRms, song: ga.info().playing }));
   assert.ok(s.rms > 0.005, 'music did not come back, rms ' + s.rms);
+});
+
+await check('combat', 'combat effects render with audible signal and headroom for pitch and gain variation', async () => {
+  const levels = await page.evaluate(async () => {
+    const ids = ['hit-steel', 'hit-strike', 'coin', 'tower-lock', 'last-stand', 'crown-fall'];
+    const bank = await EA.bakeAll(Object.fromEntries(ids.map((id) => [id, GA.PATCHES[id]])));
+    return ids.map((id) => {
+      const data = bank[id].getChannelData(0);
+      let peak = 0, sum = 0;
+      for (const sample of data) { peak = Math.max(peak, Math.abs(sample)); sum += sample * sample; }
+      return { id, peak, rms: Math.sqrt(sum / data.length) };
+    });
+  });
+  for (const { id, peak, rms } of levels) {
+    assert.ok(peak < 10 ** (-2 / 20), id + ' has less than 2 dB headroom');
+    assert.ok(rms > 0.01, id + ' is silent or invalid');
+  }
 });
 
 await check('loud', 'loudness: peaks under -1 dBFS, beds 10 to 14 LU under their song', async () => {

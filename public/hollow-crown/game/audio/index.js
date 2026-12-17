@@ -4,6 +4,7 @@
 // createGameAudio(audio, opts) with audio = engine/audio createAudio(). opts (all optional):
 //   lookup  { isHero(id), isStructure(id), team(id), kind(id), pos(id, out) } (simLookup(ctx) makes one)
 //   player  () -> the player's unit id (their sounds are loudest; last hits give a coin)
+//   volume  (music or effects) -> the current slider value, even while paused
 //   now     () -> seconds of game time (default: page clock); GI passes ctx.tick / 30
 //   music, ambience: ready-made players (tests); by default load() makes them from SONGS and BEDS.
 // Returns { load(), onSimEvent(e, type), onAnimEvent(e), ui(id), setMood(name), setPlace(placeId),
@@ -82,6 +83,8 @@ export function createGameAudio(audio = {}, opts = {}) {
   const look = opts.lookup || null;
   const player = opts.player || (() => -1);
   const now = opts.now || clockNow;
+  const volume = opts.volume || (() => 1);
+  let lastThreat = -Infinity, lastCoin = -Infinity;
   let music = opts.music || null, amb = opts.ambience || null;
   let loaded = null;
   const st = { screen: null, mood: 'day', place: null, side: 0, result: null, fight: false, forced: false, fightUntil: -Infinity, song: null };
@@ -166,10 +169,14 @@ export function createGameAudio(audio = {}, opts = {}) {
         if (music && me >= 0 && look) music.sting(e.team === look.team(me) ? 'fallen' : 'kill');
         return true;
       }
-      case 'structureDestroyed':
-        play('building-fall', 1, e.unit);
-        if (music) music.sting('tower');
+      case 'structureDestroyed': {
+        const id = soundFor(e, type);
+        // The end shot pans in from anywhere on the map. Keep the final crash in the foreground.
+        if (id === 'crown-fall') play(id, 1);
+        else { play(id, 1, e.unit); if (music) music.sting('tower'); }
         return true;
+      }
+      case 'finishing': play(soundFor(e, type), 1); return true;
       case 'guardianKilled': case 'bossKilled': if (music) music.sting('boss-down'); return true;
       case 'telegraph': play('telegraph', 0.8, e.unit, e.x, e.z); return true;
       // Recall (R4 P4E carry-over): a rising chime while the channel runs, a bell note on arrival, a
@@ -202,17 +209,36 @@ export function createGameAudio(audio = {}, opts = {}) {
     onSimEvent(e, type) {
       if (!e) return;
       type = type || e.type;
+      if (type === 'attack') {
+        // Only a hostile tower winding up on us. One centered warning per volley,
+        // renewed after a gap longer than the towers' one-second firing interval.
+        const me = player();
+        if (me >= 0 && e.target === me && look?.isStructure(e.unit) && look.team(e.unit) !== look.team(me)) {
+          const t = now();
+          if (t - lastThreat > 1.5) play('tower-lock', 1);
+          lastThreat = t;
+        }
+        return;
+      }
       if (type === 'damaged') {
         watchFight(e);
         const id = soundFor(e, type, look);
         if (!id) return;
-        let g = gainOf(e.source, e.target) * Math.min(1, 0.55 + e.amount / 120);
-        play(id, g, e.target);
+        const gain = gainOf(e.source, e.target);
+        const mine = id === 'hit-steel' && e.source >= 0 && e.source === player();
+        const g = gain * Math.min(1, 0.55 + e.amount / 120);
+        play(mine ? 'hit-strike' : id, gain === GAIN.crowd ? g * 0.68 : g, e.target);
         return;
       }
       if (type === 'killed') {
-        const me = player();
-        if (me >= 0 && e.source === me && !(look && look.isHero(e.target))) play(e.deny ? 'deny' : 'coin', 1);
+        if (e.deny && e.source >= 0 && e.source === player()) play('deny', 1);
+        return;
+      }
+      if (type === 'creepBounty') {
+        if (!(e.gold > 0) || e.unit < 0 || e.unit !== player()) return;
+        // A single area spell can collect a whole wave at once.
+        const t = now();
+        if (t - lastCoin >= 0.15) { play('coin', 1); lastCoin = t; }
         return;
       }
       if (type === 'castStart') {
@@ -283,11 +309,16 @@ export function createGameAudio(audio = {}, opts = {}) {
       st.screen = id;
       if (params.side === 0 || params.side === 1) st.side = params.side;
       st.result = id === 'result' ? { won: !!params.won, side: params.side ?? st.side } : null;
-      if (can('setBus')) {
-        if (id === 'pause') { audio.setBus('music', GAIN.music * GAIN.pauseMusic, 0.2); audio.setBus('sfx', 0.3, 0.2); }
-        else if (was === 'pause') { audio.setBus('music', GAIN.music, 0.3); audio.setBus('sfx', 1, 0.3); }
+      if (can('setBus') && (id === 'pause' || was === 'pause')) {
+        const paused = id === 'pause', fade = paused ? 0.2 : 0.3;
+        audio.setBus('music', GAIN.music * volume('music') * (paused ? GAIN.pauseMusic : 1), fade);
+        audio.setBus('sfx', volume('effects') * (paused ? 0.3 : 1), fade);
       }
-      if (id !== 'match' && id !== 'pause') { st.fightUntil = -Infinity; st.forced = false; setFightState(false); }
+      if (id !== 'match' && id !== 'pause') {
+        lastThreat = lastCoin = st.fightUntil = -Infinity;
+        st.forced = false;
+        setFightState(false);
+      }
       applySong();
       applyBeds();
     },

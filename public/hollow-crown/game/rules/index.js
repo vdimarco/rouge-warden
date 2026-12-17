@@ -47,7 +47,7 @@ import {
 
 export { HOOK_NAMES, installHooks, markHero, setNight, setDaylight, stepTraits, KIT } from './hooks.js';
 
-export const RULE_EVENTS = Object.freeze(['wave', 'heroKilled', 'structureDestroyed', 'campSpawned', 'guardianSpawned', 'guardianKilled',
+export const RULE_EVENTS = Object.freeze(['wave', 'creepBounty', 'heroKilled', 'structureDestroyed', 'campSpawned', 'guardianSpawned', 'guardianKilled',
   'bossSpawned', 'bossKilled', 'telegraph', 'levelUp', 'respawned', 'holdFast', 'empowered', 'banner', 'itemBought', 'itemSold',
   'nightFall', 'dayBreak', 'finishing', 'winner', 'heatBurst', 'resonance', 'recallStart', 'recallCancel', 'recalled',
   'tithe', 'surge', 'objectiveLit', 'objectiveTaken', 'waystoneStart', 'waystoneCancel', 'waystoneOpen']);
@@ -511,6 +511,14 @@ export function createRules(ctx, content, opts = {}) {
       rec.gold += c; rec.earned += c; rec.goldBy.catchUp += c;
     }
   }
+  function payLastHit(killer, target, amount, source) {
+    const before = Math.floor(killer.gold);
+    giveGold(killer, amount, source);
+    killer.lastHits++;
+    // Match the whole coins in the HUD, including any catch-up bonus.
+    const gold = Math.floor(killer.gold) - before;
+    if (gold > 0) emit('creepBounty', { unit: killer.id, target, gold });
+  }
   function onDeath(c, tgt, src) {
     const t = w.idx(tgt), s = w.alive(src) ? w.idx(src) : -1;
     const killer = s >= 0 && heroOf[s] >= 0 ? heroes[heroOf[s]] : null;
@@ -524,7 +532,7 @@ export function createRules(ctx, content, opts = {}) {
           for (const r of heroesNear(enemy, x, z, E.creepXpRange, near)) addXp(r, xpOf[t] * E.deny.xpShare / near.length, 'creeps');
           break;
         }
-        if (killer) { giveGold(killer, goldOf[t], 'creeps'); killer.lastHits++; }
+        if (killer) payLastHit(killer, tgt, goldOf[t], 'creeps');
         heroesNear(enemy, x, z, E.creepXpRange, near);
         for (const r of near) addXp(r, xpOf[t] / near.length, 'creeps');
         // P4D: a creep no hero last hit (creeps, towers) pays gold.laneShare of its bounty to the enemy
@@ -535,7 +543,7 @@ export function createRules(ctx, content, opts = {}) {
       }
       case ROLE.camp: {
         const team = kteam === 0 || kteam === 1 ? kteam : -1;
-        if (killer) { giveGold(killer, goldOf[t], 'camps'); killer.lastHits++; }
+        if (killer) payLastHit(killer, tgt, goldOf[t], 'camps');
         if (team >= 0) { heroesNear(team, x, z, E.creepXpRange, near); for (const r of near) addXp(r, xpOf[t] / near.length, 'camps'); }
         if (killer && E.xp && E.xp.lastHit) addXp(killer, xpOf[t] * E.xp.lastHit, 'camps');
         break;
@@ -743,9 +751,19 @@ export function createRules(ctx, content, opts = {}) {
   // ---------- waves ----------
   function spawnWave(plan) {
     stepSurge(time());
-    const growth = 1 + plan.growth * E.waves.growthPct / 100;
+    const bonus = plan.growth * E.waves.growthPct / 100;
+    const since = ctx.tick - ticks(E.waves.fieldGrace);
     for (const team of [0, 1]) {
       const kinds = C.CREEPS_BY_TEAM[team];
+      // Heroes earn half of timed growth individually and half for fielding
+      // a full team. Recalls and deaths keep credit through the grace period.
+      let count = 0, fielded = 0;
+      for (const h of heroes) if (h.team === team) {
+        count++;
+        if (h.outAt >= since) fielded++;
+      }
+      const full = fielded === count || plan.time < E.waves.fieldGrace || !E.xp?.outRange;
+      const growth = 1 + bonus * (full ? 1 : 0.5 * fielded / count);
       lanes.forEach((ln, li) => {
         const P = ln.points, a = team === 0 ? P[0] : P[P.length - 1], b = team === 0 ? P[1] : P[P.length - 2];
         const gate = structures.find((s) => s.team === team && s.type === 'gate' && s.lane === li);
@@ -761,14 +779,13 @@ export function createRules(ctx, content, opts = {}) {
         list.forEach((r, k) => {
           const row = Math.floor(k / 3), col = (k % 3) - 1;
           const x = o[0] + dx * (2.5 - row * sp) - dz * col * sp, z = o[1] + dz * (2.5 - row * sp) + dx * col * sp;
-          spawnCreep(kinds[r], team, li, x, z, growth, emp);
+          spawnCreep(kinds[r], team, li, x, z, growth, plan.growth, emp);
         });
       });
     }
     emit('wave', { index: plan.index, melee: plan.melee, ranged: plan.ranged, siege: plan.siege, growth: plan.growth });
   }
-  const growthOf = (g) => Math.round((g - 1) * 100 / E.waves.growthPct); // the wave's growth steps from its multiplier
-  function spawnCreep(kindId, team, li, x, z, growth, emp) {
+  function spawnCreep(kindId, team, li, x, z, growth, growthSteps, emp) {
     const id = spawnUnit(ctx, kindId, team, x, z);
     if (id < 0) return -1;
     const i = w.idx(id), U = C.UNITS[kindId], s = U.kind.stats;
@@ -781,7 +798,7 @@ export function createRules(ctx, content, opts = {}) {
     f.hp[i] = f.hpMax[i];
     role[i] = ROLE.creep; lane[i] = li; wp[i] = team === 0 ? 1 : lanes[li].points.length - 2;
     // P4D: a creep's bounty grows with its wave (waves.bountyPct a growth step, gold and XP)
-    const bg = 1 + growthOf(growth) * (E.waves.bountyPct || 0) / 100;
+    const bg = 1 + growthSteps * (E.waves.bountyPct || 0) / 100;
     goldOf[i] = U.bounty.gold * bg + (emp ? E.empowered.gold : 0); xpOf[i] = U.bounty.xp * bg;
     empowered[i] = emp ? 1 : 0; buildingMult[i] = (U.buildingMult || 1) * (surge ? 1 + surge.buildingPct / 100 : 1);
     if (ctx.flow) issue(ctx, id, { type: 'lane', field: team * 4 + li });

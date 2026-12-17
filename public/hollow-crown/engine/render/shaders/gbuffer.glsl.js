@@ -104,7 +104,7 @@ flat in uvec2 vInfo;
 flat in uint vPat;
 in vec2 vNoise;
 // Ground blend across cell edges (2026-12-14, "too pixel" follow-up; design.md "Ground blend"). The ground
-// map holds every terrain cell's ramp (dark + 1, mid, light, material; 0 = no pattern: water, lava, none).
+// map holds every terrain cell's ramp (dark + 1, mid, light, material; 0 = no pattern: water, none).
 // A ground pixel takes the ramp that wins the bilinear vote of the 4 cell centres round it (marching
 // squares on a dual grid: the 0.5 contour of each material's share), at a point moved by smooth value
 // noise and by a per-blade jitter. Paths and grass then meet in curves with blade-sized raggedness, not
@@ -137,7 +137,8 @@ uvec4 groundKey(ivec2 i, uvec4 own) {
   return k.r == 0u ? own : k;
 }
 // Ramp of the ground pixel at world xz (in the ground map's cells), from the 4 cell centres round it.
-uvec4 groundBlend(vec2 q, uvec4 own) {
+uvec4 groundBlend(vec2 q, uvec4 own, out vec3 tint, out float cover) {
+  tint = vec3(0.0); cover = 1.0;
   ivec2 lim = ivec2(uGroundGrid.yz) - 1;
   vec2 c = q - 0.5, i = floor(c), f = c - i;
   ivec2 i0 = clamp(ivec2(i), ivec2(0), lim), i1 = clamp(ivec2(i) + 1, ivec2(0), lim);
@@ -151,7 +152,15 @@ uvec4 groundBlend(vec2 q, uvec4 own) {
   uvec4 k = a; float s = sa;
   if (sb > s) { k = b; s = sb; }
   if (sd > s) { k = d; s = sd; }
-  if (se > s) { k = e; }
+  if (se > s) { k = e; s = se; }
+  // Carry the neighbouring soil colour between individual blade and stone
+  // strokes while keeping the winning material's bevels and brushwork.
+  cover = s;
+  // On the coarse grid this sub-cell tint aliases into lone dark pixels.
+  if (coarseGrid()) return k;
+  vec3 soil = uGroundCols[int(a.g)] * wa + uGroundCols[int(b.g)] * wb
+            + uGroundCols[int(d.g)] * wd + uGroundCols[int(e.g)] * we;
+  tint = soil - uGroundCols[int(k.g)];
   return k;
 }
 // Rows of worn flagstones. Measure the distance to a chamfered edge in
@@ -261,6 +270,7 @@ void main() {
   vec3 n = normalize(gl_FrontFacing ? vNrm : -vNrm);
   vec3 col = vCol.rgb;
   uint mOut = vInfo.x;
+  float emit = vCol.a;
   if (vPat != 0u) {
     float zt = vWorld.z * uDepth.z / uCamFwd.w;
     float gx = vWorld.x * MARKS_X + zt * MARK_SLOPE + vNoise.x * 1.6;
@@ -270,19 +280,21 @@ void main() {
     // mark grid, so a patch edge is a ragged line of marks, not a half-tile staircase of cells.
     uint pat = vPat, matb = vInfo.x;
     float seed = float(matb & 31u);
-    // Ground blend: not on emissive ground (lava keeps its own cells) nor off the ground map (the apron).
+    // Blend the ground up to the apron. Emission follows the warped lava edge.
+    vec3 tint = vec3(0.0);
+    float cover = 1.0;
     vec2 q = vWorld.xz * uGroundGrid.x;
     float grit = vNoise.x;
     // Vertical plateau faces have their own stone ramp. Looking up the top
     // material there would stretch a single strip of grass down the wall.
     bool cliff = abs(n.y) < 0.1;
-    if (!cliff && uGroundGrid.w > 0.5 && vCol.a < 0.01 && q.x >= 0.0 && q.y >= 0.0 && q.x < uGroundGrid.y && q.y < uGroundGrid.z) {
+    if (!cliff && uGroundGrid.w > 0.5 && q.x >= 0.0 && q.y >= 0.0 && q.x < uGroundGrid.y && q.y < uGroundGrid.z) {
       vec2 grain = texture(uGroundNoise, vWorld.xz / (BLEND_NOISE * 64.0)).rg;
       grit = grain.r;
       vec2 warp = (grain - 0.5) * 2.0 * BLEND_WARP;
       warp += (markRand(g, BLEND_SEED).xy - 0.5) * 2.0 * BLEND_JIT;
       uvec4 own = uvec4(pat & 255u, (pat >> 8) & 255u, pat >> 16, matb & 31u);
-      uvec4 k = groundBlend(q + warp, own);
+      uvec4 k = groundBlend(q + warp, own, tint, cover);
       pat = k.r | (k.g << 8) | (k.b << 16);
       matb = (matb & ~31u) | (k.a & 31u);
       seed = float(k.a & 31u);
@@ -292,7 +304,11 @@ void main() {
     vec3 mid = uGroundCols[int((pat >> 8) & 255u)];
     vec3 high = uGroundCols[int(pat >> 16)];
     uint mat = matb & 31u;
-    if (mat == 0u || mat == 1u || mat == 2u || mat == 8u) {
+    if (mat == 13u) {
+      // A hot centre and a cooling crust along the edge of the fissure.
+      float heat = cover + (grit - 0.5) * 0.38 + (rnd.y - 0.5) * 0.17;
+      col = heat < 0.64 ? dark : heat < 0.94 ? mid : mix(mid, high, 0.48);
+    } else if (mat == 0u || mat == 1u || mat == 2u || mat == 8u) {
       // Stone, brick, clay or the black glass in Crownscar. Run the central
       // causeway along its diagonal and the two outer lanes along their axes.
       vec2 pos = vWorld.xz;
@@ -309,13 +325,15 @@ void main() {
       matb = matb & ~31u;
     } else if (mat == 14u && mid.r > mid.g) {
       // Reuse the material blend noise to break up the terrain triangles.
-      float tint = dot(vNoise, vec2(0.21, 0.37)) + grit * 0.42 + (rnd.y - 0.5) * 0.11;
-      col = trail(vWorld.xz, dark, mid, high, tint);
+      float soilTone = dot(vNoise, vec2(0.21, 0.37)) + grit * 0.42 + (rnd.y - 0.5) * 0.11;
+      col = trail(vWorld.xz, dark, mid, high, soilTone);
     } else {
       col = meadow(dark, mid, high, rnd, vNoise, fract(mark));
       if (mid.g > mid.r && mid.g > mid.b && vNoise.y < 0.66)
         col = buttercups(vWorld.xz, col);
     }
+    col += tint * 0.86;
+    emit = mat == 13u ? 0.35 * smoothstep(0.44, 0.82, cover) : 0.0;
     mOut = matb;
   } else if ((mOut & 159u) == 6u && vInfo.y >= 11u && vInfo.y < 140u) {
     // Tufts on the lit shoulders of a canopy. A cluster spans several
@@ -331,7 +349,7 @@ void main() {
   // Let the impact light lift a fighter without wiping out the pigment
   // that distinguishes a scarf, a cloak and a helmet during the flash.
   vec3 flash = (mOut & 128u) == 0u ? vec3(1.0) : mix(col, vec3(1.0, 0.93, 0.79), 0.63);
-  oAlb = vec4(mix(col, flash, vFlash), vCol.a);
+  oAlb = vec4(mix(col, flash, vFlash), emit);
   oNrm = vec4(octEncode(n), float(mOut) / 255.0, float(vInfo.y) / 255.0);
 }`;
 

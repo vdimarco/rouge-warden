@@ -270,6 +270,29 @@ try {
     return `R casts ${r.casts}, shakes ${r.shakes}, frames with shake ${r.shakeFrames}`;
   });
 
+  await check('8 last-hit gold follows the visible corpse and matches the payout', async () => {
+    const r = await page.evaluate(async () => {
+      const { MASK, queueCommand } = await import('/hollow-crown/engine/sim/index.js');
+      const hc = window.__hc, app = window.__hcApp;
+      await hc.start({ hero: 'brannoc', side: 'emberhold', seed: 1 });
+      const m = app.match, w = m.ctx.world, f = w.f, me = m.player.id;
+      hc.step(486); // first wave is out
+      let creep, gold;
+      w.each(MASK.CREEP, (i) => { if (f.team[i] === 1) creep = w.id(i); });
+      m.ctx.events.on('creepBounty', (e) => { if (e.unit === me && e.target === creep) gold = e.gold; });
+      for (const [id, x, z] of [[me, 54, 74], [creep, 55.45, 73.5]]) {
+        const i = w.idx(id);
+        f.x[i] = f.px[i] = x; f.z[i] = f.pz[i] = z;
+      }
+      f.hp[w.idx(creep)] = 1;
+      hc.camera(54, 74); hc.step(2); hc.step(1);
+      queueCommand(m.ctx, { unit: me, type: 'attack', target: creep });
+      for (let i = 0; i < 37 && !gold; i++) hc.step(1);
+      return { gold, numbers: app.view.hitNumbers().map((n) => n.text) };
+    });
+    assert(r.gold > 0 && r.numbers.filter((n) => n === '+' + r.gold).length === 1, JSON.stringify(r));
+  });
+
   await check('no page errors', () => { assert(errors.length === 0, errors.join(' | ')); });
 } finally {
   await browser.close();
