@@ -66,7 +66,7 @@ async function readBoard(page) {
       cards,
       buttons,
       stored: localStorage.getItem("cottage-catalog-sort"),
-      catalog: window.GameSwitch.GAMES.filter((g) => !g.labOnly).map((g) => g.id),
+      catalog: window.GameSwitch.GAMES.map((g) => g.id),
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,
     };

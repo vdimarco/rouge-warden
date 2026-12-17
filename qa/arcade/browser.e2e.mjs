@@ -202,7 +202,17 @@ async function exercise(page, touch, width) {
   await press('#index');
   await page.waitForSelector('#library[open]');
   const entries = () => ids(page, '#titles button[data-id]:visible');
-  assert.deepEqual((await entries()).sort(), regular);
+  assert.deepEqual((await entries()).sort(), sorted(games));
+  assert.deepEqual(
+    (await page.locator('#titles a').evaluateAll((links) => links.map((a) => a.pathname))).sort(),
+    games.map((g) => g.url).sort(),
+  );
+  const rift = page.locator('#titles button[data-id="riftwalk"]');
+  await rift.focus();
+  assert.equal(await rift.evaluate((b) => getComputedStyle(b.nextElementSibling).opacity), '1');
+  await page.fill('#search', 'Neon Rift');
+  assert.deepEqual(await entries(), ['riftwalk']);
+  await page.fill('#search', '');
   await screenshot('browser-index');
   const groups = await page
     .locator('#category option')
