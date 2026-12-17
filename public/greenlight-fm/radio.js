@@ -79,10 +79,54 @@ $('recordMode').onclick=()=>{
  a.noticeUntil=state.t+1.45;
  recordMode()
 };
+const sections=['verse','chorus'],fillButton=$('fill');
+sections.forEach((id,i)=>{
+ const b=$(id);
+ // A second finger can cue a section while the first holds the roll.
+ b.onpointerdown=e=>{if(!e.button){e.preventDefault();cueSection(i)}};
+ b.onclick=e=>{if(!e.detail)cueSection(i)}
+});
+fillButton.onpointerdown=e=>{
+ if(e.button!==0)return;
+ e.preventDefault();
+ fillButton.setPointerCapture(e.pointerId);
+ startFill(e.pointerId)
+};
+fillButton.onpointerup=e=>endFill(e.pointerId);
+fillButton.onpointercancel=fillButton.onlostpointercapture=e=>endFill(e.pointerId,true);
+fillButton.onclick=e=>{if(!e.detail){startFill('tap');endFill('tap')}};
+function showArrangement(a){
+ const beat=state.step%4;
+ for(const [i,id] of sections.entries()){
+  const b=$(id),queued=a.change?.to===i,live=a.section===i;
+  if(b.getAttribute('aria-pressed')!==String(live))b.setAttribute('aria-pressed',String(live));
+  b.classList.toggle('queued',queued);
+  set(id+'Cue',queued?'In '+(a.change.at-state.step):live?'Live · '+(beat+1):'Next bar')
+ }
+ const fill=a.fill,held=fill?.end===Infinity;
+ // Put the countdown above the hand that's holding the button.
+ $('rollCue').hidden=!held;
+ airDisplay.classList.toggle('filling',held);
+ let ready=false;
+ if(held){
+  const target=Math.ceil(Math.max(fill.start+2,nextAttack())/4)*4;
+  const wait=target-state.step-1;
+  const final=target>=state.duration*2;
+  ready=!final&&wait===0;
+  set('rollText',final?'Final roll':ready?'Release now! +100':'Release in '+wait);
+  $('rollCue').classList.toggle('ready',ready);
+  for(const [i,mark] of [...$('rollCue').lastChild.children].entries())mark.classList.toggle('lit',i<4-wait)
+ }
+ fillButton.classList.toggle('rolling',held);
+ fillButton.classList.toggle('release',ready);
+ set('fillLabel',ready?'Release':held?'Roll':'Fill');
+ set('fillCue',ready?'+100':held?'Hold':fill?'Dropping':'Hold')
+}
 function livePanel(){
  const a=state.air;
  if(!a||mode!=='play')return;
  showScore();
+ showArrangement(a);
  const done=a.index===a.phrase.length,drop=a.dropUntil>state.t;
  const wrap=a.round>11;
  const pre=done&&a.upcoming;
@@ -169,7 +213,7 @@ function radioControls(){
  $('skip').disabled=mode!=='play'&&mode!=='ready';
  $('go').classList.remove('waiting');$('go').removeAttribute('aria-disabled');
  if(!silk){
-  $('help').innerHTML=rush?'<strong>'+rushHint+'</strong>. Press 1–4 or tap a light. Early flips break your streak.':easy?'<strong>Tap a number to flip its light and pick a song.</strong> Follow the flashing cue for 60 seconds.':'<strong>Play with 1–4.</strong> Layer your loop. Finish 8 requests for gold. J protects the mix.';
+  $('help').innerHTML=rush?'<strong>'+rushHint+'</strong>. Press 1–4 or tap a light. Early flips break your streak.':easy?'<strong>Tap a number to flip its light and pick a song.</strong> Follow the flashing cue for 60 seconds.':'<strong>Play with 1–4.</strong> V / C switch parts. Hold F to roll. J protects the loop. 8 requests for gold.';
   if(easy)set('rescue',state.saves+' auto-save'+(state.saves===1?'':'s'));
   radioUI()
  }

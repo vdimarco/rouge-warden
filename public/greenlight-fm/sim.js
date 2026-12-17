@@ -21,6 +21,7 @@ class City{
   this.redWait=[0,0,0,0];this.cue=-1;this.autoUntil=0;this.lastSave=-1;
   this.emit=event;this.rand=random(seed);this.t=0;this.step=0;this.score=0;this.bus=0;this.cars=0;this.edits=0;this.maxWait=0;this.end='';
   this.surge=seed%4;this.bonus=0;this.green=[true,true,false,false];this.pattern=cross.map(()=>Array(16).fill(null));this.pressure=[0,0,0,0];this.queue=[0,0,0,0];this.risk=[0,0,0,0];
+  if(this.air)Object.assign(this.air,{sections:[this.pattern,null],section:0,change:null,fill:null,drops:0});
   this.flash=[0,0,0,0];this.playing=[0,0,0,0];
   this.roads=lanes.map((l,i)=>{
     let r={cars:[],next:.5+this.rand()*1.8,idx:i};
@@ -99,8 +100,45 @@ class City{
   this.air.manualUntil[row]=this.t+2;
   this.switch(row,!this.green[row])
  }
+ // The audio scheduler and early taps can cross the bar before the city does.
+ sectionAt(step){
+  const {change,section}=this.air;
+  return change&&step>=change.at?change.to:section
+ }
+ scoreAt(step){
+  const index=this.sectionAt(step),banks=this.air.sections;
+  // Copy only when needed, so the last notes of the verse make it across.
+  if(!banks[index])banks[index]=this.pattern.map(row=>row.slice());
+  return banks[index]
+ }
+ cueSection(to,next){
+  const a=this.air;
+  if(a.change&&a.change.at<next)return;
+  const at=Math.ceil(next/4)*4;
+  if(at>=this.duration*2)return;
+  a.change=to===a.section?null:{to,at}
+ }
+ advanceSong(step){
+  const a=this.air;
+  if(a.change&&step>=a.change.at){
+   this.pattern=this.scoreAt(step);
+   a.section=a.change.to;a.change=null;
+   this.edits++;
+   this.emit('section',a.section)
+  }
+  const fill=a.fill;
+  if(fill&&step>=fill.end){
+   const bonus=fill.end%4===0&&fill.end-fill.start>=2;
+   if(bonus){this.score+=100;a.drops++}
+   a.notice=bonus?'Downbeat! +100':'Beat back';
+   a.noticeUntil=this.t+1;
+   this.emit('return',bonus);
+   a.lastReturn=fill.end;
+   a.fill=null
+  }
+ }
  writePart(row,step,high){
-  this.pattern[row][step%16]=high;
+  this.scoreAt(step)[row][step%16]=high;
   this.edits++;
   if(step===this.step&&this.t>=this.air.manualUntil[row])this.switch(row,high)
  }
@@ -154,6 +192,7 @@ class City{
   const step=Math.floor(this.t*2+1e-7);
   if(step!==this.step){
    this.step=step;
+   if(this.air)this.advanceSong(step);
    if(this.air?.round&&step%16===12&&this.air.round<11)this.air.upcoming=this.chooseRequest(this.air.round+1);
    if(this.air?.round&&step%16===0)this.nextRequest();
    this.emit('beat',step);

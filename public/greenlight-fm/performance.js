@@ -23,6 +23,7 @@ function releasePads(){
 function stopPlayer(){
  releasePads();
  if(!player)return;
+ if(state.air.fill?.end===Infinity)state.air.fill=null;
  clearInterval(player.timer);
  player=null;
  // Fade scheduled attacks on pause, including those on the other side of a bar line.
@@ -56,6 +57,30 @@ function scheduleMusic(){
   else signalNote(hold.row,step,hold.high,false,delay)
  }
  groove(step,false,delay)
+}
+// Quantize to an attack that has not already been sent to Web Audio.
+function nextAttack(){
+ return Math.max(player.next,Math.floor(musicTime()/beatSeconds)+1)
+}
+function cueSection(index){
+ if(!player)return;
+ state.cueSection(index,nextAttack());
+ radioUI()
+}
+function startFill(id){
+ if(!player||state.air.fill)return;
+ const start=nextAttack();
+ if(start+1>=state.duration*2)return;
+ state.air.fill={id,start,end:Infinity};
+ tone(1550,.07,.12,'noise',0,0,0,false,true);
+ radioUI()
+}
+function endFill(id,cancel=false){
+ const fill=state?.air?.fill;
+ if(!fill||fill.id!==id||isFinite(fill.end))return;
+ if(cancel)state.air.fill=null;
+ else fill.end=Math.max(fill.start+1,nextAttack());
+ radioUI()
 }
 function playPad(row,high){
  if(!player)return;
