@@ -33,6 +33,7 @@ setInterval(() => {
 /* ---------------- what is a game ---------------- */
 // Folders of public/ that are not games, each with the reason.
 const NOT_GAMES = {
+  x: "Pay on Proof funding form and job thread",
   arcade: "the art on the machines, the game switcher, and the creature viewer (a tool)",
   icons: "the site's icons",
   fonts: "self-hosted faces for the arcade home (Press Start 2P, Monoton, Bungee)",
@@ -158,7 +159,8 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
     { id: "stacko", title: "Stacko", kind: "THE LAB", art: "stacko", after: "Neon Stack" },
     { id: "misdeal", title: "Misdeal", kind: "THE LAB", art: "misdeal", after: "Stacko" },
     { id: "flipside-duel", title: "Flipside Duel", kind: "THE LAB", art: "flipside_duel", after: "Misdeal", last: true },
-    { id: "rootfall", title: "Rootfall", kind: "Strategy", art: "rootfall", after: "Silent Depth", last: true },
+    { id: "rootfall", title: "Rootfall", kind: "Strategy", art: "rootfall", after: "Silent Depth" },
+    { id: "greenlight-fm", title: "Greenlight FM", kind: "Strategy", art: "greenlight_fm", after: "Rootfall", last: true },
   ];
   for (const g of ADDED) {
     const url = g.url || `/${g.id}/`, at = pieces.findIndex((p) => p.url === url), p = pieces[at], prev = pieces[at - 1], next = pieces[at + 1];
@@ -177,7 +179,7 @@ for (const { id } of JSON.parse(read("higgsfield/arcade-key-art.json")).art) {
   }
   const n = pieces.length;
   check(n >= 40 && pieces.every((p, i) => Number(p.n) === i + 1), `the Corridor's ${n} cabinets are numbered 01 to ${String(n).padStart(2, "0")} with no gap`);
-  const WORDS = { 38: "thirty-eight", 39: "thirty-nine", 40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four", 45: "forty-five", 46: "forty-six", 47: "forty-seven", 48: "forty-eight", 49: "forty-nine", 50: "fifty", 51: "fifty-one", 52: "fifty-two", 53: "fifty-three", 54: "fifty-four" };
+  const WORDS = { 38: "thirty-eight", 39: "thirty-nine", 40: "forty", 41: "forty-one", 42: "forty-two", 43: "forty-three", 44: "forty-four", 45: "forty-five", 46: "forty-six", 47: "forty-seven", 48: "forty-eight", 49: "forty-nine", 50: "fifty", 51: "fifty-one", 52: "fifty-two", 53: "fifty-three", 54: "fifty-four", 55: "fifty-five" };
   const written = {
     "--n": walk.includes(`style="--n: ${n}"`),
     "the aria label": walk.includes(`An arcade hall of ${n} games.`),
@@ -729,7 +731,7 @@ if (chromium) {
   const OTHERS = {
     cottage: ["plungerd", "drain", "brawl", "wild", "fish", "vr", "pingpong", "lake-brawl"],
     ascii: ["ascii-front", "battle-tanks"],
-    strategy: ["breakthrough", "follow-suit", "silent-depth", "rootfall"],
+    strategy: ["breakthrough", "follow-suit", "silent-depth", "rootfall", "greenlight-fm"],
     gta: ["gta"],
     lab: ["lab", "worlds", "neon", "echo", "tellme", "plunge", "creek", "tilt", "rules", "afterlight", "lighthouse-keeper", "echoes-under-ice", "last-train-home", "firefly-courier", "mirage-runner", "orbital-gardener", "eleven-wells", "last-light", "ledger", "riftwalk", "splat-isle", "gloam-downs", "neon-stack", "stacko", "misdeal", "flipside-duel"],
   };

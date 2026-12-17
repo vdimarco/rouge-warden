@@ -38,6 +38,8 @@ async function swipe(page, direction, vertical = false) {
     const distance = vertical ? 0.58 : 0.48;
     await send('touchStart', 0.5 + (direction * distance) / 2);
     for (let i = 1; i <= 8; i++) await send('touchMove', 0.5 + direction * distance * (0.5 - i / 8));
+    // Release at rest so a Chromium fling does not consume the next button tap.
+    await page.waitForTimeout(200);
     await send('touchEnd');
   } finally {
     await session.detach();
@@ -195,6 +197,7 @@ async function exercise(page, touch, width) {
     await selectCover(page, 'tidebreak', () => swipe(page, 1));
     await selectCover(page, 'fish', () => swipe(page, -1));
   }
+  await settledChapter(page, 0, '/fish/');
   await press('#shuffle');
   await page.waitForFunction(() => document.body.dataset.id !== 'fish', null, { timeout: 3000 });
   assert.notEqual(await page.getAttribute(active, 'data-id'), 'fish');
@@ -208,6 +211,8 @@ async function exercise(page, touch, width) {
     games.map((g) => g.url).sort(),
   );
   const rift = page.locator('#titles button[data-id="riftwalk"]');
+  // Enter keyboard navigation before checking the :focus-visible caption.
+  await page.keyboard.press('Tab');
   await rift.focus();
   assert.equal(await rift.evaluate((b) => getComputedStyle(b.nextElementSibling).opacity), '1');
   await page.fill('#search', 'Neon Rift');
