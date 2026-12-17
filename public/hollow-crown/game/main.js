@@ -310,6 +310,7 @@ export function boot(canvas, opts = {}) {
   };
   const sound = createGameAudio(audio, {
     lookup: lookupProxy,
+    volume: (name) => settings.get(name),
     player: () => (st.match ? st.match.player.id : -1),
     now: () => (st.match ? st.match.ctx.tick / TPS : st.fxTime),
   });

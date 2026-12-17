@@ -50,8 +50,12 @@ The [gameplay audit](GAMEPLAY-AUDIT.md) covers the 16 heroes, matched seeds, inp
 
 The [difficulty report](DIFFICULTY.md) compares matched games with the previous audit. Easy takes more risks in lane. Hard can shield a solo siege, sends fewer defenders to small waves and covers towers longer. All tiers respect hidden attackers. The Veilwood gate shows the lane beneath it, ruins have broken stone caps and both bases have continuous ramps.
 
+## Active lanes and combat feedback
+
+The [paired tests and reproduction steps](ACTIVE-LANES.md) cover the new wave growth rule, earlier Easy pushes, terrain repairs and combat cues. Idle teams with Normal allies won 14 of 90 games against Easy, down from 34, and 7 of 90 against Normal, down from 12. Easy beat Normal in 12 of 64 fully staffed games. The 26 sampled active Normal games kept their outcomes.
+
 ## Remaining work
 
-Against Normal, Easy won 12/44 and Hard 28/44. Both are closer to their targets. In 200 mirrored games the kill leader won 114/163 untied games, but Emberhold won 44% overall. Teams with one idle hero won 34/120. Normal last hits averaged 9.1 in the first 20 games. Keep measuring sides, idle play and last hits. On a small phone a banner can briefly cover bodies while their names remain visible.
+The separate idle combat probe still misses the six-kill target in three of five games. More unattended 3v3 games ran to the clock. The previous Hard series was 28/44 against Normal. In 200 mirrored games the kill leader won 114/163 untied games, but Emberhold won 44% overall. With slot 1 idle, Normal teams now won 11/120, down from 34/120. Normal last hits averaged 9.1 in the first 20 games. Keep measuring sides, idle play and last hits. On a small phone a banner can briefly cover bodies while their names remain visible.
 
 Earlier development records include superseded art experiments and measurements. Keep this change active for the open balance and real-device work. The old development captures and toolkits remain accessible in the draft.

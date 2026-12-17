@@ -71,7 +71,7 @@ export const ECONOMY = Object.freeze({
   respawn: Object.freeze({ base: 3, perLevel: 1.5, lateAdd: 5, lateFrom: 360 }),
   waves: Object.freeze({
     first: 15, every: 25, melee: 3, ranged: 1, siegeEvery: 3, siegeFrom: 90, extraMeleeFrom: 180, extraRangedFrom: 300,
-    growthEvery: 60, growthPct: 6, growthCap: 9, spacing: 1.2,
+    growthEvery: 60, growthPct: 6, growthCap: 9, fieldGrace: 90, spacing: 1.2,
     // P4D: creep gold and XP grow bountyPct a growth step (a minute, up to growthCap), so late lanes pay more
     bountyPct: 18,
   }),

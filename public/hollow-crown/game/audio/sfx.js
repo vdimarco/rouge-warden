@@ -19,13 +19,26 @@ const P = (max, layers, gain = 1, bus = 'sfx') => ({ max, bus, gain, layers });
 
 // ---- hits, tower shots, buildings, coins (BIBLE 15) ----
 const CORE = {
-  'hit-steel': P(4, [noise(9000, 0.03, { gain: 0.6, hp: { freq: 1500 } }), thump(160, 60, 0.08, 0.7), ring(1450, 0.09, 0.12, 0.004, 'triangle')], 0.8),
+  'hit-steel': P(3, [noise(6200, 0.025, { gain: 0.32, hp: { freq: 1100 }, lp: { freq: 3400 } }), thump(182, 74, 0.07, 0.62), ring(1250, 0.07, 0.1, 0.004, 'triangle')], 0.68),
+  // A separate voice so a simultaneous creep hit cannot swallow the player's contact.
+  'hit-strike': P(2, [
+    noise(7800, 0.032, { gain: 0.28, hp: { freq: 800 }, lp: { freq: 4100, to: 1300 } }),
+    thump(240, 68, 0.105, 0.63), thump(488, 144, 0.055, 0.2, 0.006),
+    ring(1160, 0.115, 0.15, 0.009, 'triangle'), ring(1827, 0.067, 0.08, 0.012),
+  ], 0.61),
   'hit-arcane': P(4, [noise(5000, 0.04, { gain: 0.35, lp: { freq: 4000 } }), tone('triangle', 900, 0.12, { to: 450, gain: 0.35 }), ring(1800, 0.14, 0.12, 0.01)], 0.8),
   'hit-true': P(3, [noise(0, 0.05, { gain: 0.5, hp: { freq: 800 } }), thump(120, 45, 0.12, 0.8), ring(620, 0.15, 0.15, 0, 'square')], 0.7),
   'hit-stone': P(4, [noise(3000, 0.06, { gain: 0.6, lp: { freq: 2500 } }), thump(110, 50, 0.1, 0.6), noise(1200, 0.05, { gain: 0.3, delay: 0.03, lp: { freq: 1500 } })], 0.7),
   'hit-crit': P(2, [noise(0, 0.05, { gain: 0.7, hp: { freq: 1200 } }), thump(200, 50, 0.14, 0.9), ring(2100, 0.2, 0.15, 0.01)], 0.85),
   'tower-ember': P(3, [thump(140, 55, 0.18, 1), noise(800, 0.12, { gain: 0.45, lp: { freq: 900, to: 200 } }), tone('triangle', 260, 0.1, { to: 180, gain: 0.25 })], 0.8),
   'tower-veil': P(3, [tone('sine', 1800, 0.25, { to: 2600, gain: 0.35, vib: { rate: 18, depth: 0.3 } }), ring(3100, 0.3, 0.18, 0.02), noise(0, 0.05, { gain: 0.2, hp: { freq: 5000 } })], 0.75),
+  // Short, falling brass double call, ahead of the tower's projectile.
+  'tower-lock': P(1, [
+    thump(305, 118, 0.09, 0.42), ring(880, 0.09, 0.16, 0, 'triangle'),
+    tone('saw', 448, 0.105, { to: 411, gain: 0.38, a: 0.007, lp: { freq: 1500, to: 760 } }),
+    tone('saw', 328, 0.228, { to: 286, gain: 0.39, a: 0.009, delay: 0.132, lp: { freq: 1460, to: 530 } }),
+    tone('triangle', 656, 0.19, { to: 572, gain: 0.17, delay: 0.132 }),
+  ], 0.62),
   'building-fall': P(2, [
     noise(2500, 0.6, { a: 0.02, gain: 0.5, lp: { freq: 3000, to: 400 } }),
     noise(900, 0.9, { a: 0.1, gain: 0.45, delay: 0.15, lp: { freq: 1200, to: 200 } }),
@@ -33,7 +46,29 @@ const CORE = {
     noise(400, 0.2, { gain: 0.3, delay: 0.5, lp: { freq: 800 } }),
     noise(600, 0.15, { gain: 0.25, delay: 0.8, lp: { freq: 900 } }),
   ], 0.9),
-  coin: P(3, [ring(1975, 0.12, 0.35, 0, 'square'), ring(2637, 0.22, 0.3, 0.06, 'square')], 0.45),
+  // Metal catching on leather, then an ascending D-A-D with a faint unpitched edge.
+  coin: P(2, [
+    thump(510, 220, 0.046, 0.28), noise(6200, 0.025, { gain: 0.13, hp: { freq: 1200 } }),
+    ring(587, 0.105, 0.31, 0.012, 'triangle'), ring(1593, 0.09, 0.11, 0.012),
+    ring(880, 0.15, 0.32, 0.062, 'triangle'), ring(1175, 0.29, 0.35, 0.125),
+    ring(2350, 0.11, 0.08, 0.125), ring(1760, 0.175, 0.085, 0.157),
+  ], 0.57),
+  // Accelerating drum roll under a rising horn, answered by the Crown bell.
+  'last-stand': P(1, [
+    thump(172, 62, 0.24, 0.6), thump(190, 77, 0.17, 0.46, 0.26), thump(208, 85, 0.13, 0.38, 0.415),
+    tone('saw', 147, 0.45, { a: 0.06, gain: 0.26, lp: { freq: 510, to: 1200 } }),
+    tone('saw', 220, 0.64, { a: 0.09, delay: 0.38, gain: 0.25, lp: { freq: 940, to: 460 } }),
+    sweep(350, 3500, 0.26, { a: 0.5, gain: 0.14 }), thump(170, 44, 0.56, 0.6, 0.53),
+    ring(587, 1.16, 0.26, 0.535), ring(1463, 0.54, 0.085, 0.535),
+  ], 0.55),
+  // Cracking stone, the weight of the fall, then shards ringing in the slow-motion end shot.
+  'crown-fall': P(1, [
+    sweep(5600, 890, 0.33, { a: 0.006, gain: 0.31 }), thump(225, 40, 0.48, 0.65),
+    noise(1700, 1.23, { a: 0.21, gain: 0.36, lp: { freq: 1550, to: 230 } }),
+    thump(116, 31, 0.96, 0.55, 0.31), ring(147, 1.65, 0.24, 0.29, 'triangle'),
+    ring(440, 1.24, 0.19, 0.36), ring(880, 0.74, 0.11, 0.46),
+    ring(1175, 0.97, 0.11, 0.62), ring(1760, 0.84, 0.07, 0.84), ring(2349, 0.56, 0.04, 1.11),
+  ], 0.56),
   'coin-buy': P(2, [ring(1568, 0.08, 0.3, 0, 'square'), ring(1976, 0.08, 0.3, 0.05, 'square'), ring(2637, 0.2, 0.3, 0.1, 'square')], 0.4),
   deny: P(2, [tone('square', 400, 0.12, { to: 200, gain: 0.3, lp: { freq: 1500 } })], 0.5),
   heal: P(2, [tone('sine', 660, 0.3, { to: 990, gain: 0.3, a: 0.05 }), ring(1320, 0.25, 0.12, 0.08)], 0.45),

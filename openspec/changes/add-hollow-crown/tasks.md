@@ -608,3 +608,12 @@ The records above are the original design and iteration log. See `games/hollow-c
 - [x] Compare match outcomes with the previous rules across mirrored drafts, idle players and both team sizes.
 - [x] Repair gate paving, ruin silhouettes and ramp seams. Check the same camera on phones and desktop, including night and true cliffs.
 - [x] Exercise live inputs, matches and rendering, and document results and remaining gaps.
+
+## Active lanes and combat feedback
+
+- [x] Test both idle slots on both sides, and reward contributing on the battlefield without penalising normal trips home.
+- [x] Tune Easy behaviour against Normal and check that playing on Easy still requires a player.
+- [x] Fix remaining uneven ground, test the geometry and compare representative rendered views.
+- [x] Add distinct combat and endgame cues and verify live triggering, limits and audio controls.
+- [x] Check play, spec conformance and deployment inputs. Record results and limitations.
+- [x] Show the player their last-hit gold on visible kills and check visibility and settings.

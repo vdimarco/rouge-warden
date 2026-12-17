@@ -718,3 +718,15 @@ Reproduce the portrait view with Wren near the Veilwood middle gate. Reuse the p
 Use the existing paving function on upright cliff faces with height as the second texture coordinate. This simplifies the side projection in [Catlike Coding, Triplanar Mapping](https://catlikecoding.com/unity/tutorials/advanced-rendering/triplanar-mapping/) because these walls are axis aligned. The other changes reshape existing models with their current materials.
 
 Filter tower threats through the same team sight test as focus picks. Hard can shield a damaged tower before the team arrives. Easy takes longer to push. Charge the existing Easy and practice income reduction at payment time so a dead bot loses no gold and the result screen reports actual earnings. Skip human heroes. Keep the 8:30 Crown surge check and use its existing scoring rule to give hero kills more weight. The value affects surge selection only.
+
+## Active lanes and combat feedback
+
+Measure alternate sides with a first-slot human and independent allied and enemy settings. Compare full and unattended teams under the same rules. Test scaling a portion of timed wave growth with the heroes who join the field. Preserve a grace period for shopping, recall, death and defending home. Keep bounties, tiebreakers and player settings independent of this measurement. Avoid scoring a forced defeat for inactivity.
+
+Continue the corner treatment in [Hex Map 3](https://catlikecoding.com/unity/tutorials/hex-map/part-3/) at obstructed borders. Review the terrain blend in [Advanced Terrain Texture Splatting](https://www.gamedeveloper.com/programming/advanced-terrain-texture-splatting) for abrupt ground transitions. Compare matched daylight and night captures on a phone and desktop at awkward joins. Do not modify the navigation or vision grids.
+
+Use original Web Audio synthesis for short local rewards, an early warning when a visible tower locks on, and the climax of a match. Keep normal hit repetition subdued. Check event routing, cue spacing, mute, pause, mixing and level by automation. Keep a sample for human listening.
+
+Separate events by rhythm, timbre and pitch following the [Glasgow earcon guidelines](https://www.dcs.gla.ac.uk/~stephen/earcon_guidelines.shtml). Use the existing bounded 3×5 world numbers for the visible gold reward and calculate the amount where gold changes hands.
+
+In the selected version, half of a wave’s timed growth comes from individual heroes and half from fielding the whole team. Credit starts beyond the existing 14-tile fountain radius, lasts 90 seconds and applies only to new waves from 1:30. Applying only a proportional share still left an idle team winning 22 of 60 games against Easy in a second set. Easy now follows a single push from 5:00. It leaves the other lanes vulnerable to a player who splits off. The change affects neither the practice script nor Normal or Hard decisions.

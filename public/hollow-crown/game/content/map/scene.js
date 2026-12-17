@@ -10,7 +10,7 @@
 // toSceneView(scene) gives the createSceneView.load({ statics, waters, lights }) shape.
 // The terrain is built at nav resolution (0.5 tile cells): one top per cell, corners averaged with
 // neighbours up to one level (0.5 tiles) away (smooth ramps and river banks), vertical faces at bigger
-// steps (the base plateau cliff), after engine/mesh/terrain.js. The river and fords sink 0.6 tiles
+// steps (the base plateau cliff), after engine/mesh/terrain.js. The river and fords sink below the bank
 // for the eye only; the level height layer stays flat for vision.
 // Cell colors come from the shared palette (BIBLE 10) by material: a dark, mid and light step per
 // material. R1 fix (CR-style 1) laid grain strips per cell. R2 (GFX-ground, change 2): each cell is one
@@ -41,7 +41,7 @@ function rampAttr(m, steps, baseDark) {
 // Fix round (critic of 580d6f6c): reach 0.3 of the level radius, so the pool lies under the stones; at full reach it
 // was still a flat lavender disc on the grass (#b07aff 14.9% of a crop by day).
 const CRACK = { y: 0.3, reach: 0.3, intensity: 0.5, color: '#ff7ad8' };
-const WATER_DEPTH = -0.6, LAVA_DEPTH = -0.15, STEP = 0.5;
+const LAVA_DEPTH = -0.15, STEP = 0.5;
 // Per place: material -> [dark, mid, light] (hex, all in the shared palette). `*` is the fallback.
 const GRASS = ['#2d5837', '#406d48', '#86b641'], FLOOR = ['#21372c', '#2d5837', '#4f8a48'], RIVER_BED = ['#0d182c', '#1f3a5a', '#2f6a8a'];
 const ROAD = ['#352f41', '#5d605c', '#979779'], PAVING = ['#241c34', '#48464c', '#5d605c'], GREY = ['#48464c', '#5d605c', '#979779'];
@@ -73,12 +73,17 @@ function hash2(x, z, s) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-// Visual height of every cell (tiles): level height (0.5 tile levels), water and lava sunk.
+// Spread a ramp over its neighbouring half-tiles. A one-cell tread between
+// rises otherwise leaves a repeated flat spot in the middle of the path.
+// Larger differences are real cliffs and contribute no smoothing.
 function cellHeights(level) {
-  const { w, h, layers } = level, out = new Float32Array(w * h);
+  const { w, h, layers } = level, L = layers.height, out = new Float32Array(w * h);
+  const slope = (d) => Math.abs(d) === 1 ? d : 0;
   for (let i = 0; i < w * h; i++) {
-    const m = layers.material[i];
-    out[i] = layers.height[i] * 0.5 + (m === M.water ? WATER_DEPTH : m === M.lava ? LAVA_DEPTH : 0);
+    const y = L[i];
+    const dz = (i >= w ? slope(L[i - w] - y) : 0) + (i + w < L.length ? slope(L[i + w] - y) : 0);
+    const dx = (i % w ? slope(L[i - 1] - y) : 0) + ((i + 1) % w ? slope(L[i + 1] - y) : 0);
+    out[i] = STEP * (y + (dx + dz) / 5) + (layers.material[i] === M.lava ? LAVA_DEPTH : 0);
   }
   return out;
 }
@@ -126,7 +131,7 @@ function bankHeight(W, d) {
   return deep < y ? y + (deep - y) * t * t * (3 - 2 * t) : y;
 }
 const RIVER_NEAR = RIVER_HALF + 3;
-// Corners next to water: one height per corner position, so all cells round it agree (no cliff faces).
+// Depth relative to the local bank. A bog at the foot of a cliff must not climb to the plateau.
 // River corners (near the river line) take bankHeight of the water field; other water (bog pools) slopes
 // by the count of water cells round the corner.
 function waterCorners(level, WF) {
@@ -141,13 +146,7 @@ function waterCorners(level, WF) {
     if (d < RIVER_NEAR && Wv > 0.25) y = bankHeight(Wv, d);
     else if (n) y = [0, -0.1, -0.3, -0.45, -0.8][n] + (hash2(gx, gz, 99) - 0.5) * 0.09;
     else continue;
-    // Base level under the corner (bridges and fords sit on level 0; keep the highest level round it).
-    let lv = 0;
-    for (let dz = -1; dz <= 0; dz++) for (let dx = -1; dx <= 0; dx++) {
-      const x = gx + dx, z = gz + dz;
-      if (x >= 0 && z >= 0 && x < w && z < h) lv = Math.max(lv, layers.height[z * w + x] * 0.5);
-    }
-    out[gz * W1 + gx] = lv + y;
+    out[gz * W1 + gx] = y;
   }
   return out;
 }
@@ -166,25 +165,34 @@ function polyDist(pts, x, z) {
 
 // Corner heights per cell (x0z0, x1z0, x1z1, x0z1), averaged with neighbours within STEP.
 function cornerHeights(level, H, WF) {
-  const { w, h } = level, out = new Float32Array(w * h * 4), WC = waterCorners(level, WF);
-  const walk = level.layers.walk;
-  const at = (x, z) => Math.min(h - 1, Math.max(0, z)) * w + Math.min(w - 1, Math.max(0, x));
-  const K = [[0, 0], [1, 0], [1, 1], [0, 1]];
-  for (let z = 0; z < h; z++) for (let x = 0; x < w; x++) {
-    const i = z * w + x, me = H[i];
-    for (let k = 0; k < 4; k++) {
-      const cx = K[k][0], cz = K[k][1];
-      let s = 0, n = 0;
-      for (let dz = cz - 1; dz <= cz; dz++) for (let dx = cx - 1; dx <= cx; dx++) {
-        const j = at(x + dx, z + dz), v = H[j];
-        // Keep the blocked rim out of the ramp average. At a cliff junction it
-        // could otherwise pull just one side of a shared corner up or down.
-        if (me >= 0 && v >= 0 && !!walk[i] !== !!walk[j]) continue;
-        if (Math.abs(v - me) <= STEP) { s += v; n++; }
-      }
-      const g = WC[(z + cz) * (w + 1) + x + cx];
-      out[(z * w + x) * 4 + k] = g === g ? g : s / n;   // a corner next to water takes the river height
+  const { w, h } = level, L = level.layers.height, out = new Float32Array(w * h * 4), WC = waterCorners(level, WF);
+  // Work once per shared vertex. Walkability can change in the middle of a
+  // slope (e.g. under trees). Only an actual gap in levels calls for a wall.
+  for (let z = 0; z <= h; z++) for (let x = 0; x <= w; x++) {
+    const left = Math.max(x - 1, 0), right = Math.min(x, w - 1);
+    const north = Math.max(z - 1, 0) * w, south = Math.min(z, h - 1) * w;
+    const a = north + left, b = north + right, c = south + left, d = south + right;
+    const g = WC[z * (w + 1) + x];
+    let A = L[a] * STEP, B = L[b] * STEP, C = L[c] * STEP, D = L[d] * STEP;
+    const lo = Math.min(A, B, C, D), hi = Math.max(A, B, C, D);
+    if (g === g) {
+      // Lower only the bank beside the pool. Leave the dry cliff top alone.
+      if (A === lo) A += g;
+      if (B === lo) B += g;
+      if (C === lo) C += g;
+      if (D === lo) D += g;
+    } else if (hi - lo <= STEP) {
+      A = B = C = D = (H[a] + H[b] + H[c] + H[d]) * 0.25;
+    } else if (hi - lo === 2 * STEP) {
+      // A pair of slopes meeting the end of a two-level cliff share its
+      // midpoint. Without the intermediate level, retain the full drop.
+      const mid = lo + STEP;
+      if (A === mid || B === mid || C === mid || D === mid) A = B = C = D = mid;
     }
+    if (x && z) out[4 * a + 2] = A;
+    if (x < w && z) out[4 * b + 3] = B;
+    if (x && z < h) out[4 * c + 1] = C;
+    if (x < w && z < h) out[4 * d] = D;
   }
   return out;
 }
@@ -241,7 +249,7 @@ function cellHeight(C, k, u, v) {
   return C[k + 2] + (1 - u) * (C[k + 3] - C[k + 2]) + (1 - v) * (C[k + 1] - C[k + 2]);
 }
 
-function buildTerrainChunks(level, H, C, chunk = 32, withFlecks = true, WF) {
+function buildTerrainChunks(level, C, chunk = 32, withFlecks = true, WF) {
   const { w, h, layers, navCell: s } = level, out = [];
   const river = level.river || RIVER_PTS;
   // R2 (GFX-ground, change 9): river bank cells are split into BANK_N x BANK_N quads whose heights follow
@@ -565,7 +573,7 @@ export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks 
     const u = Math.min(1, Math.max(0, x / s - cx)), v = Math.min(1, Math.max(0, z / s - cz));
     return Math.max(0, cellHeight(C, (cz * w + cx) * 4, u, v));
   };
-  const terrain = buildTerrainChunks(level, H, C, 64, flecks, WF).map((c, k) => ({ id: 'map-terrain-' + k, ...c }));
+  const terrain = buildTerrainChunks(level, C, 64, flecks, WF).map((c, k) => ({ id: 'map-terrain-' + k, ...c }));
   // R4 P4F (M-VOID): the apron round the map (chunks after the map's, ids map-apron-*); apron: false leaves it out.
   const ap = apron ? buildApron(level, C, flecks) : null;
   if (ap) for (const c of ap.chunks) terrain.push(c);
@@ -653,12 +661,12 @@ export function buildMapScene(level, { recipes = {}, buildRecipe = null, flecks 
 
 // Ground map for the blend across cell edges (2026-12-14; engine/render/shaders/gbuffer.glsl.js): per
 // terrain cell the bytes of its ramp, as rampAttr puts them on the cell's vertices (1 + dark, mid, light,
-// material). Water and lava cells are 0 (no pattern; a neighbour keeps its own ramp there).
+// material). Water cells are 0 (no pattern; a neighbour keeps its own ramp there).
 export function groundMap(level) {
   const { w, h, navCell: s, layers } = level, data = new Uint8Array(w * h * 4);
   for (let i = 0; i < w * h; i++) {
     const m = layers.material[i];
-    if (m === M.water || m === M.lava) continue;
+    if (m === M.water) continue;
     const place = placeOfRegion(layers.region[i]) || 'ashfern-wood', a = rampAttr(m, terrainSteps(place, m), false);
     data[i * 4] = a[1]; data[i * 4 + 1] = a[2]; data[i * 4 + 2] = a[3]; data[i * 4 + 3] = m;
   }

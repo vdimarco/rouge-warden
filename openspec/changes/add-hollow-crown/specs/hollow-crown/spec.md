@@ -1597,3 +1597,33 @@ The battlefield SHALL show an uninterrupted lane under the gate and continuous w
 - **WHEN** a player steers past the Veilwood gate in portrait, landscape or desktop play
 - **THEN** the painted road remains visible under the arch, nearby ruins read as broken stone and walkable slopes have no staircase of cliff outlines
 - **AND** actual cliff faces, fog and the playable routes remain intact
+
+### Requirement: The team benefits from its player taking the field
+Both teams SHALL earn the same lane benefits for the same actions. Easy SHALL offer a learning opportunity while still challenging a team that leaves a lane unattended.
+
+#### Scenario: The player stays in the fountain
+- **WHEN** one team's player stays at spawn from the start and the other team's heroes take the field
+- **THEN** the participating team can build stronger waves through play
+- **AND** a player joining late can restore their contribution to later waves without a permanent penalty
+
+#### Scenario: A player returns to shop or respawns
+- **WHEN** a player who has joined a lane recalls, shops or revives and returns to battle
+- **THEN** their contribution survives an ordinary trip home
+- **AND** the same objective and victory rules continue to apply to both teams
+
+### Requirement: Terrain joins and combat cues
+The game SHALL keep ground transitions consistent and make important events audible without obscuring other combat.
+
+#### Scenario: Moving along the river, ruins and forest
+- **WHEN** the camera follows a player across these surfaces in portrait, landscape or desktop play
+- **THEN** the player sees smooth transitions at shallow joins, retains real cliffs and cannot see through terrain or fog
+
+#### Scenario: Recognising an important moment by ear
+- **WHEN** the player lands a last hit, a visible hostile tower targets them, or the match reaches its final stages
+- **THEN** distinct sounds call out the reward, danger or climax
+- **AND** ordinary attacks remain quieter, repeated cues are limited and the existing mute and pause controls apply
+
+#### Scenario: A visible paid last hit
+- **WHEN** a player earns gold for the last hit on a visible creep or camp
+- **THEN** a rising number shows their actual whole-gold gain including catch-up pay
+- **AND** the number respects the existing damage numbers setting and never reveals unseen deaths

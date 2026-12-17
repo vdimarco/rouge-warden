@@ -6,8 +6,10 @@
 // `look` answers questions about units: { isHero(id), isStructure(id), team(id), kind(id), pos(id, out) }.
 // Sim damage types (engine/sim/combat.js DTYPE): 0 steel, 1 arcane, 2 true, 3 heal.
 // Damage flags (engine/sim/world.js DMG): 1 attack, 2 ability, 16 damage over time.
+import { ECONOMY } from '../content/economy.js';
 
 const DOT = 16;
+const SUDDEN_STEP = 1 + Math.ceil((ECONOMY.finish.suddenFrom - ECONOMY.finish.from) / 60);
 const HIT_BY_TYPE = ['hit-steel', 'hit-arcane', 'hit-true'];
 
 // R5 (P5D, events.js owner): the four wave-1 heroes (P5A) have no patches of their own yet, so each spell
@@ -42,14 +44,15 @@ export const SIM_SOUNDS = {
   // Rule events (game/rules) and kit hooks (game/rules/hooks.js).
   heatBurst: 'brannoc.e',
   resonance: 'wren.trait',
-  structureDestroyed: 'building-fall',
+  structureDestroyed: (e) => e.structure === 'crownstone' ? 'crown-fall' : 'building-fall',
   heroKilled: 'hero-down',
   bossSpawned: 'boss-roar',
   telegraph: 'telegraph',
   wave: 'wave-horn',
   empowered: 'horn-low',
   holdFast: 'hold-fast',
-  finishing: 'bell',
+  // The rules repeat this event every minute. Reserve calls for the two announced changes.
+  finishing: (e) => e.step === SUDDEN_STEP ? 'last-stand' : e.step === 1 ? 'bell' : null,
 };
 
 export const ANIM_SOUNDS = {

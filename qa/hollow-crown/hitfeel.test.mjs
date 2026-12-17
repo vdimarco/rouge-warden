@@ -33,6 +33,20 @@ check('a hit shows a number at once, and none with the setting off', () => {
   ok(g.flash(5) > 0, 'flash still on with numbers off');
 });
 
+check('a paid last hit shows gold only for the player, in view and with numbers on', () => {
+  const h = createHitFeel(); h.resize(N);
+  const kill = { kind: 'kill', src: 1, tgt: 5, gold: 27 };
+  h.feed([kill], ctx({ numbers: false }));
+  h.feed([kill], ctx({ onScreen: () => false }));
+  h.feed([{ ...kill, src: 2 }, { ...kill, gold: 0, amount: 92 }], ctx());
+  h.place(posOf);
+  eq(h.stats.numbers, 0, 'no reward');
+  h.feed([kill], ctx()); h.place(posOf);
+  eq(h.stats.numbers, 1, 'one reward');
+  eq(h.numbers[0].text, '+27', 'gold gain');
+  eq(h.numbers[0].color, COLORS.bounty, 'gold color');
+});
+
 check('the flash lasts 3 frames, only on a visible unit', () => {
   const h = createHitFeel(); h.resize(N);
   h.feed([hit(1, 5, 10), hit(1, 6, 10)], ctx({ onScreen: (i) => i === 5 }));

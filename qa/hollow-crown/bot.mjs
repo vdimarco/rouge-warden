@@ -34,8 +34,9 @@
 //   P4C fix (critic R4): the tiers mode's last-hit order on seed ranges, <matches> a tier on each. R5 P5D:
 //   the ranges seed, seed+400 and seed+600 (1, 401, 601). Check: Easy < Normal < Hard on every range (the 15 / 30 / 45 goals
 //   are info).
-// node qa/hollow-crown/bot.mjs <matches> idle <seed>
-//   Normal against Normal, one team plays with one hero idle (the side swaps every match). Check: the team
+// node qa/hollow-crown/bot.mjs <matches> idle <seed> [--slot 0] [--enemy easy]
+//   Normal allies, Normal enemies by default. Slot 1 is the historical probe, 0 the player.
+//   One team plays with one hero idle (the side swaps every match). Check: the team
 //   with the idle hero wins at most 25%.
 // node qa/hollow-crown/bot.mjs <matches> probe <seed>
 //   R5 P5D fix: the player's hero (team 0's first) idle, Normal bots. Check: every match has at least 6 kills.
@@ -75,7 +76,7 @@ async function playMatch({ seed, difficulty, size, swap, noTelegraph, idle = -1,
   const pickRng = createRng(seed * 7 + 3).stream('picks');
   let picks = disjointPicks({ size, rng: () => pickRng.float() });
   if (swap) picks = [picks[1], picks[0]];
-  // idle: team idle's second hero gets no bot (an idle player). Hero ids come from a first build of the
+  // idle: team idle's selected hero gets no bot (an idle player). Hero ids come from a first build of the
   // same match (spawn order is fixed by the seed).
   let skip = [];
   if (idle === 0 || idle === 1) {
@@ -366,12 +367,19 @@ async function main() {
   }
 
   if (mode === 'idle') {
-    console.log(`normal against normal with one idle hero on one side, ${matches} matches, ${size}v${size} (seeds ${seed}..${seed + Math.ceil(matches / 2) - 1}, the idle hero on each side):`);
+    const idleSlot = +flag('--slot', 1), enemy = flag('--enemy', 'normal');
+    if (!Number.isInteger(idleSlot) || idleSlot < 0 || idleSlot >= size) throw new Error('Invalid idle slot');
+    if (!['easy', 'normal', 'hard'].includes(enemy)) throw new Error('Invalid enemy difficulty');
+    console.log(`normal allies against ${enemy} with slot ${idleSlot} idle, ${matches} matches, ${size}v${size} (seeds ${seed}..${seed + Math.ceil(matches / 2) - 1}, the idle hero on each side):`);
     const specs = [];
-    for (let k = 0; k < matches; k++) specs.push({ seed: seed + (k >> 1), size, difficulty: 'normal', idle: k % 2 });
+    for (let k = 0; k < matches; k++) {
+      const idle = k % 2;
+      const difficulty = enemy === 'normal' ? 'normal' : idle ? [enemy, 'normal'] : ['normal', enemy];
+      specs.push({ seed: seed + (k >> 1), size, difficulty, idle, idleSlot });
+    }
     const res = await runAll(jobs, specs);
     const wins = res.filter((r) => r.winner === r.idle).length;
-    check('a team with one idle hero beats Normal at most 25%', wins <= matches * 0.25, `${wins} of ${matches} (${(wins / matches * 100).toFixed(0)}%), draws ${res.filter((r) => r.winner === 2).length}`);
+    check(`a team with one idle hero beats ${enemy} at most 25%`, wins <= matches * 0.25, `${wins} of ${matches} (${(wins / matches * 100).toFixed(0)}%), draws ${res.filter((r) => r.winner === 2).length}`);
     process.exit(checks.every(Boolean) ? 0 : 1);
   }
 

@@ -51,11 +51,11 @@ import { PRACTICE_KNOBS } from './practice-tier.js'; // R5 P5F: the guided pract
 const TPS = 30;
 const tier = (o) => Object.freeze({ ...o, react: o.reactMs * TPS / 1000 });
 export const KNOBS = Object.freeze({
-  // Easy spends more time in lane and overcommits to trades. It misses
-  // more chances to siege while its creeps are tanking a tower.
+  // Easy overcommits to trades and misses openings at towers. At five
+  // minutes it follows one wave, leaving room to push the other lanes.
   easy: tier({
     name: 'easy', think: 20, reactMs: 1200, lastHit: 0.15, lhReach: 1, aimLead: 0.2, aimSpread: 3, gank: false, group: false,
-    pushFrom: 410, groupFrom: 410, pushOwn: 135, boss: true, bossTtk: 1, goldPct: -20, fightRatio: 1.05, retreatHp: 0.2,
+    pushFrom: 300, groupFrom: 300, pushOwn: 135, boss: true, bossTtk: 1, goldPct: -20, fightRatio: 1.05, retreatHp: 0.2,
     holdFast: false, castChance: 0.1, laneTrade: 1.35, towerHits: 0.12, siege: 0, waveDefend: false,
     focus: 0, kite: 0, dodge: 0, initiate: false, campFarm: 0, clear: 0, denyNear: 0, pings: 0.3,
     commit: 0.3, edge: 0.5, chase: 5, homeHp: 0.3, fleeRatio: 0.55, fightLH: 0, pushHit: 0.25,

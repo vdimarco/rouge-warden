@@ -223,9 +223,55 @@ await test("the player's own sounds are loudest; last hit gives a coin", async (
   assert.ok(own.gain > ally.gain && ally.gain >= other.gain, `gains ${own.gain} ${ally.gain} ${other.gain}`);
   assert.equal(ally.x, 4);
   log.played.length = 0;
-  ga.onSimEvent({ target: 21, source: 2, kind: 0, team: 1, deny: false }, 'killed');
-  ga.onSimEvent({ target: 23, source: 4, kind: 0, team: 1, deny: false }, 'killed');
+  ga.onSimEvent({ target: 23, unit: 4, gold: 18 }, 'creepBounty');
+  assert.equal(log.played.length, 0);
+  ga.onSimEvent({ target: 21, unit: 2, gold: 18 }, 'creepBounty');
   assert.deepEqual(log.played.map((p) => p.id), ['coin']);
+});
+
+await test('one warning per hostile tower volley targeting the player, rearmed after a gap', () => {
+  const { log, audio } = fakes();
+  let now = 0;
+  const lookup = { isStructure: (id) => id >= 10, team: (id) => id % 2 };
+  const ga = createGameAudio(audio, { lookup, player: () => 2, now: () => now });
+  const attack = (unit, target) => ga.onSimEvent({ unit, target }, 'attack');
+  attack(11, 4); attack(3, 2); attack(10, 2);
+  assert.equal(log.played.length, 0);
+  for (now = 1; now <= 4; now++) { attack(11, 2); attack(13, 2); }
+  assert.deepEqual(log.played.map((p) => p.id), ['tower-lock']);
+  assert.equal(log.played[0].x, undefined);
+  now = 6; attack(11, 2);
+  assert.equal(log.played.length, 2);
+});
+
+await test('bounty and objective calls do not pile up on a single event', () => {
+  const { log, audio, music } = fakes();
+  const lookup = { kind: (id) => ['kilnguard', 'thornback', 'watch', 'cindermaw', 'brannoc'][id] };
+  let now = 0;
+  const ga = createGameAudio(audio, { music, lookup, player: () => 4, now: () => now });
+  const kill = (target, deny = false) => ga.onSimEvent({ target, source: 4, deny }, 'killed');
+  const paid = (target) => ga.onSimEvent({ target, unit: 4, gold: 18 }, 'creepBounty');
+  kill(0); paid(0); paid(1);
+  now++; paid(1); kill(0, true);
+  now++; kill(2); kill(3); kill(4);
+  assert.deepEqual(log.played.map((p) => p.id), ['coin', 'coin', 'deny']);
+  log.played.length = 0;
+  for (let step = 1; step <= 4; step++) ga.onSimEvent({ step }, 'finishing');
+  ga.onSimEvent({ structure: 'crownstone' }, 'structureDestroyed');
+  assert.deepEqual(log.played.map((p) => p.id), ['bell', 'last-stand', 'crown-fall']);
+  assert.deepEqual(log.stings, []);
+  for (const p of log.played) assert.equal(PATCHES[p.id].bus, 'sfx');
+});
+
+await test('pausing and resuming respect muted effects and the music slider', () => {
+  const { log, audio } = fakes();
+  const ga = createGameAudio(audio, { volume: (name) => name === 'music' ? 0.5 : 0 });
+  ga.setScreen('pause');
+  assert.equal(log.bus.sfx, 0);
+  assert.ok(log.bus.music < 0.35);
+  ga.setScreen('match');
+  assert.equal(log.bus.sfx, 0);
+  assert.equal(log.bus.music, 0.35);
 });
 
 await test('anim events: sfx data, named cues, hero footsteps only', async () => {
