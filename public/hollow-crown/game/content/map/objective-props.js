@@ -11,6 +11,19 @@
 // objectiveProps(objectives) -> [{ recipe, at: [x, z], yaw, scale, y }] (y: the plinth sits at 0 on water)
 import { PROP_PALETTE } from '../models/props/_palette.js';
 
+// Sloping timber braces and copper ties keep the lantern clear of the
+// beam when seen from above. The water sits inside a raised limestone lip.
+function wellPost(side) {
+  const x = side * 0.89;
+  return [
+    { name: 'post' + side, op: 'box', size: [0.18, 1.85, 0.2], at: [x, 1.62, 0], material: 'wood', color: '#6a4a30' },
+    { name: 'brace' + side, op: 'box', size: [0.15, 0.74, 0.16], at: [side * 0.68, 2.19, 0], rot: [0, 0, 43 * side], material: 'wood', color: '#9c4a2f' },
+    { name: 'socket' + side, op: 'box', size: [0.31, 0.41, 0.32], at: [x, 1.04, 0], material: 'stone', color: '#48464c' },
+    { name: 'cuff' + side, op: 'box', size: [0.34, 0.11, 0.34], at: [x, 1.27, 0], material: 'wood', color: '#c8703f' },
+    { name: 'tie' + side, op: 'box', size: [0.19, 0.34, 0.38], at: [x, 2.5, 0], material: 'wood', color: '#e8a15a' },
+  ];
+}
+
 export const LANTERN_WELL = {
   id: 'lantern-well', kind: 'prop', displayHeight: 3.4, materials: { stone: 'stone', wood: 'wood', glass: 'glass' }, palette: PROP_PALETTE,
   parts: [
@@ -18,13 +31,17 @@ export const LANTERN_WELL = {
       paint: { pattern: 'bricks', colors: ['#48464c', '#352f41'], scale: 0.4, rowHeight: 0.25, round: true, radius: 1.3 } },
     { name: 'wall', op: 'lathe', seg: 10, profile: [[1.0, 0.1], [1.0, 0.8], [0.74, 0.8], [0.74, 0.5], [0, 0.5]], material: 'stone', color: '#8e8a86',
       paint: { pattern: 'bricks', colors: ['#8e8a86', '#5d605c'], scale: 0.35, rowHeight: 0.2, round: true, radius: 1.0 } },
-    { name: 'water', op: 'cylinder', r: 0.72, h: 0.04, seg: 10, at: [0, 0.6, 0], material: 'glass', color: '#1f3a5a' },
-    { name: 'post-l', op: 'box', size: [0.16, 1.7, 0.16], at: [-0.88, 1.55, 0], material: 'wood', color: '#3a2a20' },
-    { name: 'post-r', op: 'box', size: [0.16, 1.7, 0.16], at: [0.88, 1.55, 0], material: 'wood', color: '#3a2a20' },
-    { name: 'beam', op: 'box', size: [2.1, 0.18, 0.2], at: [0, 2.4, 0], material: 'wood', color: '#6a4a30' },
-    { name: 'chain', op: 'box', size: [0.05, 0.3, 0.05], at: [0, 2.15, 0], material: 'wood', color: '#352f41' },
-    { name: 'lantern', op: 'box', size: [0.34, 0.42, 0.34], at: [0, 1.8, 0], material: 'glass', color: '#ffd27a', emissive: 0.5 },
-    { name: 'lantern-cap', op: 'cone', r: 0.28, h: 0.18, seg: 4, at: [0, 2.08, 0], rot: [0, 45, 0], material: 'wood', color: '#352f41' },
+    { name: 'ledge', op: 'lathe', cap: false, seg: 12, profile: [[1.03, 0.64], [1.1, 0.72], [1.1, 0.87], [0.74, 0.87], [0.74, 0.74]],
+      material: 'stone', color: '#bdb6a8', paint: { pattern: 'bricks', colors: ['#bdb6a8', '#979779'], scale: 0.58, rowHeight: 0.28, round: true, radius: 1.1 } },
+    { name: 'water', op: 'cylinder', r: 0.74, h: 0.04, seg: 12, at: [0, 0.65, 0], material: 'glass', color: '#3d818c' },
+    ...wellPost(-1), ...wellPost(1),
+    { name: 'beam', op: 'box', size: [2.42, 0.21, 0.32], at: [0, 2.5, 0], material: 'wood', color: '#6a4a30' },
+    { name: 'ridge', op: 'box', size: [2.27, 0.11, 0.26], at: [0, 2.66, 0], material: 'wood', color: '#9c4a2f' },
+    { name: 'chain', op: 'box', size: [0.08, 0.38, 0.08], at: [0, 2.22, 0], material: 'wood', color: '#352f41' },
+    { name: 'lantern', op: 'lathe', seg: 6, profile: [[0.15, 1.39], [0.29, 1.56], [0.24, 1.95], [0.11, 2.03]],
+      material: 'glass', color: '#e8a15a', emissive: 0.4, bands: [{ y: [1.56, 1.91], color: '#ffd27a' }] },
+    { name: 'lantern-cap', op: 'cone', r: 0.36, h: 0.24, seg: 6, at: [0, 2.04, 0], material: 'wood', color: '#352f41' },
+    { name: 'lantern-foot', op: 'cylinder', r: 0.22, h: 0.1, seg: 6, at: [0, 1.41, 0], material: 'wood', color: '#3a2a20' },
   ],
 };
 

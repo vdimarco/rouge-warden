@@ -124,16 +124,14 @@ bool sameUnit(ivec2 q, int oid) {
   vec4 m = texelFetch(uNormal, clamp(q, ivec2(0), ivec2(uLow) - 1), 0);
   return (int(m.b * 255.0 + 0.5) & 128) != 0 && int(m.a * 255.0 + 0.5) == oid;
 }
-const float FOG_FLOOR_NIGHT = 0.1;   // unknown fog of war at night: luma floor (P5C)
-const vec3 FOG_LIFT = vec3(0.62, 0.72, 1.0); // a cool night blue
-const float FOG_GROUND_L = 0.3;      // unknown fog: lightness of the plain ground under it
-const float FOG_FLOOR_GROUND = 0.18; // unknown ground at night: luma floor of the light mist patches
-const float FOG_MIST = 2.5, FOG_MIST_CUT = 0.44;
 float mistHash(vec2 i) { return fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5453); }
-float mistNoise(vec2 p) {
-  vec2 i = floor(p), f = p - i;
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mistHash(i), mistHash(i + vec2(1.0, 0.0)), f.x), mix(mistHash(i + vec2(0.0, 1.0)), mistHash(i + 1.0), f.x), f.y);
+
+// Shape distant trees with skylight only. Their normals and height are
+// static, so passing lamps and silhouettes cannot light an unseen grove.
+vec3 distantProp(vec3 n, float height, float night) {
+  float facing = dot(n, vec3(-0.60, 0.78, 0.18)) + 0.12 * clamp(height, 0.0, 3.0);
+  float facingBand = facing > 0.94 ? 0.83 : 0.36;
+  return uInk + vec3(0.12, 0.205, 0.23) * facingBand * (1.0 - 0.14 * night);
 }
 
 void main() {
@@ -194,7 +192,7 @@ void main() {
   float nightW = clamp((1.0 - uGrade.w) / 0.6, 0.0, 1.0);
   if (shv < 0.5) c *= mix(vec3(1.0), vec3(0.53, 0.60, 0.86), nightW);
   // Keep the playing surface at least a value step below hero metal.
-  if (paving) c *= mix(0.79, 1.0, nightW);
+  if (paving) c *= mix(0.70, 1.0, nightW);
   float sunL = luma(c);
 
   // Point lights: stepped pools. Two lists per tile (tiles.js): low floors read the floor list and
@@ -277,7 +275,13 @@ void main() {
       float exposure = terrain ? (paving ? mix(0.65, 1.0, nightW) : mix(0.82, 1.0, nightW)) : 1.0;
       float lt = la * luma(a0) * (paving ? mix(0.76, 1.0, nightW) : 1.0) + exposure * (la * 0.8 + 0.2) * POOL_HUE_L * (${POOL_BASE} + ${1 - POOL_BASE} * lvf) * uPoolK;
       vec3 h = (alb.rgb / max(luma(alb.rgb), 0.02)) * mix(vec3(1.0), hue / max(luma(hue), 1e-3), POOL_TINT);
-      if (paving) lt = min(lt, mix(0.59, 0.69, nightW));
+      if (paving) {
+        // Keep the full falloff of a lone night lamp but lower the peak
+        // where lights overlap. Leave headroom for metal and spell cues.
+        float overlap = smoothstep(0.72, 1.65, pw);
+        lt *= mix(0.80 + 0.20 * nightW, 0.78, overlap);
+        lt = min(lt, mix(0.52 + 0.17 * nightW, 0.54, overlap));
+      }
       // Green moss already reflects the sky. Keep a cool fire over the
       // grass below the mint rim of the towers and the nearby health bars.
       if (terrain && mat == ${MATERIALS.moss} && hue.b > hue.r)
@@ -325,10 +329,27 @@ void main() {
     // still takes some light, while lit steel reaches its brightest ramp step.
     if (band >= 2 || rimBest > 0.23) c += vec3(0.20, 0.155, 0.08);
     else if (band == 1 || rimBest > 0.025) c += vec3(0.075, 0.07, 0.08);
+    // A broad overhead key from the upper left carves the forms inside
+    // a bright light pool. Even white armour keeps a cool return plane.
+    float key = dot(n, vec3(-0.62, 0.76, 0.20));
+    if (key < -0.12) c *= vec3(0.64, 0.71, 0.89);
+    else if (key < 0.34) c *= vec3(0.97, 1.0, 1.06);
+    else c += key > 0.74 ? vec3(0.21, 0.20, 0.16) : vec3(0.085, 0.09, 0.105);
+    // Limit the fill by the paint value so a reed hat or dark dyed coat
+    // keeps its markings. The silhouette can still pick up the lamp.
+    float paint = luma(alb.rgb);
+    bool dyed = mat == ${MATERIALS.cloth} && paint < 0.30;
+    if (mat == ${MATERIALS.wood} || mat == ${MATERIALS.clay} || dyed) {
+      float cap = (dyed || paint < 0.16) ? 0.11 + 1.10 * paint
+                                        : 0.15 + 1.28 * paint + (key > 0.56 ? 0.11 : 0.0);
+      c *= min(1.0, cap / max(0.01, luma(c)));
+    } else if (key > 0.16) {
+      c += 0.115 * unitHue(alb.rgb);
+    }
     // Keep armour highlights and cloth from turning white in overlapping
     // spell pools. Only the facing rim and emissive details can go brighter.
     float lu = luma(c);
-    if (lu > 0.64) c *= (0.64 + min(0.12, (lu - 0.64) * 0.25)) / lu;
+    if (lu > 0.66) c *= (0.66 + min(0.16, (lu - 0.66) * 0.29)) / lu;
     if (lu < uActor.y) c = lu > 1e-3 ? c * (uActor.y / lu) : alb.rgb * uActor.y / max(luma(alb.rgb), 1e-3);
     // Unit night read (track U, 2026-12-14; fix round 2026-12-14). Dim weight: the actor fill's share of its
     // night value (dusk about 0.4, night 1, day 0).
@@ -406,30 +427,14 @@ void main() {
     float t = 0.5;
     if (f.r < t) {
       float l = dot(c, vec3(0.3, 0.59, 0.11));
-      // A small amount of the object's own value above the blue fog floor keeps
-      // distant silhouettes visible.
-      if (f.g >= t) c = mix(vec3(l), c, 0.35) * uGrade.z + uShadowTint * 0.12;
-      else {
-        // Ground (object id 1) in unknown fog keeps only its shape, not its own colour: the mood tint at
-        // a fixed lightness, shaded by the slope. Its cell pattern (path against grass) no longer shows
-        // through the dark (2026-12-14). Props and buildings keep a little of their own value.
-        if (int(nm.a * 255.0 + 0.5) == 1) {
-          vec3 ft = mix(uGround, uSky, 0.5);
-          c = ft * (FOG_GROUND_L * (0.6 + 0.4 * max(n.y, 0.0)) / max(luma(ft), 1e-3));
-          l = luma(c);
-        }
-        bool fogGround = int(nm.a * 255.0 + 0.5) == 1;
-        c = uInk + mix(c, mix(vec3(l), c, 0.3), nightW) * mix(0.06, 0.18, nightW);
-        // Unknown ground skips the composite's night lift (it would pick a ramp per albedo step), so its
-        // floor is set at the lifted level here: a dim cool plain, not a near-black band.
-        // Two levels in soft world-anchored patches (value noise, FOG_MIST tiles): a flat plane at the
-        // lifted level made the night as bright as dusk, one at the dark floor a near-black band on phones.
-        float mist = fogGround ? step(FOG_MIST_CUT, mistNoise(wp.xz / FOG_MIST)) : 0.0;
-        // At dusk the same mist gathers in the distance. Daylight stays flat.
-        float mistW = min(1.0, uActor.x / 0.12); // full by dusk
-        float dayFloor = fogGround ? mix(0.176, 0.135 + 0.08 * mist, mistW) : 0.117;
-        float lf = luma(c), floorL = mix(dayFloor, mix(FOG_FLOOR_NIGHT, FOG_FLOOR_GROUND, mist), nightW);
-        if (lf < floorL) c += (floorL - lf) * FOG_LIFT / luma(FOG_LIFT);
+      if (f.g >= t) {
+        c = mix(vec3(l), c, 0.35) * uGrade.z + uShadowTint * 0.12;
+      } else if (terrain) {
+        // Unexplored terrain carries no light, colour or material cues.
+        // The composite draws a low bank of mist over this plain floor.
+        c = vec3(0.125, 0.175, 0.25) * (0.6 + 0.4 * max(n.y, 0.0));
+      } else {
+        c = distantProp(n, wp.y, nightW);
       }
       // Glow seed alpha marks fog for the composite: 0 unknown, 1/255 explored (under its halo threshold).
       oGlow = vec4(0.0, 0.0, 0.0, f.g >= t ? 1.0 / 255.0 : 0.0);

@@ -81,12 +81,13 @@ export function resolveDamage(ctx) {
 function applyHeal(ctx, k, t) {
   const q = ctx.dq, f = ctx.world.f, src = q.src[k], tgt = q.tgt[k];
   const before = f.hp[t];
-  f.hp[t] += q.amt[k];
+  const amount = ctx.hooks.adjustHeal ? ctx.hooks.adjustHeal(ctx, src, tgt, q.amt[k]) : q.amt[k];
+  f.hp[t] += amount;
   if (f.hp[t] > f.hpMax[t]) f.hp[t] = f.hpMax[t];
   const e = takeEvent(ctx.evp, EV.healed);
   e.source = src; e.target = tgt; e.amount = f.hp[t] - before; e.ability = q.ab[k];
   ctx.events.emit('healed', e);
-  if (ctx.hooks.onHeal) ctx.hooks.onHeal(ctx, src, tgt, f.hp[t] - before);
+  if (ctx.hooks.onHeal) ctx.hooks.onHeal(ctx, src, tgt, e.amount);
 }
 
 // The game's damage hook (game/rules): amount in and out through q.a[0].

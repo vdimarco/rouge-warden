@@ -94,6 +94,23 @@ test('sixteen heroes: the six wave-2 heroes are in the roster with four slots, a
   assert.equal(by('emberhold'), 8); assert.equal(by('veilwood'), 8);
 });
 
+test('Thick Bark returns 16 once per enemy melee or ranged attack, never on spells or friendly hits', () => {
+  const { ctx, me, ids: [melee, ranged, ally] } = arena('hollin', [['hollin', 1, 21, 20], ['dummy', 1, 25, 20], ['dummy', 0, 22, 20]]);
+  markHero(ctx, melee, 'hollin');
+  recompute(ctx, I(ctx, melee));
+  const { ATTACK, MELEE, ABILITY } = S.DMG;
+  const hit = (source, flags, amount) => S.queueDamage(ctx, { source, target: me, flags, amount, type: 'true' });
+  hit(melee, ATTACK | MELEE, 30);
+  hit(ranged, ATTACK, 150);
+  hit(ranged, ABILITY, 20);
+  hit(ally, ATTACK, 10);
+  S.resolveDamage(ctx);
+  assert.equal(lost(ctx, melee), 16);
+  assert.equal(lost(ctx, ranged), 16);
+  assert.equal(lost(ctx, ally), 0);
+  assert.equal(lost(ctx, me), 210, 'return damage never triggers another return');
+});
+
 for (const [id, row] of Object.entries(ROWS)) {
   test(`${id}: rank 1 lands (mana and cooldown spent, effect on the right unit)`, () => {
     const hero = id.split('.')[0], slot = SLOT[id.split('.')[1]];

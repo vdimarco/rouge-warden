@@ -24,7 +24,7 @@
 // { unit, reason }, waystoneOpen { unit, tower }). Enemy damage, a step off the spot or a cast breaks the channel.
 // buildOf(id) -> { line, core, list }: the hero's build line, chosen by the enemy team's damage type (items.js
 // buildFor); heroInfo adds build (list), buildLine, buildCore (the core count), waystone ('ready' | 'channel' |
-// 'open' | null) and waystoneLeft. Ashen (item-actives.js) takes back ASHEN_CUT of a heal. Tower shots on a hero
+// 'open' | null) and waystoneLeft. Ashen (item-actives.js) cuts incoming heals by ASHEN_CUT. Tower shots on a hero
 // scale with the hero's level (ECONOMY.structures.heroDmgPct), so a level-1 hero is not burst by one tower.
 // GI calls setup() after createSimContext and step() after each stepSim. Time 0:00 is the tick setup() ran.
 // Lane creeps take a 'lane' order on flow field team * 4 + lane (lane = index in level.lanes) when ctx.flow
@@ -187,14 +187,10 @@ export function createRules(ctx, content, opts = {}) {
     h.onDamage = ruleDamage;
     h.attackDamage = ruleAttackDamage;
     h.onDeath = onDeath;
-    // Ashen (P5B): a unit under it keeps only (1 - ASHEN_CUT) of each heal.
-    const prevHeal = h.onHeal;
-    if (sid('ashen') !== undefined) {
-      h.onHeal = (c, src, tgt, amount) => {
-        if (amount > 0 && w.alive(tgt) && statusCount(ctx, tgt, 'ashen')) { const t = w.idx(tgt); f.hp[t] = Math.max(1, f.hp[t] - amount * ASHEN_CUT); }
-        if (prevHeal) prevHeal(c, src, tgt, amount);
-      };
-    }
+    // Reduce incoming healing before the HP cap, Warm Breath and match statistics.
+    const ashen = sid('ashen');
+    if (ashen !== undefined) h.adjustHeal = (c, src, tgt, amount) =>
+      statusCount(c, tgt, ashen) ? amount * (1 - ASHEN_CUT) : amount;
     // Recall orders reach the rules through the sim's order hook (pickUp and buy go to an earlier hook).
     const prevOrder = h.order;
     h.order = (c, id, o) => {
@@ -323,10 +319,13 @@ export function createRules(ctx, content, opts = {}) {
     rec.items[k] = { id: itemId, charges, at: ctx.tick, paid: 0, slot: -1 };
     return k;
   }
+  function applyHeldItems(rec) {
+    for (const x of rec.items) if (x && C.ITEMS[x.id].status) applyStatus(ctx, rec.id, C.ITEMS[x.id].status, rec.id, { ticks: -1 });
+  }
   function refreshItems(rec) {
     // statuses: drop every item status, then add one per item held
     for (const id of C.ITEM_IDS) { const st = C.ITEMS[id].status; if (st && statusCount(ctx, rec.id, st)) dispel(ctx, rec.id, 'strong', { id: st }); }
-    for (const x of rec.items) if (x && C.ITEMS[x.id].status) applyStatus(ctx, rec.id, C.ITEMS[x.id].status, rec.id, { ticks: -1 });
+    applyHeldItems(rec);
     // Keep cooldowns by item kind when the bag changes. Six different
     // actives fit, and duplicate stacks share a single cooldown.
     const cds = new Map();
@@ -579,7 +578,7 @@ export function createRules(ctx, content, opts = {}) {
     }
     const base = E.heroKill.base + E.heroKill.perLevel * lvl;
     // the Ember Tithe reads the net worth before this kill's gold
-    const gap = teamWorth(rec.team) - teamWorth(enemy);
+    const gap = comebackGap(rec.team);
     // Only a hero earns a kill. Towers, creeps and neutrals can still cause deaths.
     if (killer && killer.team === enemy) {
       killer.kills++; killer.streak++;
@@ -595,7 +594,7 @@ export function createRules(ctx, content, opts = {}) {
     // Second Wick: revive in place after 2 s with 40% HP
     if (rec.wickUntil > ctx.tick) { rec.wickUntil = -1; rec.wickAt = ctx.tick + ticks(E.boss.wickRevive); rec.respawnAt = -1; }
     else rec.respawnAt = ctx.tick + ticks(C.respawnSeconds(lvl, time()) * respawnScale(rec.team, -gap));
-    emit('heroKilled', { unit: rec.id, hero: rec.heroId, team: rec.team, killer: killer ? killer.id : -1, assists: assists.map((r) => r.id), respawnIn: (rec.respawnAt - ctx.tick) / TPS });
+    emit('heroKilled', { unit: rec.id, hero: rec.heroId, team: rec.team, killer: killer ? killer.id : -1, assists: assists.map((r) => r.id), respawnIn: respawnLeft(rec) });
     return true;
   }
   // ---------- net worth and the Ember Tithe (P4D, M-COMEBACK) ----------
@@ -611,7 +610,24 @@ export function createRules(ctx, content, opts = {}) {
     if (!T || !T.respawnCut || !(behind > T.gapFrom)) return 1;
     return 1 - T.respawnCut * Math.min(1, (behind - T.gapFrom) / (T.respawnGap - T.gapFrom));
   }
+  function respawnLeft(r) { return Math.max(0, Math.max(r.respawnAt, r.wickAt) - ctx.tick) / TPS; }
   function teamWorth(team) { let v = 0; for (let q = 0; q < heroes.length; q++) if (heroes[q].team === team) v += heroWorth(heroes[q]); return v; }
+  // A hero who has yet to leave base cannot inflate their allies' comeback bonuses.
+  // Compare the remaining heroes with an equal share of the leader's worth. Never
+  // flip the lead, change the scoreboard or remove credit for heroes who recall.
+  function comebackGap(team) {
+    const a = teamWorth(team), b = teamWorth(1 - team), gap = a - b;
+    if (!E.xp?.outRange || time() < E.xp.outFor || gap === 0) return gap;
+    const behind = gap > 0 ? 1 - team : team;
+    let count = 0, missing = 0, worth = 0;
+    for (const r of heroes) if (r.team === behind) {
+      count++;
+      if (r.outAt < 0) { missing++; worth += heroWorth(r); }
+    }
+    if (!missing || missing === count) return gap;
+    const shortfall = Math.max(0, Math.max(a, b) * missing / count - worth);
+    return Math.sign(gap) * Math.max(0, Math.abs(gap) - shortfall);
+  }
   // A kill on a hero whose team leads in net worth by more than tithe.gapFrom pays the other team
   // (gap - gapFrom) x perGap gold, at most tithe.max, and xpShare x that in XP, shared by the killer and
   // the assists; a kill by a tower or a creep pays the team's living heroes within the assist range, else
@@ -1015,22 +1031,36 @@ export function createRules(ctx, content, opts = {}) {
       }
     }
   }
+  function reviveHero(r, x, z) {
+    revive(ctx, r.id, x, z);
+    resetUnit(ctx, r.id);
+    // Death clears every status. Rebuild permanent effects from the current loadout
+    // (items and skills can change while dead) without touching active cooldowns.
+    const trait = C.HEROES[r.heroId].traitStatus;
+    if (trait) applyStatus(ctx, r.id, trait, r.id, { ticks: -1 });
+    for (let slot = 0; slot < 4; slot++) {
+      const rank = rankAt(ctx, r.id, slot);
+      if (rank > 0) setRank(ctx, r.id, slot, rank);
+    }
+    applyHeldItems(r);
+    if (teams[r.team].emberUntil > ctx.tick) applyStatus(ctx, r.id, E.boss.buff, r.id, { ticks: teams[r.team].emberUntil - ctx.tick });
+    recompute(ctx, r.idx);
+  }
   function stepRespawns() {
     for (let q = 0; q < heroes.length; q++) {
       const r = heroes[q];
       if (r.wickAt >= 0 && ctx.tick >= r.wickAt) {
         r.wickAt = -1;
         const x = f.x[r.idx], z = f.z[r.idx];
-        revive(ctx, r.id, x, z); resetUnit(ctx, r.id); recompute(ctx, r.idx);
+        reviveHero(r, x, z);
         f.hp[r.idx] = f.hpMax[r.idx] * E.boss.wickHp;
         emit('respawned', { unit: r.id, x, z, wick: true });
       }
       if (r.respawnAt >= 0 && ctx.tick >= r.respawnAt) {
         r.respawnAt = -1;
         const [x, z] = teams[r.team].fountain;
-        revive(ctx, r.id, x, z); resetUnit(ctx, r.id); recompute(ctx, r.idx);
+        reviveHero(r, x, z);
         f.hp[r.idx] = f.hpMax[r.idx]; f.mana[r.idx] = f.manaMax[r.idx];
-        if (teams[r.team].emberUntil > ctx.tick) applyStatus(ctx, r.id, E.boss.buff, r.id, { ticks: teams[r.team].emberUntil - ctx.tick });
         emit('respawned', { unit: r.id, x, z });
       }
     }
@@ -1043,6 +1073,8 @@ export function createRules(ctx, content, opts = {}) {
     const i = rec.idx;
     if (f.dead[i]) return { ok: false, reason: 'dead' };
     if (recallAt[i] >= 0) return { ok: true, left: (recallAt[i] - ctx.tick) / TPS };
+    stopWaystone(i, 'recall');
+    if (f.order[i] !== ORDER.recall) issue(ctx, id, { type: 'stop' });
     recallAt[i] = ctx.tick + ticks(E.recall.seconds);
     recallX[i] = f.x[i]; recallZ[i] = f.z[i];
     f.moveMode[i] = 0; f.vx[i] = 0; f.vz[i] = 0;
@@ -1096,9 +1128,10 @@ export function createRules(ctx, content, opts = {}) {
     if (wayAt[i] >= 0) return { ok: true, left: (wayAt[i] - ctx.tick) / TPS };
     const S = waystoneNear(rec);
     if (!S) return { ok: false, reason: 'far' };
+    stopRecall(i, 'waystone');
+    issue(ctx, id, { type: 'stop' });
     wayAt[i] = ctx.tick + ticks(E.waystone.seconds); wayTower[i] = structures.indexOf(S);
-    recallX[i] = f.x[i]; recallZ[i] = f.z[i];
-    if (recallAt[i] < 0) { f.moveMode[i] = 0; f.vx[i] = 0; f.vz[i] = 0; }
+    wayX[i] = f.x[i]; wayZ[i] = f.z[i];
     emit('waystoneStart', { unit: id, x: f.x[i], z: f.z[i], seconds: E.waystone.seconds, tower: S.id });
     return { ok: true, left: E.waystone.seconds };
   }
@@ -1294,7 +1327,7 @@ export function createRules(ctx, content, opts = {}) {
     // P6C: the catch-up is a % on gold from play (giveGold), no longer passive gold: perK % for each 1000 past from, at most max %
     const CU = E.gold.catchUp;
     if (CU && mt % TPS === 0) {
-      const gap = teamWorth(0) - teamWorth(1);
+      const gap = comebackGap(0);
       catchUpTeam = Math.abs(gap) > CU.from ? (gap > 0 ? 1 : 0) : -1;
       catchUpPct = catchUpTeam < 0 ? 0 : Math.min(CU.max, CU.perK * (Math.abs(gap) - CU.from) / 1000);
     }
@@ -1350,7 +1383,7 @@ export function createRules(ctx, content, opts = {}) {
     if (!r) return null;
     const i = r.idx;
     o.id = r.id; o.hero = r.heroId; o.team = r.team; o.level = r.level; o.xp = r.xp; o.xpNext = r.level >= E.levelCap ? null : C.XP_TOTAL[r.level];
-    o.points = r.level - r.spent; o.gold = r.gold; o.alive = !f.dead[i]; o.respawnIn = r.respawnAt >= 0 ? (r.respawnAt - ctx.tick) / TPS : 0;
+    o.points = r.level - r.spent; o.gold = r.gold; o.alive = !f.dead[i]; o.respawnIn = respawnLeft(r);
     const items = o.items || (o.items = []);
     items.length = r.items.length;
     for (let k = 0; k < r.items.length; k++) {

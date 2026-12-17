@@ -69,16 +69,10 @@ export function createPadControls(opts = {}) {
       const axes = (pad && pad.axes) || [];
       const r = deadzone(axes[2] || 0, axes[3] || 0);
       const aimDir = r ? screenDirToWorld(r[0], r[1], pitch) : null;
-      if (!held) {
-        for (const i of Object.keys(CAST)) if (pressed(+i) && !itemsHeld && !learning) {
-          held = { slot: CAST[i], button: +i, dir: aimDir, power: r ? Math.min(1, Math.hypot(...r)) : 0 };
-          push({ type: 'aim', slot: held.slot, state: 'start', dir: held.dir, power: held.power, shape: info(held.slot).shape, cancel: false });
-          break;
-        }
-      } else if (now[held.button]) {
+      if (held && now[held.button]) {
         if (aimDir) { held.dir = aimDir; held.power = Math.min(1, Math.hypot(r[0], r[1])); }
         if (held.dir) push({ type: 'aim', slot: held.slot, state: 'move', dir: held.dir, power: held.power, shape: info(held.slot).shape, cancel: false });
-      } else {
+      } else if (held) {
         if (aimDir) { held.dir = aimDir; held.power = Math.min(1, Math.hypot(r[0], r[1])); }
         const c = { type: 'cast', slot: held.slot };
         if (held.dir) {
@@ -88,6 +82,15 @@ export function createPadControls(opts = {}) {
         } else c.auto = true;
         push(c);
         held = null;
+      }
+
+      // X released and Y pressed can arrive together. Finish the old cast before arming the next.
+      if (!held) {
+        for (const i of Object.keys(CAST)) if (pressed(+i) && !itemsHeld && !learning) {
+          held = { slot: CAST[i], button: +i, dir: aimDir, power: r ? Math.min(1, Math.hypot(...r)) : 0 };
+          push({ type: 'aim', slot: held.slot, state: 'start', dir: held.dir, power: held.power, shape: info(held.slot).shape, cancel: false });
+          break;
+        }
       }
 
       const l = deadzone(axes[0] || 0, axes[1] || 0);

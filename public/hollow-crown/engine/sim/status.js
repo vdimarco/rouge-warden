@@ -3,6 +3,7 @@
 // Effects run through ctx.runFrom (set by context.js), so this file does not import ability.js.
 // Source: research/engine.md 8.3; idea of effects-as-data from the Unreal Gameplay Ability System docs.
 import { FLAG } from './world.js';
+import { STAT } from './stats.js';
 
 export const SLOTS = 16;
 export const STACK = Object.freeze({ refresh: 0, add: 1, independent: 2, strongest: 3 });
@@ -181,6 +182,7 @@ export function clearStatuses(ctx, i) {
 
 // Sum stat mods of a unit's statuses into flat, pct and mult rows (called by stats.recompute).
 function collectMods(ctx, i, flat, pct, mult) {
+  const slowImmune = (ctx.world.f.flags[i] & FLAG.SLOW_IMMUNE) !== 0;
   const st = ctx.status, list = ctx.statusDefs.list, base = i * SLOTS;
   for (let k = 0; k < SLOTS; k++) {
     const s = base + k, d = st.def[s];
@@ -192,6 +194,8 @@ function collectMods(ctx, i, flat, pct, mult) {
     for (let m = 0; m < mods.length; m++) {
       const mod = mods[m];
       let v = mod.ref !== 0 ? mod.ref * st.value[s] : (typeof mod.v === 'number' ? mod.v : mod.v[Math.min(st.rank[s], mod.v.length) - 1]);
+      // Ignore each slow before combining modifiers so it cannot cancel a speed boost.
+      if (slowImmune && mod.s === STAT.speed && v < (mod.kind === 2 ? 1 : 0)) continue;
       if (mod.kind === 0) flat[mod.s] += v * scale;
       else if (mod.kind === 1) pct[mod.s] += v * scale;
       else { for (let r = 0; r < scale; r++) mult[mod.s] *= v; }

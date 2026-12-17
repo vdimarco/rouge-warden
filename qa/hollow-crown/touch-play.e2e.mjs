@@ -16,6 +16,7 @@
 //    pause button still opens the menu after it;
 //  - with the shop open, a tap on its panel gives no world order;
 //  - the recall button starts a recall;
+//  - open ground right of and above the old stick zone supports held drags, turns and release without pinging;
 //  - no page errors.
 // Match start on each device of LAYOUTS (Playwright presets in both orientations, 320x568, 360x640 and their
 // landscape; hasTouch, isMobile), with the first-match hint and the shop sign showing: no panel (hint, shop sign,
@@ -276,6 +277,88 @@ async function play(browser, S) {
     assert(c && c.did && c.did.type === 'recall', 'recall ' + JSON.stringify(c));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/touch-play-${tag}-end.png` });
     return 'recall order';
+  });
+
+  await check(`${tag}: auto attack yields to a channel, a fresh stick move and a move away from a fleeing target`, async () => {
+    // Put the hero by an allied Watch and sync the nearby creep into vision before the next auto check.
+    await page.evaluate(() => {
+      const a = window.__hcApp, m = a.match, me = m.player.id, w = m.ctx.world, f = w.f, i = w.idx(me);
+      const tower = m.rules.structures.find((s) => s.team === m.player.team && s.type === 'watch');
+      m.rules.cancelRecall(me);
+      m.queue({ type: 'stop', unit: me });
+      f.x[i] = f.px[i] = tower.x + 2.5; f.z[i] = f.pz[i] = tower.z;
+      window.__hc.step(3 - a.st.tick % 3);
+    });
+    const target = await spawnCreep(1.4);
+    const channel = await page.evaluate(() => {
+      const h = window.__hc, a = window.__hcApp, m = a.match;
+      const started = h.command({ type: 'waystone' }).did;
+      h.step(4);
+      const left = m.rules.waystoneLeft(m.player.id);
+      m.rules.cancelWaystone(m.player.id);
+      return { started, left, auto: a.st.autoAtk };
+    });
+    assert(channel.started.ok && channel.left > 0 && !channel.auto, 'waystone ' + JSON.stringify(channel));
+    const tl = await page.evaluate(() => window.__hcApp.st.tl);
+    const [x, y] = mid(tl.stickZone);
+    // Move the stick on a tick divisible by 3; the old auto attack overwrote the move in the same batch.
+    await down(1, x, y); await move(1, x + 35, y);
+    const walking = await hero();
+    assert(walking.order === 1, 'move overwritten: ' + JSON.stringify(walking));
+    await up(1); await tick(3);
+    assert((await hero()).ordTarget === target, 'no auto target after releasing the stick');
+    const lock = await page.evaluate(() => {
+      const result = window.__hc.command({ type: 'attack', auto: true, hero: true, src: 'touch' });
+      return { failed: result.did?.ok === false, tracked: window.__hcApp.st.autoAtk?.target };
+    });
+    assert(lock.failed && lock.tracked === target, 'a failed hero lock lost the leash: ' + JSON.stringify(lock));
+    await page.evaluate((id) => {
+      const a = window.__hcApp, w = a.match.ctx.world, j = w.idx(id);
+      w.f.x[j] += 10;
+      window.__hc.command({ type: 'move', x: 48, z: 48, src: 'touch' });
+    }, target);
+    await tick();
+    assert((await hero()).order === 1, 'the auto leash stop replaced a manual move');
+  });
+
+  // A fresh match leaves the preceding shop, enemies and channels out of the steering checks.
+  await page.evaluate(async () => {
+    await window.__hc.start({ side: 'emberhold', hero: 'brannoc', seed: 1 });
+    window.__hcApp.st.hint = null;
+    window.__hcApp.st.overlay = null;
+  });
+  for (const area of ['right', 'high']) await check(`${tag}: ${area} battlefield drag steers, survives a long hold and stops on release`, async () => {
+    const origin = await page.evaluate((area) => {
+      const a = window.__hcApp, m = a.match, w = m.ctx.world, f = w.f, i = w.idx(m.player.id);
+      // Stage on the mid crossing, clear of the fountain and other units.
+      f.x[i] = f.px[i] = 63.5; f.z[i] = f.pz[i] = 64.5;
+      window.__hc.step(2);
+      const { tc, tl } = a.st, z = tl.stickZone;
+      if (area === 'right') {
+        const x = Math.round(innerWidth * 0.65), y = Math.round(innerHeight * 0.45);
+        if (x > z.x + z.w && !tc.hit(x, y)) return [x, y];
+      } else {
+        // Stay in the left half, but above the zone. The heads move on narrow phones.
+        for (let y = Math.min(z.y - 8, 96); y >= 44; y -= 8) {
+          for (let x = Math.round(z.w * 0.7); x >= 32; x -= 8) if (!tc.hit(x, y)) return [x, y];
+        }
+      }
+    }, area);
+    assert(origin, 'no open ground outside the original stick zone');
+    const [x, y] = origin, n = await count(), start = await hero();
+    await down(3, x, y);
+    await move(3, x + 36, y); await tick(16); // beyond the ping wheel's 450 ms hold
+    const east = await hero(), wheel = (await widgets()).some((w) => /^ping:(gather|danger|omw)$/.test(w.id));
+    await move(3, x, y - 36); await tick(7);
+    const north = await hero();
+    await up(3); await tick(3);
+    const end = await hero(), input = (await since(n)).filter((c) => c.src === 'touch');
+    const path = [start, east, north, end].map((h) => [h.x.toFixed(2), h.z.toFixed(2)].join(',')).join(' -> ');
+    assert(east.x > start.x + 0.5 && north.z < east.z - 0.3, `drag at ${origin}: ${path}`);
+    assert(!wheel && !input.some((c) => c.type === 'ping' || c.type === 'tap'), 'drag became a wheel, ping or tap');
+    assert(input.filter((c) => c.type === 'stop').length === 1 && end.order === 0, 'release: ' + input.map((c) => c.type));
+    assert(Math.hypot(end.x - north.x, end.z - north.z) < 0.1, 'movement after release: ' + path);
+    return `start ${origin}: ${path}`;
   });
 
   await check(`${tag}: no page errors`, async () => { assert(!errors.length, errors.slice(0, 3).join(' | ')); });

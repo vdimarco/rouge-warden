@@ -45,7 +45,7 @@ flat out vec4 vD;
 void main() {
   int v = gl_VertexID;
   vec2 corner = vec2((v == 1 || v == 2 || v == 4) ? 1.0 : -1.0, (v == 2 || v == 4 || v == 5) ? 1.0 : -1.0);
-  float R = iA.w + 1.0;
+  float R = iA.w + (iD.x == 6.0 ? 0.32 : 1.0);
   vec3 w = vec3(iA.x + corner.x * R, iA.y, iA.z + corner.y * R);
   gl_Position = uViewProj * vec4(w, 1.0);
   gl_Position.z = -gl_Position.w; // never clipped by depth; the fragment tests the scene itself
@@ -79,7 +79,12 @@ void main() {
   float a = 0.0;
   ivec2 an = anchored(p);
   float bay = bayer4(an);
-  if (shape == 0 || shape == 5) {
+  if (shape == 6) {
+    // Two short bands beneath the feet. Leave cliffs, trees and other
+    // models in front of the fighter untouched.
+    if (dist > r || abs(w.y - vA.y) > 0.25 || int(texelFetch(uNrmTex, p, 0).a * 255.0 + 0.5) != 1) discard;
+    a = dist < 0.68 * r ? 1.0 : 0.58;
+  } else if (shape == 0 || shape == 5) {
     if (abs(dist - r) < tw) {
       a = 1.0;
       if (vD.y > 0.5) { float seg = floor(atan(l.y, l.x) * r / (tw * 2.0)); if (mod(seg, 2.0) > 0.5) a = 0.0; }

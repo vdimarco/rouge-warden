@@ -4,7 +4,7 @@
 //   palette colors present in every place palette, so the frame keeps its color count.
 // - Hidden hero: where a building, prop or tree hides part of a hero, the inner edge of the hidden part of
 //   its silhouette is drawn as a 1 px dashed line: the bar color of its team (self yellow, ally green, enemy
-//   red) on every other pixel and ink between, so it reads on light and dark occluders.
+//   red) with short ink breaks, so it reads on light and dark occluders.
 //   The heroes are drawn again into their own id and depth target (the G-buffer's vertex shader, read only);
 //   a pixel is hidden where the scene depth is nearer than the hero's and the scene there is not a unit.
 //   On Low (R4 P4A fix, perf) there is no second hero draw: each hero is a capsule (its feet, height and

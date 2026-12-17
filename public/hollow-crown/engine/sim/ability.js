@@ -22,7 +22,7 @@ const ticksOf = (s) => (s > 0 ? Math.ceil(s * 30 - 1e-9) : 0);
 // ---------- validation ----------
 const DT = ['steel', 'arcane', 'true'];
 const SCHEMA = {
-  damage: { req: { amount: 'numv', type: DT }, opt: { scale: 'num', bonusMissingHp: 'num', attack: 'bool' } },
+  damage: { req: { amount: 'numv', type: DT }, opt: { scale: 'num', bonusMissingHp: 'num', attack: 'bool', mask: 'mask' } },
   heal: { req: { amount: 'numv' }, opt: { scale: 'num' } },
   status: { req: { id: 'status' }, opt: { duration: 'num', value: 'numv', to: ['target', 'self'] } },
   dispel: { opt: { kind: ['basic', 'strong'], id: 'status', buffs: 'bool' } },
@@ -340,6 +340,10 @@ function runOp(ctx, op, s) {
   switch (op._code) {
     case 0: { // damage
       if (!valid(ctx, s.target)) return;
+      if (op.mask) {
+        const t = w.idx(s.target);
+        if (!kindOk(f.mask[t], op._kinds) || !relOk(f, op._rel, s.team, t)) return;
+      }
       let amount = op.amount === 'value' ? s.value : rv(op.amount, s.rank);
       if (op.scale !== undefined) amount *= rv(op.scale, s.rank);
       if (op.bonusMissingHp) { const t = w.idx(s.target); amount += (f.hpMax[t] - f.hp[t]) * rv(op.bonusMissingHp, s.rank) / 100; }

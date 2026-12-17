@@ -30,11 +30,11 @@ const MID = 1; // lane index of the Crownscar (middle) lane
 // The steps. {k:action} in a line is the live key of that action (keyName); touch lines say what to tap.
 export const PRACTICE_STEPS = Object.freeze([
   { id: 'move', title: 'Move', desk: ['Left click the ground to walk.', 'Go to the gold ring by your tower.'],
-    touch: ['Tap the ground to walk.', 'Go to the gold ring by your tower.'] },
+    touch: ['Tap the ground or drag anywhere.', 'Go to the gold ring by your tower.'] },
   { id: 'tower', title: 'Tower range', desk: ['Enemy towers shoot heroes in the red ring.', 'Stay out of it.', 'Go in only behind your own creeps.'],
     touch: ['Enemy towers shoot heroes in the red ring.', 'Stay out of it.', 'Go in only behind your own creeps.'] },
-  { id: 'lasthit', title: 'Last hit', desk: ['Right click an enemy creep when its bar is low.', 'The last hit pays gold. Get 2.'],
-    touch: ['Tap an enemy creep when its bar is low.', 'The last hit pays gold. Get 2.'] },
+  { id: 'lasthit', title: 'Last hit', desk: ['Right click a creep with a gold bar tip.', 'The last hit pays gold. Get 2.'],
+    touch: ['Tap a creep with a gold bar tip.', 'The last hit pays gold. Get 2.'] },
   { id: 'learn', title: 'Learn a skill', desk: ['Press {learn}, then {Q}.', 'Or click the + on a skill.'],
     touch: ['Tap the + on a skill.'] },
   { id: 'cast', title: 'Cast', desk: ['Press {Q}, then click where it goes:', 'a foe, or a friend for a helping spell.'], touch: ['Tap the skill to aim it at a foe.', 'Drag it to aim by hand.'] },

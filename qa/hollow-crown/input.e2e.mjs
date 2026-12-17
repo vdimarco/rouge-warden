@@ -95,6 +95,15 @@ await check('F: shop opens and closes', async () => {
   const cl = await expect('F', 'shop', press('KeyF'), (c) => c.did === 'shop false');
   return [a, cl].join(' | ');
 });
+await check('the shop consumes battle shortcuts but lets go of a held range display', async () => {
+  await page.keyboard.down('Alt'); await step();
+  await expect('F', 'shop', press('KeyF'), (c) => c.did === 'shop true');
+  await page.keyboard.up('Alt'); await step();
+  await page.keyboard.press('KeyA'); await step();
+  await expect('F', 'shop', press('KeyF'), (c) => c.did === 'shop false');
+  const state = await page.evaluate(() => ({ ranges: window.__hcApp.selection.ranges, mode: window.__hcApp.actions.mode }));
+  assert(!state.ranges && state.mode === 'normal', 'shop left controls active: ' + JSON.stringify(state));
+});
 await check('B: recall order', async () => expect('B', 'recall', press('KeyB'), (c) => c.did && c.did.type === 'recall'));
 await check('Tab held: scoreboard on, off on release', async () => {
   const t0 = await since();
@@ -179,6 +188,91 @@ await check('the orders reached the sim (the hero moved, learned Q)', async () =
   assert(st >= 8, `${st} sim orders`);
   return `${st} sim orders queued; hero at ${h.x.toFixed(1)},${h.z.toFixed(1)}, level ${h.level}`;
 });
+await check('a confirmed spell up to 200 ms early fires once on recharge, unless a new order supersedes it', async () => {
+  const r = await page.evaluate(async () => {
+    const hc = window.__hc, app = window.__hcApp;
+    await hc.start({ side: 'emberhold', hero: 'sela', seed: 1 });
+    const m = app.match, me = m.player.id, i = m.ctx.world.idx(me);
+    const { SLOT_COUNT } = await import('/hollow-crown/engine/sim/index.js');
+    if (!m.ctx.ab.rank[i * SLOT_COUNT]) m.rules.learn(me, 'Q');
+    let starts = 0;
+    m.ctx.events.on('castStart', (e) => { if (e.unit === me) starts++; });
+    const press = (ticks) => {
+      m.ctx.ab.cd[i * SLOT_COUNT] = ticks;
+      return app.command({ type: 'cast', slot: 'Q', src: 'key', x: m.ctx.world.f.x[i] + 2, z: m.ctx.world.f.z[i] }).did;
+    };
+    const far = press(7);
+    const cancelled = press(5);
+    app.command({ type: 'stop', src: 'key' });
+    hc.step(8);
+    const afterStop = starts;
+    const buffered = press(6);
+    hc.step(5);
+    const early = starts;
+    hc.step(20);
+    return { far, cancelled, afterStop, buffered, early, starts };
+  });
+  assert(r.far.reason === 'cooldown' && r.cancelled.buffered && !r.afterStop && r.buffered.buffered &&
+    !r.early && r.starts === 1, JSON.stringify(r));
+  return 'one release, zero premature or cancelled casts';
+});
+
+await check('held touch and pad sticks preserve a buffered spell, a new direction cancels it', async () => {
+  const r = await page.evaluate(async () => {
+    const hc = window.__hc, app = window.__hcApp;
+    const { SLOT_COUNT } = await import('/hollow-crown/engine/sim/index.js');
+    const results = [];
+    for (const src of ['touch', 'pad']) {
+      await hc.start({ side: 'emberhold', hero: 'sela', seed: 1 });
+      const m = app.match, me = m.player.id, i = m.ctx.world.idx(me), f = m.ctx.world.f;
+      if (!m.ctx.ab.rank[i * SLOT_COUNT]) m.rules.learn(me, 'Q');
+      let starts = 0;
+      m.ctx.events.on('castStart', (e) => { if (e.unit === me) starts++; });
+      const walk = (dir) => app.command({ type: 'move', src, dir, x: f.x[i] + 2 * dir[0], z: f.z[i] + 2 * dir[1] });
+      for (const turn of [true, false]) {
+        walk([1, 0]); hc.step();
+        m.ctx.ab.cd[i * SLOT_COUNT] = 6;
+        const press = app.command({ type: 'cast', slot: 'Q', src, x: f.x[i] + 2, z: f.z[i] });
+        // Both controls send the currently held movement after the cast, then again each frame.
+        for (let k = 0; k < 8; k++) { walk(turn && k > 0 ? [0, -1] : [1, 0]); hc.step(); }
+        hc.step(12);
+        results.push({ src, turn, buffered: press.did.buffered, starts });
+      }
+    }
+    return results;
+  });
+  assert(r.every((x) => x.buffered && x.starts === (x.turn ? 0 : 1)), JSON.stringify(r));
+});
+
+await check('a real wave gets a last-hit cue only while the player can see and reach it', async () => {
+  const r = await page.evaluate(async () => {
+    const hc = window.__hc, app = window.__hcApp;
+    await hc.start({ side: 'emberhold', hero: 'sela', bot: true, seed: 1 });
+    hc.step(30 * 35);
+    const m = app.match, { world, vision } = m.ctx;
+    const player = world.idx(m.player.id);
+    for (let t = 0; t < 100; t++) {
+      const creep = hc.state().units.find((u) => u.lastHit);
+      if (creep) {
+        const target = world.idx(creep.id);
+        const x = world.f.x[player];
+        world.f.x[player] += 24;
+        app.mirror.sync();
+        const far = app.mirror.f.lastHit[target];
+        world.f.x[player] = x;
+        vision.seen[m.player.team].fill(0);
+        vision.truth[m.player.team].fill(0);
+        app.mirror.sync();
+        return { kind: creep.kind, enemy: creep.team !== m.player.team, far,
+          hidden: app.mirror.f.lastHit[target], seen: app.mirror.f.seen[target] };
+      }
+      hc.step(6);
+    }
+  });
+  assert(r && r.kind === 'creep' && r.enemy && !r.far && !r.hidden && !r.seen, JSON.stringify(r));
+  return 'cleared out of range and in fog';
+});
+
 await check('no console errors', async () => { assert(errors.length === 0, errors.slice(0, 3).join(' | ')); });
 
 await browser.close();

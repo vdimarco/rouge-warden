@@ -157,8 +157,14 @@ function barAt(b) {
   const fh = h + (hasMana ? 1 : 0);
   rect(x - 1, y - 1 - (hasMana ? 1 : 0), w + 2, fh + 2, C.ink);
   rect(x, y, w, h, C.empty);
-  const fill = Math.max(0, Math.min(w, Math.round((b.hp ?? 1) * w))) | 0;
+  const fill = Math.max(b.hp > 0 ? 1 : 0, Math.min(w, Math.round((b.hp ?? 1) * w))) | 0;
   if (fill) rect(x, y, fill, h, col);
+  // Keep the health colour and add a gold cap for an in-range finishing blow.
+  if (b.lastHit) {
+    rect(x + w, y - 2, 5, h + 4, C.ink);
+    rect(x + w + 1, y, 3, h, C.gold);
+    rect(x + w + 2, y - 1, 1, h + 2, C.gold);
+  }
   if (hasMana) {
     rect(x, y - 1, w, 1, C.empty);
     const m = Math.max(0, Math.min(w, Math.round(b.mana * w))) | 0;

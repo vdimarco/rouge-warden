@@ -5,7 +5,7 @@
 //   Only enemies the team sees, in attack reach (range + radii + o.slack). Order, the same classes as the
 //   desktop attack-move (engine/ai/lane.js), with the hero's own safety first:
 //     0. an enemy hero that is hitting this hero (its attack target, or its last hero hit in the last second);
-//     1. creeps and summons (neutral camps only when they hit this hero);
+//     1. finishing blows on lane creeps, then other creeps and summons (neutral camps only when they hit this hero);
 //     2. other enemy heroes;
 //     3. buildings.
 //   Nearest edge distance inside a class. Never by itself under an enemy tower: a target in an enemy tower's
@@ -14,6 +14,7 @@
 //   than reach + LEASH from where the auto attack started, or the hero has walked LEASH from there.
 //   The player's own orders (a tap on a foe, the attack button) have no leash.
 // o: { seen(j) -> bool (team vision), tick, slack }
+import { ECONOMY } from '../content/economy.js';
 import { MASK, FLAG } from '../../engine/sim/world.js';
 
 export const LEASH = 2.5; // tiles
@@ -23,6 +24,17 @@ const SLACK = 0.25; // tiles past attack reach (the sim's own reach check is exa
 const NO = () => true;
 function live(w, j) { const f = w.f; return !f.dead[j] && w.isLive(j) && !(f.flags[j] & FLAG.UNTARGETABLE); }
 const dist = (f, a, b) => Math.hypot(f.x[a] - f.x[b], f.z[a] - f.z[b]);
+
+// The same basic-hit estimate drives the gold bar tip and auto target priority.
+// Callers check team sight. This uses current health, without predicting other
+// attacks in flight, a critical hit, an ability proc or the next cooldown.
+export function canLastHit(w, i, j) {
+  const f = w.f, mask = f.mask[j];
+  if (!(mask & MASK.CREEP) || (mask & (MASK.NEUTRAL | MASK.SUMMON)) || f.team[j] === f.team[i]) return false;
+  if (f.dead[i] || f.dead[j] || (f.flags[j] & (FLAG.INVULN | FLAG.UNTARGETABLE)) || !(f.hp[j] > 0)) return false;
+  const hit = f.damage[i] * ECONOMY.siege.laneHit * f.dmgDealt[i] * f.armorMul[j] * f.dmgTaken[j];
+  return f.hp[j] <= hit && dist(f, i, j) <= f.range[i] + f.radius[i] + f.radius[j];
+}
 
 // Index of an enemy tower whose reach covers unit j (or the point of unit i), not targeting hero `me`.
 function towerOver(w, i, j, me) {
@@ -45,7 +57,7 @@ function classOf(w, i, j, me, tick) {
     return hits ? 0 : 2;
   }
   if (m & MASK.NEUTRAL) return f.atkTarget[j] === me ? 1 : -1; // a camp is not pulled by itself
-  return 1;
+  return canLastHit(w, i, j) ? 0.5 : 1;
 }
 
 export function pickAutoTarget(w, i, o = {}) {

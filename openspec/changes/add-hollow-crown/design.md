@@ -678,3 +678,33 @@ Keep the colour sampling area anchored to the fighter even when its animation bo
 ## Illustrated Ardenmere and touch play
 
 The title and portraits can use richer illustrated colour than the indexed battlefield. Use the scarlet scarf, cracked gold crown, cool leaf shadows and luminous river as recurring shapes and colour cues. The original 3D simulation and camera remain in charge in play. Reuse the UI renderer, including its context restore path. [WebGL Fundamentals](https://webglfundamentals.org/webgl/lessons/webgl-2d-drawimage.html) covers source and destination rectangles for cropped illustration quads. [WebKit's inset guide](https://webkit.org/blog/7929/designing-websites-for-iphone-x/) informs the placement of controls clear of the edges. The scenery pass draws on [Plant Life](https://www.slynyrd.com/blog/2019/3/7/pixelblog-15-plant-life), [Water in Motion](https://www.slynyrd.com/blog/2018/10/12/pixelblog-10-water-in-motion) and [cellular noise](https://thebookofshaders.com/12/). Compare the same cameras at day and dusk, inspect portrait and landscape, then check motion with the camera pan suite.
+
+## Battlefield graphics
+
+Use the A-01 and B-05 references in `games/hollow-crown/refs/locked/style`. The crossing should read as weathered masonry lit from below, with ripples tracing its feet. Warm lanterns fall away into blue-green shadow. In daylight the lane and river should still have texture. Keep foreground faces, equipment and team outlines distinct from the light on the floor. Preserve 48 colours per region, a one-texel ink line and the current snapped camera.
+
+Adapt the smoothed grid interpolation in [The Book of Shaders](https://thebookofshaders.com/11/) for coherent patches of shade in world space. Use the motion principle in [Catlike Coding's flow tutorial](https://catlikecoding.com/unity/tutorials/flow/texture-distortion/) for broken reflections along the current. Keep fog visibility in the existing light pass. Decorative shading must not reveal hidden units or depend on the screen origin.
+
+Compare seed 3 at 1280×720, Medium and High pixels, before and after at the crossing, mid lane and hero through day, dusk and night. Inspect a portrait battle, pan a fixed scene, and check the fog boundary, palette and frame cost.
+
+Use the [Chicago Architecture Center keystone](https://www.architecture.org/online-resources/architecture-encyclopedia/keystone) profile at the apex of the ring. Adapt the [three.js ground shadow technique](https://threejs.org/manual/pages/shadows.html) as two small, depth-tested bands under each visible mobile fighter in the existing ground decal batch. The cast shadow still follows the sky light. Contact shading stays beneath the aim and selection marks.
+
+Group the Ashfern leaves into tapered, overlapping fans, using [Pixelblog 15, Plant Life](https://www.slynyrd.com/blog/2019/3/7/pixelblog-15-plant-life) as a guide for the silhouette at small scale. Shape the unlit forest with only a fixed skylight and the static surface normals. The two-tone mist is independent of hidden movement and of the material beneath it.
+
+Keep the existing depth-tested hidden-hero edge, including the Low capsule. Space the ink breaks across five steps in both axes so that diagonal sections of a team line no longer turn solid black on a diagonal masonry joint.
+
+The second pass uses the Kilnguard and Barkling sheets in `games/hollow-crown/refs`, Sela’s model sheet and the hero descriptions in the game bible. Enlarge each fighter's identifying colours at game scale. Reuse the raised bands and recessed stone courses of the crossing at the river wells, with the gold capture light reserved for the active state. Sample the same battle, light and camera in both builds and label any staged view separately.
+
+## Gameplay audit
+
+Compare to the local battlefield build using the same map, seeds, hero picks and difficulty. Use the existing 30 Hz simulation in tests. Keep 3v3 as the default, the ten-minute cap, both sides, all sixteen heroes, the existing camera and both phone orientations. Measure normal matches, both placements of an idle player, swaps, a larger team and the first-slot probe. Separate the older economy goals from actual regressions.
+
+Explicit player orders take priority over auto attack. Only suggest a last hit against a visible enemy lane creep using the current hero's ordinary physical damage and the target's defence. Keep movement and defensive aggro ahead of farming. Use the existing bar renderer and team colours. A channel begun at a tower must have a single destination. Hero ability modifiers apply before healing is capped and reported. Bot assignments respond to the human's lane, visibility and immediate danger.
+
+A confirmed spell command can wait up to six ticks for its cooldown to end. Bind aimed unit orders to the generation of the original target and recheck cast eligibility at release. Fresh movement, a new order or cancelling takes precedence. Do not change cooldowns or charge mana early.
+
+Death clears statuses. Restore persistent effects from the current inventory and learned ranks at both revival points, including purchases made while down. The revival clock uses the relevant fountain or Second Wick deadline.
+
+The comeback adjustment uses the existing once-per-second record of leaving the fountain area. After 30 seconds, reduce the trailing team's eligible deficit by any shortfall attributable to teammates who have never ventured beyond 14 tiles. Stop at zero. Apply this to earned gold bonuses, Ember Tithe and respawn scaling only. Use actual net worth for the score, the lead and the final push. Check both team placements, multiple seed groups, a hero returning home and the case where controlling the bonus used to reverse the lead.
+
+On mobile, a free battlefield touch becomes a movement stick when it travels more than ten CSS pixels, matching the threshold that cancels a pending ping. Track the first steering finger until release, including when it crosses a control. Keep the existing compass area available for resting a thumb without opening the ping wheel. A stationary touch on the other side still opens pings. Test steering in both orientations and while aiming with the other hand.

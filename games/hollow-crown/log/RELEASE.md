@@ -13,7 +13,7 @@ The game pits the player and AI teammates against bots. Practice teaches the con
 - After a lost WebGL context, the renderer rebuilds GPU queries in place for every lighting and fog consumer. Recovery of the title and night scene returned identical frames without GL errors. The patrols in the performance scene steer back toward home so they stay in frame for long runs.
 - Strategy, the shelf and its travel collectible, All Games, the Corridor, the Alley and both date orders include Hollow Crown. The pre-existing machines are retained.
 
-## Evidence
+## Evidence before the gameplay audit
 
 - 20 seeded Normal 3v3 games all finished between 8:58 and 10:00. Sixteen ended with a broken Crownstone and four reached the clock. Emberhold won eight. Among the 15 with unequal hero kills, the kill leader won 12. Mean final level was 11.9.
 - Across eight mirrored pairs, heroes contributed 14.3% of building damage, up from about 1%. This small sample describes the benchmark and is not a population estimate.
@@ -33,8 +33,21 @@ On phones and tablets a match begins on the field. Tap a new spell to learn it, 
 - `draft-shop.test.mjs` covers 14 layouts. `mobile.e2e.mjs` passed all 147 checks at pixel ratios 1, 2 and 3. The 3v3 and 5v5 browser simulations reached their result screens.
 - Desktop Chromium provided hardware WebGL and touch emulation. Physical phone heat, sustained frame rate and browser chrome still need a device pass.
 
+## Battlefield graphics
+
+The crossing has a broken stone arch with a gold crown and amethyst, flowing water and reflections below the waterline. The wells have a raised stone rim. The road, groves and banks keep separate textures in sunlight and in the lantern pools. Sela, Lisle, Kilnguards and Barklings have revised models. Dark trim, short foot shadows and a broken line through foreground masonry help track a fight.
+
+- To reproduce the camera comparison, serve `public/`, set `SITE_URL` to the server root and run `node qa/hollow-crown/look.mjs --no-title --quality medium --pixels high --spots hero,crossing:64:66,crownscar-mid:40:88,fen:100:50 --moods day,dusk,night --shots /tmp/crown-shots`. The seed is 3.
+- Chromium passed `render` (16), `shimmer` (8), `dusk` (9), `objectives-world` (7) and the touch flow in `phone-art`. The palette tool now reports the 48 displayed pigments for each region. The 100-camera sweep peaked at 75 draws and 367,502 triangles.
+- In two alternating runs per build, the Low fight pan in SwiftShader took 40.0–40.5 ms per frame at the median, up from 36.4–36.5 ms. The High pan on a desktop RTX 4090 measured 1.3–1.8 ms, compared with 1.4–2.2 ms originally. These are synchronized render timings. Physical phone heat and frame pacing remain untested.
+- The `places` suite passed 7 of 10 checks, up from 6. The historic palette match, long single-colour ground runs and lamp shade count remain outside their targets. On the 13-place tour, 38% of sampled lamp rays showed three or four shades against a 45% target. Both builds also fell short of the two unobstructed fighters required for the crowded size check.
+
+## Gameplay audit
+
+The [gameplay audit](GAMEPLAY-AUDIT.md) covers the 16 heroes, matched seeds, input tests, economy and remaining gaps. Reviving restores gear and passives, the HUD shows the actual Second Wick timer, and Ashen healing respects the HP cap. On mobile, tap to walk or drag anywhere on the battlefield to steer. A gold spark marks creeps in last-hit range. A confirmed spell can wait up to 200 ms for recharge. Direct movement and channels take priority over auto attacks. Allied bots cover open lanes in 5v5, respect concealment and finish dodging before heading to objectives.
+
 ## Remaining work
 
-An idle player's team won 11/30 matches against the 25% target. The experimental change to catch-up gold could reward the richer team, so it was left out. Normal last hits averaged 11 against an older 18–24 goal. The 16-hero statistical win bands still require a larger sweep. The place suite flagged the historic palette reference comparisons and long areas of a single ground shade at dusk. The current look retains the quieter ground and stronger average fighter contrast. On a small phone a banner can briefly cover bodies while their names remain visible.
+Idle teams won 32/120 compared with 40/120 before the audit, two wins above the 25% goal. Normal bot last hits averaged 9.1 over the first 20 matches against the older 18–24 goal. Emberhold won 94/200 Normal games across 100 mirrored drafts. One 100-game group and the smaller Hard sample missed their side-balance targets. Difficulty separation and the influence of hero kills on wins need more work. On a small phone a banner can briefly cover bodies while their names remain visible.
 
 Earlier development records include superseded art experiments and measurements. Keep this change active for the open balance and real-device work. The old development captures and toolkits remain accessible in the draft.

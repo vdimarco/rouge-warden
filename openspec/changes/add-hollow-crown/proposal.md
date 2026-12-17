@@ -32,3 +32,11 @@ The user's look references (a concept video and `PIXELGAME.jpg`) were not attach
 ## Illustrated Ardenmere and touch play
 
 The player wants substantially more character in the graphics and easier mobile play. Refresh the actual battlefield, title, character art, drafting, shopping, and controls. Keep the existing match, both orientations and the arcade route.
+
+## Battlefield graphics
+
+Improve the playable field throughout the match. Focus on the river, the silhouette of the Crown, light and shade across the lanes, and how fighters stand out against their surroundings. Preserve the illustrated menus, game rules, controls, visibility and picking. Include matched gameplay samples so the player can inspect the revised fighters, objective art and scenery.
+
+## Gameplay audit
+
+Audit the complete match loop, from practice and drafting through combat, shopping, objectives, end conditions and replay. Improve control reliability, the information available for last hits, ability correctness and allied decisions. Use matched seeds to check progression and how much an active player contributes to winning.

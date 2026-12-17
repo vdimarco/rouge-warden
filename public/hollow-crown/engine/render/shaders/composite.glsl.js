@@ -130,13 +130,23 @@ float D(ivec2 q) { return texelFetch(uDepthTex, clampPix(q), 0).r; }
 ivec2 fdiv(ivec2 a, int b) { return ivec2(floor(vec2(a) / float(b))); }
 // Silky patches around a lantern instead of a ring of isolated pixels.
 // The seed uses the integer world texel so the light edge stays put on a pan.
-float poolBreakup(ivec2 anchor) {
-  vec2 cell = vec2(anchor) / (2.0 * max(1.0, uPix.x));
+float softPatch(vec2 cell) {
   vec2 i = floor(cell), f = fract(cell);
   vec2 a = vec2(hash21(i), hash21(i + vec2(1.0, 0.0)));
   vec2 b = vec2(hash21(i + vec2(0.0, 1.0)), hash21(i + 1.0));
   float patchValue = mix(mix(a.x, a.y, f.x), mix(b.x, b.y, f.x), f.y);
   return clamp((patchValue - 0.5) * 1.52 + 0.5, 0.0, 1.0);
+}
+float poolBreakup(ivec2 anchor) {
+  return softPatch(vec2(anchor) / (2.0 * max(1.0, uPix.x)));
+}
+
+// Two overlapping scales of blue mist, stretched across the valley.
+// Both use the snapped world grid. Never sample hidden paths or light.
+vec3 fogBank(ivec2 anchor, float night) {
+  vec2 p = vec2(anchor) / (max(1.0, uPix.x) * vec2(33.0, 14.0));
+  float mist = softPatch(p) + 0.36 * softPatch(3.7 * p + 0.13);
+  return mist > 0.42 + 0.14 * night ? vec3(0.12, 0.225, 0.35) : vec3(0.10, 0.155, 0.22);
 }
 // Texel of a LUT tile for color c.
 ivec2 lutAt(vec3 c, int place, int tile) {
@@ -373,11 +383,14 @@ void main() {
     } else if (!bg && !fx && outline == 0) {
       // Unseen ground follows the mist. Sampling its albedo here would reveal
       // the path and blade pattern beneath it.
-      ramp = homeRamp(unknownPx && id == TERRAIN ? c * vec3(0.70, 1.10, 1.08) : alb, place);
+      if (unknownPx) {
+        if (id == TERRAIN) c = fogBank(A, nightW);
+        ramp = homeRamp(id == TERRAIN ? c : vec3(0.10, 0.155, 0.22), place);
+      } else ramp = homeRamp(alb, place);
       // Painted leaf highlights can approach the UI yellow. Keep the whole
       // crown in a single natural ramp, including the underside in the fog.
       bool canopy = !unit && id != TERRAIN && (matb & 31u) == FOLIAGE;
-      if (canopy) {
+      if (canopy && !unknownPx) {
         vec3 leaf = alb.r > 1.15 * alb.g ? vec3(0.78, 0.44, 0.25) : vec3(0.25, 0.43, 0.28);
         ramp = homeRamp(fogPx ? vec3(0.09, 0.15, 0.23) : leaf, place);
       } else if (fogPx) {
@@ -466,7 +479,7 @@ void main() {
     // The mask (the pool cell and its 4 neighbours) reads the pool map whether or not the lights are drawn,
     // so the ground round a lamp is the same with its light on and off (R4 P4A fix: with the lights off the
     // whole ground was lifted, lamp edges included, and the lifted navy read as green under the warm ring).
-    if (nightW > 0.0 && !(water && fogPx) && !bg && !unit && !lit && !fx && outline == 0 && lrW == 255 && litPx.a > 0.997 && !(unknownPx && id == TERRAIN)) {
+    if (nightW > 0.0 && !(water && fogPx) && !bg && !unit && !lit && !fx && outline == 0 && lrW == 255 && litPx.a > 0.997 && !unknownPx) {
       // Not within a pool cell of a light either, so the ground at a pool's edge keeps its dark step and
       // the pool's rays keep their shades. Two bilinear taps of the falloff (g), half a cell to each side,
       // cover the pixel's cell and its 4 neighbours (and 2 diagonals): g > 0 there means a light reaches.
@@ -522,10 +535,10 @@ void main() {
       }
     }
     int sel = int(r.x);
-    // R3 P3E (M-DUSK): on dusk ground the threshold is a world-anchored hash, not the Bayer cell. Next to
+    // R3 P3E (M-DUSK): at dusk the threshold is a world-anchored hash, not the Bayer cell. Next to
     // the violet shadow ramp the Bayer cells read as a grid of violet dots; the hash breaks runs the same
     // way with no grid.
-    float bt = uPlaceInfo.w > 0.0 && id == TERRAIN ? fract(sin(dot(vec2(fdiv(A, max(2, int(uPix.x + 0.5)))), vec2(12.9898, 78.233))) * 43758.5453) : b;
+    float bt = uPlaceInfo.w > 0.0 ? hash21(vec2(fdiv(A, max(2, int(uPix.x + 0.5))))) : b;
     if (grad && r.z > 0.4 && bt < (r.z - 0.4) * 5.0) sel = int(r.y); // only near the midpoint
     c = texelFetch(uPalCol, ivec2(sel, place), 0).rgb;
     // Unit kind for the cleanup pass: 1 interior, 2 outline (no match), 3 rim (a match; a lone rim

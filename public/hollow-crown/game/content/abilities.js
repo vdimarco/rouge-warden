@@ -119,7 +119,7 @@ export const STATUSES = [
   { id: 'scald-shot', ...perm, onAttack: [{ op: 'area', at: 'target', radius: 1.2, mask: 'enemy', effects: [{ op: 'damage', type: 'arcane', amount: 15 }] }] },
   { id: 'dace.scalded', ...debuff, stack: 'refresh', duration: 0.6, mods: [{ stat: 'miss', flat: 40 }] },
   // Hollin: thick bark (reflects 16 of each hit; R6 tune: was 12); bark skin on an ally: +3 armour under the shield.
-  { id: 'thick-bark', ...perm, mods: [{ stat: 'reflect', flat: 16 }] },
+  { id: 'thick-bark', ...perm, onAttacked: [{ op: 'damage', mask: 'enemy', type: 'true', amount: 16 }] },
   { id: 'hollin.bark', ...buff, stack: 'refresh', duration: 4, shield: true, mods: [{ stat: 'armor', flat: 3 }] },
   // Quill: barbed tips (each attack bleeds 8 a second for 3 s); hunter's focus: faster attacks.
   { id: 'barbed-tips', ...perm, onAttack: [{ op: 'status', id: 'quill.barbed', duration: 3, value: 8 }] },

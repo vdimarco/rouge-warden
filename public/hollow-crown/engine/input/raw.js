@@ -76,7 +76,8 @@ export function createInput(target, opts = {}) {
       if (!k.down) return;
       k.down = false; k.released = true;
     }
-    events.push({ type: down ? 'keydown' : 'keyup', code, ctrl: !!(ev.ctrlKey || ev.metaKey), alt: !!ev.altKey, shift: !!ev.shiftKey });
+    // Keep the key's aim point even if another pointer move arrives before the next frame.
+    events.push({ type: down ? 'keydown' : 'keyup', code, px: mouse.x, py: mouse.y, ctrl: !!(ev.ctrlKey || ev.metaKey), alt: !!ev.altKey, shift: !!ev.shiftKey });
   }
   function pointerEvent(ev, kind) {
     const [x, y] = rel(ev);

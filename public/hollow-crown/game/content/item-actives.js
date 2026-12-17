@@ -1,6 +1,6 @@
 // Item statuses and item actives as sim data (P5B, R5, M-ITEMS). Every item of content/items.js that is not a
 // consumable has a permanent status 'item.<id>' (its stats); every item with `active` has an ability '<id>.use'.
-// Item counters (P5B): Ashen (anti-heal, read by game/rules onHeal), Rust (armor-break), the Tidecall cleanse and
+// Item counters (P5B): Ashen (anti-heal, read by game/rules adjustHeal), Rust (armor-break), the Tidecall cleanse and
 // shield (dispel or save), Glimmer Dust (true sight), Skipstone (a blink) and the Kilnplate armor aura.
 //
 // Hand-over: abilities.js (P5A) takes ITEM_STATUSES and ITEM_ABILITIES from here in place of its own two lists:
@@ -39,14 +39,14 @@ export const ITEM_STATUSES = [
   st('skipstone-boots', [{ stat: 'speed', flat: 1.0 }, { stat: 'manaMax', flat: 100 }]),
   st('kilnplate', [{ stat: 'armor', flat: 10 }, { stat: 'hpRegen', flat: 2 }]),
   // the counters' statuses
-  // Ashen: healing on the unit is cut by ASHEN_CUT (game/rules onHeal takes it back after the heal lands).
+  // Ashen reduces each incoming heal before the unit reaches max HP.
   { id: 'ashen', ...debuff, stack: 'refresh', duration: 2 },
   // Rust: -4 armor while it lasts.
   { id: 'rust', ...debuff, stack: 'refresh', duration: 4, mods: [{ stat: 'armor', flat: -4 }] },
   { id: 'tidecall-ward', ...buff, stack: 'refresh', duration: 3, shield: true },
   { id: 'bastion', ...buff, stack: 'refresh', duration: 4, mods: [{ stat: 'armor', flat: 6 }] },
 ];
-// Share of a heal that Ashen takes back.
+// Share of an incoming heal blocked by Ashen.
 export const ASHEN_CUT = 0.4;
 
 // Item actives (BIBLE 14). Consumables have a 1 s cooldown so a double press uses one charge.
