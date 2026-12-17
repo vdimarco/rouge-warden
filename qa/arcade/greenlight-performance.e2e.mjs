@@ -134,6 +134,7 @@ async function arrange(){
  await page.waitForFunction(()=>state.air.change?.to===1&&state.air.fill?.end===Infinity,null,{timeout:1500});
  await shot(page,'build');
  await page.waitForSelector('#rollCue.ready',{timeout:3500});
+ assert.ok(await page.evaluate(()=>getComputedStyle(document.querySelector('#rollText')).color===getComputedStyle(document.querySelector('#rollCue')).color));
  await touch('touchEnd');
  await page.waitForFunction(()=>state.air.drops===1,null,{timeout:2400});
  assert.equal(await section(),1);
