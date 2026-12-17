@@ -7,7 +7,7 @@ const pads=songs.map(({name,style},i)=>{
  const b=document.createElement('button');b.style.setProperty('--track',tracks[i]);
  b.innerHTML='<b>'+(i+1)+'</b><span><strong>'+name+'</strong><small>'+style+'</small></span><em>♪</em>';
  b.setAttribute('aria-label',(i+1)+' '+name);
- b.onclick=()=>flip(i);b.title='Flip signal '+(i+1)+' and play '+name;
+ connectPad(b,i);b.title='Flip signal '+(i+1)+' and play '+name;
  $('pads').append(b);return b
 });
 function bestKey(){return silk?'jam.v4.silk':rush?'jam.harbor.rush':easy?'jam.harbor.easy':'jam.harbor.live'}
@@ -15,8 +15,8 @@ function flip(i){
  if(silk||!['ready','play'].includes(mode))return;
  if(mode==='ready')begin(i);
  else{audio();if(!composing())changeSong(i)}
- state.perform(i);
- if(composing())signalNote(i,state.step,state.green[i]);
+ if(composing())playPad(i,!state.green[i]);
+ else state.edit(i);
  radioUI()
 }
 function nextSong(){
@@ -37,6 +37,33 @@ function chooseMode(v){
 }
 // The request display is driven by the same clock as the traffic. Pausing
 // the shift also freezes the phrase, its progress bar and the bonus.
+const columns=Array.from({length:16},(_,j)=>{
+ const col=document.createElement('div');
+ for(const color of tracks){
+  const cell=document.createElement('i');
+  cell.style.setProperty('--lane',color);
+  col.append(cell)
+ }
+ $('steps').append(col);
+ return col
+});
+let lastColumn=-1,lastEdit=-1,lastCity;
+function showScore(){
+ const position=(state.t*2)%16,step=state.step%16;
+ if(lastColumn!==step||lastEdit!==state.edits||lastCity!==state){
+  lastCity=state;lastEdit=state.edits;lastColumn=step;
+  for(const [j,col] of columns.entries()){
+   col.classList.toggle('now',j===step);
+   col.classList.toggle('soon',j===(step+1)%16);
+   for(const [row,cell] of [...col.children].entries()){
+    const pitch=state.pattern[row][j];
+    cell.className=pitch===null?'':pitch?'treble':'bass'
+   }
+  }
+  for(const [j,b] of [...$('chords').children].entries())b.classList.toggle('active',j===bar(step))
+ }
+ $('steps').style.setProperty('--head',position*6.25+'%')
+}
 const airDisplay=$('onAir'),keysOnAir=[...$('phrase').children];
 function recordMode(){
  const recording=state.air.recording;
@@ -55,27 +82,30 @@ $('recordMode').onclick=()=>{
 function livePanel(){
  const a=state.air;
  if(!a||mode!=='play')return;
+ showScore();
  const done=a.index===a.phrase.length,drop=a.dropUntil>state.t;
  const wrap=a.round>11;
- const request=wrap?'Finale':done?(drop?'2× crossings':'Freestyle'):a.feedbackUntil>state.t?a.feedback:'Tap in order';
+ const pre=done&&a.upcoming;
+ const phrase=pre||a.phrase,index=pre?-1:a.index;
+ const request=pre?'Next up':wrap?'Finale':done?(drop?'Echo ×2':'Freestyle'):a.feedbackUntil>state.t?a.feedback:'Request';
  set('airTitle',request);
  set('airTally','★ '+a.completed+'/11');
  airDisplay.classList.toggle('boost',drop);
  airDisplay.classList.toggle('late',!done&&a.deadline-state.t<2);
- airDisplay.classList.toggle('answered',done);
+ airDisplay.classList.toggle('answered',done&&!pre);
  const remaining=wrap?(state.duration-state.t)/2:(a.deadline-state.t)/8;
  $('airTime').style.transform='scaleX('+clip(remaining,0,1)+')';
- set('airReward',wrap?'Keep moving!':drop?'+'+a.bonus+'  ·  '+Math.ceil(a.dropUntil-state.t)+'s':a.chain+' in a row');
+ set('airReward',wrap?'Final bar':drop?'+'+a.bonus:'Jam');
  for(const [j,b] of keysOnAir.entries()){
-  const n=a.phrase[j];
+  const n=phrase[j];
   b.hidden=n===undefined;
   if(n===undefined)continue;
   if(b.dataset.row!==String(n)){
    b.dataset.row=n;b.style.setProperty('--track',tracks[n])
   }
-  b.classList.toggle('played',j<a.index);
-  b.classList.toggle('next',j===a.index);
-  const text=j<a.index?'✓':String(n+1);
+  b.classList.toggle('played',j<index);
+  b.classList.toggle('next',j===index);
+  const text=j<index?'✓':String(n+1);
   if(b.textContent!==text)b.textContent=text
  }
 }
@@ -90,7 +120,7 @@ function radioUI(){
  $('skip').style.setProperty('--track',active?tracks[song]:mint);
  $('skip').classList.toggle('playing',!muted&&(playing||!!checkVoices.length));
  for(let i=0;i<4;i++){
-  const b=pads[i],hot=cue===i||rush&&playing&&state.risk[i]>=rushRules.gold,live=composing()?playing&&state.flash[i]>0:song===i;
+  const b=pads[i],hot=cue===i||rush&&playing&&state.risk[i]>=rushRules.gold,live=composing()?playing&&(state.pattern[i][state.step%16]!==null||player?.last[i]===state.step)&&state.t%0.5<.23:song===i;
   b.classList.toggle('wanted',playing&&state.air?.phrase[state.air.index]===i);
   b.classList.toggle('danger',playing&&composing()&&state.risk[i]>.6&&state.redWait[i]>state.limit*.6);
   b.classList.toggle('urgent',rush&&hot&&state.risk[i]>=rushRules.urgent);
@@ -100,7 +130,7 @@ function radioUI(){
   b.classList.toggle('tuned',live);
   b.disabled=!playing&&mode!=='ready';
   if(b.getAttribute('aria-pressed')!==String(live))b.setAttribute('aria-pressed',String(live));
-  const tag=composing()?(state.air.recording?'Record':'Jam'):hot?'Flip now':songs[i].style;
+  const tag=composing()?'Low   ·   High':hot?'Flip now':songs[i].style;
   if(b.querySelector('small').textContent!==tag)b.querySelector('small').textContent=tag;
   const sym=hot?'↻':live?'♫':'♪';
   if(b.lastChild.textContent!==sym)b.lastChild.textContent=sym;
@@ -122,7 +152,7 @@ function radioControls(){
  document.body.classList.toggle('studio',composing());
  for(const [i,b] of pads.entries()){
   b.querySelector('strong').textContent=composing()?parts[i]:songs[i].name;
-  b.title=composing()?'Record '+parts[i]+' and switch light '+(i+1):'Flip signal '+(i+1)+' and play '+songs[i].name
+  b.title=composing()?'Hold '+parts[i]+' · slide left for low or right for high':'Flip signal '+(i+1)+' and play '+songs[i].name
  }
  $('recordMode').hidden=airDisplay.hidden=!composing()||mode!=='play';
  if(composing())recordMode();
@@ -139,11 +169,14 @@ function radioControls(){
  $('skip').disabled=mode!=='play'&&mode!=='ready';
  $('go').classList.remove('waiting');$('go').removeAttribute('aria-disabled');
  if(!silk){
-  $('help').innerHTML=rush?'<strong>'+rushHint+'</strong>. Press 1–4 or tap a light. Early flips break your streak.':easy?'<strong>Tap a number to flip its light and pick a song.</strong> Follow the flashing cue for 60 seconds.':'<strong>Play requests with 1–4.</strong> Clear traffic and finish 8 requests for gold. J toggles recording.';
+  $('help').innerHTML=rush?'<strong>'+rushHint+'</strong>. Press 1–4 or tap a light. Early flips break your streak.':easy?'<strong>Tap a number to flip its light and pick a song.</strong> Follow the flashing cue for 60 seconds.':'<strong>Play with 1–4.</strong> Layer your loop. Finish 8 requests for gold. J protects the mix.';
   if(easy)set('rescue',state.saves+' auto-save'+(state.saves===1?'':'s'));
   radioUI()
  }
 }
 for(const id of ['easy','rush','advanced'])$(id).onclick=()=>chooseMode(id);
 $('skip').onclick=nextSong;
-$('leave').onclick=()=>{if(!silk&&mode==='pause')init()};
+$('leave').onclick=()=>{
+ if(composing()&&mode==='pause'){state.end='Mix complete';finish();render()}
+ else if(!silk&&(mode==='pause'||mode==='end'))init()
+};

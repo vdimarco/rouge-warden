@@ -198,7 +198,7 @@ function signal(c,s,i,t){
  }else if(risk>.025){
   c.beginPath();c.arc(0,0,33,-tau/4,-tau/4+tau*risk);c.strokeStyle=danger?'#ff4a38':'#ffbf42';c.lineWidth=4.2;c.stroke()
  }
- if(s.air?.phrase[s.air.index]===i&&mode==='play'){
+ if(!compact.matches&&s.air?.phrase[s.air.index]===i&&mode==='play'){
   const pulse=1-(s.t*2)%1;
   c.beginPath();c.arc(0,0,39+3*pulse,0,tau);c.lineWidth=2.5+1.6*pulse;
   c.strokeStyle=danger?'#ff7d5b':'#ffea93';c.stroke();

@@ -30,12 +30,12 @@ function effect(key,a,b,k,fast){
   if(hit)play(660+Math.min(5,state.streak)*110,.12,.18,'sine',.065);
   else play(185,.11,.18,'triangle',0,100)
  }else if(key==='note'){
-  if(!voices.has(a)){voices.add(a);trafficNote(a,state.step,(.125-state.t%.125)%.125)}
-  if(b)play(140,.17,.25,'sine',0,38);
+  if((!composing()||b)&&!voices.has(a)){voices.add(a);trafficNote(a,state.step,(.125-state.t%.125)%.125)}
+  if(b&&!composing())play(140,.17,.25,'sine',0,38);
   if(b)fx.push({x:townCross[k].x+(tall?(townCross[k].x>600?-64:64):42),y:townCross[k].y-12,l:1,text:'+'+(fast?100:50)*(state.air?.dropUntil>state.t?2:1),col:gold});
  }else if(key==='beat'){
   voices.clear();
-  groove(a)
+  if(!composing())groove(a)
  }else if(key==='switch'||key==='edit'){
   if(!composing())play([440,523.25,659.25,784][a],.14,.36,'sine')
  }else if(key==='start')play(510,.08,.2,'triangle');
@@ -65,7 +65,7 @@ function controls(){
  $('over').hidden=mode==='play'||mode==='ready';
  $('guide').hidden=mode!=='guide';
  $('desc').hidden=mode==='guide';
- $('leave').hidden=silk||mode!=='pause';
+ $('leave').hidden=silk||mode!=='pause';$('leave').textContent='End shift';
  radioControls();mobileState();touchHud();
  if(mode==='guide'){
   $('result').textContent=silk?'Threadbare':'Greenlight FM';
@@ -74,7 +74,9 @@ function controls(){
    '<p><strong>Loop.</strong> Aim ahead of the moth. Drag around its body and return to the ring. Or click corners, then the start. Esc cancels.</p><p><strong>Chain.</strong> A starred catch earns one gem and grows your bonus up to +250 per moth. Other catches reset the chain.</p><p><strong>Spend two gems.</strong> S slows moths for 5s. F mends the largest hole. Pairs mend the oldest hole for free.</p><p><strong>Win.</strong> Catch 15 with over 52% silk. Ember moths start dashing in flight two. Loop the crown twice or with a partner in flight three.</p>':
    rush?'<p><strong>Land '+rushRules.goal+' hits in 60 seconds.</strong> Tap a gold light or its song pad. A full ring ends your shift. No auto-saves.</p><p><strong>Watch the queues.</strong> Buses and longer lines fill rings faster. Traffic speeds up at 20 and 40 seconds. A flashing red outline means the light is still playable but almost full.</p><p><strong>Build a streak.</strong> Hits earn up to 5× bonus points. An early flip clears the ring but breaks the streak. Tap the radio to change music alone.</p>':
    easy?'<p><strong>Listen.</strong> Start shift picks music. Each numbered button flips one light and switches to its track. Click the radio or press N for music alone.</p><p><strong>Watch.</strong> The gold ring marks a waiting queue. Click that light, its matching button or press Space to help it.</p><p><strong>Last 60 seconds.</strong> You get two automatic saves. After that, an 18-second red-light wait ends the shift. Press P to pause.</p>':
-   '<p><strong>Play the request.</strong> Tap the numbered lights in order before the bar runs out. A wrong note restarts the phrase. Each hit changes traffic. Flip red queues before a 13-second wait.</p><p><strong>Mix.</strong> Rec writes your taps into the eight-second loop. Switch to Jam to improvise without changing it. Edit song pauses the shift. N changes the drum backing.</p><p><strong>Go gold.</strong> Complete 8 of 11 requests and survive 90 seconds. Play on the beat for extra points. Each completed phrase doubles crossing points for four seconds.</p>';
+   (compact.matches?'<p><strong>Play a part.</strong> Hold a pad and slide left for low notes or right for high. Stack parts with two fingers. Play requested numbers in order, with any extra notes you like. Tap a street light to clear a queue without recording.</p>':
+    '<p><strong>Play a part.</strong> Click a light or press 1–4 to record its instrument. The notes also control traffic. Follow the requests in order and add extra notes anywhere.</p>')+
+   '<p><strong>Mix.</strong> Rec snaps your part to the beat. Your loop plays the lights every 8 seconds. Switch to Jam to improvise without changing it. Edit song pauses the shift. N changes the drum backing.</p><p><strong>Go gold.</strong> Complete 8 of 11 requests and survive 90 seconds. Play on the beat for extra points. Each completed phrase doubles crossing points for four seconds.</p>';
   if(compact.matches){
    $('guide').innerHTML=$('guide').innerHTML.replace('Or click corners, then the start. Esc cancels.', 'Or tap corners and finish at the first one. Tap Cancel stitch to start over.').replace('S slows moths for 5s. F mends the largest hole.', 'Tap Slow for five seconds of slower flight or Mend to fix the largest hole.').replace('Click the radio or press N','Tap the radio or the song title').replace('Click that light, its matching button or press Space to help it.', 'Tap the light, its matching pad or Flip.').replace('Press P to pause.', 'Tap the pause icon to take a break.').replace('Press 1–4 or click the lights.', 'Tap a pad or a light.').replace('N changes the drum backing.', 'Tap the song title to change the drum backing.')
   }
@@ -89,6 +91,9 @@ function controls(){
   $('desc').textContent=silk?state.caught+' caught · '+Math.round(100-state.cut*100)+'% silk left · Best chain ×'+state.peak+' · '+state.repaired+' mended':rush?state.hits+'/'+rushRules.goal+' hits · Best streak '+state.peak+' · '+Math.floor(state.t)+'s survived'+(state.end&&state.hits<rushRules.goal?' — Tap gold before the ring fills.':''):state.cars+' crossing'+(state.cars===1?'':'s')+' · '+state.bonus+' express bonus'+(state.bonus===1?'':'es')+' · '+state.edits+' edit'+(state.edits===1?'':'s');
   if(composing()){
    const a=state.air;
+   $('leave').hidden=false;
+   $('leave').textContent=mode==='pause'?'Finish take':'Menu';
+   $('remix').textContent='Remix';
    if(mode==='end'&&state.end==='Rush hour cleared'){
     $('msg').textContent=a.completed===11?'Platinum record':a.completed>=8?'Gold record':a.completed>=4?'Silver record':'Bronze record'
    }
@@ -114,7 +119,8 @@ function resize(){
  }else{
   townLayout(document.querySelector('header').getBoundingClientRect().bottom,$('pads').getBoundingClientRect().top);
   // Anchor to the camera, so it stays between the two roads on short phones.
-  airDisplay.style.top=tall?((camera.top+camera.zoom*184)/camera.h*100)+'%':'';
+  airDisplay.style.top=tall?((camera.top+camera.zoom*270)/camera.h*100)+'%':'';
+  if(tall)document.body.style.setProperty('--hintY', (camera.top+camera.zoom*270+Math.min(82,camera.zoom*98))+'px');
   ctx=cityLayer(arena);base=cityLayer(document.createElement('canvas'));
   if(camera)boardWidth=camera.zoom*W;
   cityArt(base);if(beats.open)renderBeats()
@@ -122,6 +128,7 @@ function resize(){
  render()
 }
 function init(playing=false){
+ stopPlayer();discardTake();
  $('meter').textContent='';
  pins=false;document.title="Greenlight FM";mode=playing?'play':'ready';visual=0;fx=[];pointer=null;drag=null;acc=0;voices.clear();frames=[];st=0;
  stopCheck();song=-1;lastFrame=0;
@@ -139,6 +146,7 @@ function init(playing=false){
  controls();resize();
 }
 function begin(pick){
+ if(mode==='play')return;
  audio();stopCheck();
  if(mode==='end'){seed++;init()}
  if(!silk&&mode==='ready'){
@@ -147,10 +155,11 @@ function begin(pick){
   changeSong(composing()?(song<0?0:song):pick??(song<0?shuffle:song),false)
  }
  mode='play';controls();lastFrame=0;
- effect(silk?'start':'beat',state.step)
+ if(composing()){startTake();startPlayer()}else effect(silk?'start':'beat',state.step)
 }
-function pause(){if(mode==='guide')return;if(mode==='play'){if(state.end){finish();render();return}mode='pause';cancelPointer();render();controls()}else if(mode!=='end')begin()}
+function pause(){if(mode==='guide')return;if(mode==='play'){if(state.end){finish();render();return}stopPlayer();pauseTake();mode='pause';cancelPointer();render();controls()}else if(mode!=='end')begin()}
 function finish(){
+ stopPlayer();finishTake();
  if(!perf&&state.score>best){best=state.score;try{localStorage.setItem(bestKey(),best)}catch{}$('best').textContent=String(best).padStart(5,'0')}
  play(330,.14,.6);play(494,.14,.6,'sine',.08);mode='end';drag=null;controls()
 }
@@ -194,8 +203,9 @@ function render(){
    const id=state.redWait.indexOf(longest);
    toast='Flip '+(id+1)+' · '+Math.ceil(state.limit-longest)+'s to gridlock'
   }else if(a.noticeUntil>state.t)toast=a.notice;
-  else if(a.round===1&&state.t<3.1&&compact.matches)toast='8 requests for gold · Watch traffic';
-  else if(a.round===1&&state.t>4&&state.t<7&&a.recording)toast='Tap Rec to jam without recording'
+  else if(a.round===1&&state.t<3.1&&compact.matches)toast='Hold pads · Slide for pitch';
+  else if(a.upcoming&&a.index===a.phrase.length&&compact.matches)toast=a.pickup?'Ready on beat one':'Next in '+Math.ceil((a.deadline-state.t)*2);
+  else if(a.round===1&&state.t>4&&state.t<6&&a.recording&&state.edits>0)toast='Loop restarts in '+Math.ceil(8-state.t)+'s'
  }
  set('toast',silk?'':toast);if(silk||!easy||mode!=='play')set('tip',silk?toast:'')
 }
@@ -208,7 +218,11 @@ function frame(ts){
   }
   visual+=dt;
   if(mode==='play'){
-   acc+=dt;while(acc>=1/90&&!state.end){state.tick(1/90);acc-=1/90}
+   if(player){
+    // Resolve the visual clock to the nearest simulation tick, even after a dropped frame.
+    acc=Math.max(0,musicTime()-state.t)
+   }else acc+=dt;
+   while(acc>=1/90&&!state.end){state.tick(1/90);acc-=1/90}
    for(let o of fx){o.l-=dt;o.y+=(o.vy??-40)*dt;o.x+=(o.vx??0)*dt}
    fx=fx.filter(o=>o.l>0);
    if(state.end)finish()
@@ -236,7 +250,12 @@ arena.onpointerdown=e=>{
   const radius=tall?Math.max(58,37/camera.zoom):compact.matches?Math.max(94,25*W/boardWidth):easy||rush?94:74;
   const j=townCross.findIndex((q,i)=>dist(q,p)<radius||
    ((state.cue===i||(!easy&&state.risk[i]>=(rush?rushRules.gold:.6)))&&Math.abs(p.x-q.x)<78&&Math.abs(p.y-q.y)<132&&(labelBelow(i)?p.y>q.y:p.y<q.y)));
-  if(j>=0)flip(j);
+  if(j>=0){
+   if(composing()&&compact.matches&&mode==='play'){
+    state.rescue(j);
+    play(180,.045,.08,'sine',0,80)
+   }else flip(j)
+  }
   else if(Math.abs(p.x-600)<(tall?78:pocket?103:132)&&p.y>190&&p.y<326)nextSong()
  }
 };
@@ -290,7 +309,7 @@ $('go').onclick=mainButton;$('again').onclick=()=>mode==='guide'?guide():begin()
 $('pause').onclick=pause;$('reset').onclick=()=>{init();begin()};
 $('other').addEventListener('click',()=>{if(mode==='play')pause()});
 window.addEventListener('keydown',e=>{
- if(window.GameSwitch?.isOpen||mixer.open||options.open||beats.open||e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
+ if(e.target===$('listen')||window.GameSwitch?.isOpen||mixer.open||options.open||beats.open||e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
  let k=e.key.toLowerCase();
  if(k==='escape'&&document.body.classList.contains('immersive')){leaveCinema();return}
  if(k==='?'||k==='h'||mode==='guide'&&k==='escape'){guide();return}
@@ -308,13 +327,14 @@ window.addEventListener('keydown',e=>{
 });
 function interrupt(){
  if(mode==='play')pause();
+ if(takeUrl)$('listen').pause();
  soundReturn=false;
  if(dialogFrom==='play')dialogFrom='pause';
  if(guideFrom==='play')guideFrom='pause'
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt();else reviveAudio()});
 window.addEventListener('pagehide',interrupt);
-window.addEventListener('blur',()=>{if(drag!==null||pins)cancelPointer()});
+window.addEventListener('blur',()=>{if(player)releasePads();if(drag!==null||pins)cancelPointer()});
 window.onhashchange=()=>{if(options.open)closeSheet(options,false);if(beats.open)closeSheet(beats,false);init()};
 function viewChanged(){
  if(silk||!compact.matches)return camera!==null||boardWidth!==arena.clientWidth;

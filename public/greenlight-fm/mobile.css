@@ -600,3 +600,80 @@ body.studio:not(.handheld) #toast{top:auto;bottom:4%}
 @media(max-height:550px) and (orientation:portrait){
  .handheld.studio.running #toast{top:54%}
 }
+
+/* The live score sits in the middle of the four signals. One cell per beat. */
+#scoreStrip{display:none}
+.handheld.studio #onAir{
+ width:min(264px,76vw);padding:8px 11px 11px;border-radius:17px;
+ background:linear-gradient(155deg,#19383bf7,#091c24fa);
+ box-shadow:inset 0 1px #ffffff35,0 5px 0 #0c171eb5,0 8px 19px #07141969;
+ border-color:#accac678;display:grid;grid-template-columns:1fr auto;align-items:center;
+ transform:translate(-50%,-50%)
+}
+.handheld.studio .airHead{display:contents}
+.handheld.studio #airTitle{grid-area:1/1;font-size:13px;color:#ffe9b8}
+.handheld.studio #airTally{grid-area:1/2;font-size:12px;letter-spacing:-.5px}
+.handheld.studio #phrase,.handheld.studio #airReward{grid-area:1/1/2/3;justify-self:center}
+.handheld.studio #phrase{gap:6px;height:24px}
+.handheld.studio #phrase b{width:21px;height:21px;font-size:14px}
+.handheld.studio #phrase .next{outline-offset:1px}
+.handheld.studio #airReward{font-size:13px;line-height:24px}
+.handheld.studio #scoreStrip{display:block;grid-column:1/-1}
+#chords{display:grid;grid-template-columns:repeat(4,1fr);margin:6px 0 4px}
+#chords b{font:800 12px/1.1 ui-monospace,monospace;letter-spacing:.3px;color:#88a4a7;padding-left:3px}
+#chords .active{color:#fff7ca;text-shadow:0 0 8px #fca951ba}
+#steps{position:relative;display:grid;grid-template-columns:repeat(16,1fr);height:42px}
+#steps div{display:grid;grid-template-rows:repeat(4,1fr);gap:2px;padding:0 1px}
+#steps div:nth-child(4n){padding-right:4px}
+#steps i{border-radius:2px;background:#ffffff16;box-shadow:inset 0 1px #0004}
+#steps .now{background:#ffffff26}
+#steps .soon i{outline:1px solid #ffe09370}
+#steps i.treble,#steps i.bass{background:var(--lane);box-shadow:0 0 4px color-mix(in srgb,var(--lane) 42%,transparent)}
+#steps i.bass{margin-top:2px}
+#steps i.treble{margin-bottom:2px}
+#steps .now i[class]:not([class=""]){background:#fff;box-shadow:0 0 9px var(--lane)}
+#steps:after{content:"";position:absolute;left:var(--head);top:-3px;bottom:-2px;width:2px;background:#fff7d6;box-shadow:0 0 6px #ffd972;border-radius:2px}
+.handheld.studio #onAir.boost{border-color:#80edcd;box-shadow:0 0 17px #5ae8c155}
+.handheld.studio #onAir.late{border-color:#ff9568}
+.handheld.studio #pads button{position:relative;touch-action:none;user-select:none;-webkit-touch-callout:none;overflow:hidden}
+.handheld.studio #pads button.held{border-color:var(--track);background:linear-gradient(90deg,color-mix(in srgb,var(--track) 38%,#102733) 50%,#0c212c 50%)}
+.handheld.studio #pads button.held.high{background:linear-gradient(90deg,#0c212c 50%,color-mix(in srgb,var(--track) 38%,#102733) 50%)}
+.handheld.studio #pads button.tuned b{box-shadow:0 0 13px var(--track);background:#fffcdf}
+@media(orientation:portrait) and (min-height:590px){
+ .handheld.studio.running:not(.silk) #pads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;grid-auto-flow:column}
+ .handheld.studio.running:not(.silk) #pads button{padding:0 10px 3px;width:100%;height:clamp(48px,6.85dvh,70px);border-radius:15px;justify-content:flex-start;gap:9px}
+ .handheld.studio.running:not(.silk) #pads button:after{content:"";position:absolute;bottom:2px;left:9%;right:9%;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--track) 49%,transparent 49% 51%,var(--track) 51%);opacity:.54}
+ .handheld.studio.running:not(.silk) #pads span{display:block}
+ .handheld.studio.running:not(.silk) #pads small{display:block;font-size:10px;line-height:1;letter-spacing:.6px;color:var(--track);white-space:pre}
+ .handheld.studio.running:not(.silk) #pads button.held:after{opacity:1}
+}
+.handheld.studio.running:not(.silk) #toast{top:var(--hintY);font-size:13px;pointer-events:none}
+@media(orientation:landscape){
+ .handheld.studio #onAir{top:49%;width:min(235px,32vw);padding:6px 9px 9px}
+ .handheld.studio #airTitle{font-size:11px}
+ .handheld.studio #steps{height:32px}
+ .handheld.studio #phrase b{width:17px;height:17px;font-size:12px}
+ .handheld.studio #phrase{gap:4px}
+ .handheld.studio.running:not(.silk) #toast{top:calc(50% + 68px);font-size:12px}
+}
+@media(orientation:portrait) and (max-height:680px),(orientation:landscape) and (max-width:700px){
+ .handheld.studio #steps{height:32px}
+ .handheld.studio #onAir{padding:5px 8px 8px}
+ .handheld.studio #chords{margin:3px 0}
+}
+@media(orientation:landscape) and (max-width:700px){
+ .handheld.studio #airTitle{visibility:hidden}
+ .handheld.studio #phrase{justify-self:start}
+}
+#take{display:grid;gap:8px;justify-items:center;margin:12px auto 16px;max-width:310px}
+#listen{width:100%;min-width:0;height:45px}
+#take a{width:100%;min-height:44px;background:var(--a);color:#10252c;font-weight:800}
+.studio .over section{max-width:min(480px,96vw)}
+.studio .over #leave{min-height:44px;color:var(--sub);padding:0 12px}
+.studio .over #again,.studio .over #remix,.studio .over #leave{margin:3px 2px}
+@media(max-width:430px){
+ .handheld.studio .over section{padding:13px}
+ .handheld.studio .over #again,.handheld.studio .over #remix,.handheld.studio .over #leave{padding-inline:9px;font-size:14px}
+}
+
+.handheld .keyIntro,body:not(.handheld) .touchIntro{display:none}

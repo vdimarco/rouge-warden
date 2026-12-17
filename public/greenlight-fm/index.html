@@ -116,9 +116,10 @@ body:not(.silk) footer{gap:clamp(10px,1.3vw,22px)}
 <div id="onAir" hidden>
 <div class="airHead"><strong id="airTitle"></strong><b id="airTally"></b></div>
 <div id="phrase" aria-label="Requested lights"><b></b><b></b><b></b><b></b></div>
-<div id="airReward"></div><div id="airTime"></div>
+<div id="airReward"></div>
+<div id="scoreStrip" aria-hidden="true"><div id="chords"><b>Am</b><b>F</b><b>C</b><b>G</b></div><div id="steps"></div></div><div id="airTime"></div>
 </div>
-<div class="over" id="over" hidden><section><small id="result"></small><h2 id="msg"></h2><p id="desc"></p><div id="guide" hidden></div><button id="again">Play again</button><button id="remix" hidden>Remix</button><button id="leave" hidden>End shift</button></section></div>
+<div class="over" id="over" hidden><section><small id="result"></small><h2 id="msg"></h2><p id="desc"></p><div id="guide" hidden></div><div id="take" hidden><small>Your performance</small><audio id="listen" controls preload="metadata" aria-label="Play your performance"></audio><a id="download" download>Save song ↓</a></div><button id="again">Play again</button><button id="remix" hidden>Remix</button><button id="leave" hidden>End shift</button></section></div>
 </div>
 <div id="pads" role="group" aria-label="Signal and music buttons"></div>
 <div class="deck" style="margin-top:12px;border-radius:13px;overflow:hidden"><canvas id="loop" width="1200" height="104"></canvas></div>
@@ -146,7 +147,8 @@ body:not(.silk) footer{gap:clamp(10px,1.3vw,22px)}
 <dialog id="beats" class="sheet" aria-labelledby="beatTitle">
 <div class="flex"><div><small id="studioInfo">Advanced · 120 BPM</small><h2 id="beatTitle">Song studio</h2></div><button id="doneBeats">Done</button></div>
 <div id="channelPick" role="group" aria-label="Instruments"></div>
-<p>Tap beats to write your loop or try a riff. During the shift, play the numbers in order. Finish 8 requests for gold.</p>
+<p class="touchIntro"><strong>Hold a pad to record on the beat.</strong> Slide left for low notes or right for high. Stack sounds with two fingers. Tap lights to clear traffic. Play 8 requests for gold.</p>
+<p class="keyIntro"><strong>Play with 1–4 or click the lights.</strong> Write a loop below or try a riff. Play 8 requests for gold. Press J to improvise without recording.</p>
 <div id="beatGrid" role="group" aria-label="Beats"></div>
 <div class="flex tools"><button id="erase" aria-pressed="false">Erase</button><button id="demoMix">Try a riff</button><button id="clearLoop">Clear all</button></div>
 <div class="flex transport"><button id="monitor">Play loop</button><button id="runMix">Start shift</button></div>
@@ -165,6 +167,7 @@ body:not(.silk) footer{gap:clamp(10px,1.3vw,22px)}
 <script src="paint.js"></script>
 <script src="district.js"></script>
 <script src="sound.js"></script>
+<script src="performance.js"></script>
 <script src="radio.js"></script>
 <script src="mobile.js"></script>
 <script src="app.js"></script>
