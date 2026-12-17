@@ -1,0 +1,14 @@
+{
+ "id":"./",
+ "name":"Greenlight FM",
+ "short_name":"Greenlight FM",
+ "start_url":"./#greenlight",
+ "scope":"./",
+ "display":"fullscreen",
+ "background_color":"#11232a",
+ "theme_color":"#11232a",
+ "icons":[
+  {"src":"assets/radio-192.png","type":"image/png","sizes":"192x192"},
+  {"src":"assets/radio-512.png","type":"image/png","sizes":"512x512"}
+ ]
+}

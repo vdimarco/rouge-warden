@@ -9,7 +9,7 @@ const games = `
   fish tidebreak wild vr crimson river-rush plungerd drain brawl pingpong lake-brawl
   olympus moonwell primordia ahead-of-the-light light-years-home first-breath frostwing
   ember-drift ember-tide neon-revenant hairline ascii-front battle-tanks breakthrough
-  follow-suit silent-depth rootfall gta lab worlds neon echo tellme plunge creek tilt
+  follow-suit silent-depth rootfall greenlight-fm gta lab worlds neon echo tellme plunge creek tilt
   rules afterlight last-light lighthouse-keeper echoes-under-ice last-train-home
   firefly-courier mirage-runner orbital-gardener eleven-wells ledger riftwalk
   splat-isle gloam-downs neon-stack stacko misdeal flipside-duel
@@ -24,7 +24,7 @@ const labOnly = [
 ];
 const main = games.filter((id) => !labOnly.includes(id));
 const lab = games.slice(games.indexOf('lab'));
-assert.equal(main.length, 39);
+assert.equal(main.length, 40);
 assert.equal(labOnly.length, 16);
 assert.equal(lab.length, 26);
 

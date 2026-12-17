@@ -34,6 +34,7 @@ import { itinerary } from './routes.js';
     breakthrough: 'The planet is warming. Which clean technology gets your funding this year?',
     'follow-suit': 'You play a heart. Now every card in your chain has to follow suit or rank.',
     'silent-depth': 'You’re deep in the Pacific. A convoy passes over your submarine.',
+    'greenlight-fm': 'Four lights, a waterfront rush hour and a live radio show. Each tap adds a beat.',
     rootfall: 'Your team of five enters the woods. Three paths lead to the rival Heartwood.',
     gta: 'Parc La Fontaine is in trouble. You and a friend race across Montréal.',
     lab: 'You’ve found the workshop. Even the half-finished games are yours to try.',
@@ -68,7 +69,7 @@ import { itinerary } from './routes.js';
     'flipside-duel':
       'Your blocks build the floor. Your rival’s build the ceiling. The gap shrinks.',
   };
-  const covers = new Set(['fish', 'tidebreak', 'wild', 'vr', 'river-rush', 'plungerd', 'brawl']);
+  const covers = new Set(['fish', 'tidebreak', 'wild', 'vr', 'river-rush', 'plungerd', 'brawl', 'greenlight-fm']);
   const order = GROUPS.flatMap((g) => g.games);
   const ordered = window.GameSwitch.GAMES.slice().sort(
     (a, b) =>
@@ -944,7 +945,7 @@ import { itinerary } from './routes.js';
       petals: 'wild crimson rootfall',
       ember: 'drain olympus ember-drift ember-tide plungerd gloam-downs',
       stars: 'moonwell ahead-of-the-light light-years-home tilt orbital-gardener mirage-runner',
-      glow: 'primordia afterlight firefly-courier hairline first-breath lab misdeal stacko flipside-duel',
+      glow: 'greenlight-fm primordia afterlight firefly-courier hairline first-breath lab misdeal stacko flipside-duel',
     };
     const effects = new Map();
     for (const [kind, ids] of Object.entries(kinds))
