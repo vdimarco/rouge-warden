@@ -37,7 +37,7 @@
 // - Units (CR-style R0b 11): an interior unit pixel is lifted above ink before the pick, so the
 //   outline stays the darkest pixel. No dither on units.
 // - World-anchored 4x4 Bayer dither between the two nearest ramp colors, only in gradients, near the
-//   midpoint, and never on units or at surface edges (no speckle).
+//   midpoint. Keep units, leaves, lamp pools, water and silhouette edges solid.
 //   LUT per place from the place-id map (border dithered by jittering the lookup position).
 // - Output 2 carries the palette index, the place and a unit kind for the unit cleanup pass
 //   (UNIT_CLEAN_FS), which turns lone unit pixels into a neighbour's color. CR-perf R0b 1: that loop
@@ -113,8 +113,8 @@ const float SEL_OUT = ${SEL_OUT.toFixed(3)};
 // Dusk shadow ramp: ground colors under DUSK_L (OKLab L) take the violet ramp, lit by DUSK_LIFT first.
 const float DUSK_L = 0.52, DUSK_LIFT = 1.4, DUSK_INK = 0.24, DUSK_TOP = 0.4;
 const float POOL_INNER = ${POOL_INNER.toFixed(3)};
-const float POOL_MID = 0.62, POOL_MID_K = 0.72, POOL_MID_SOFT = 0.08; // graphics round 2: the middle band of a warm floor pool
-const float POOL_OUTER = 0.0, POOL_EDGE_SHARE = 0.1, POOL_EDGE_L = 0.08, POOL_SOFT = 0.35, POOL_EDGE_SOFT = 0.3;
+const float POOL_MID = 0.62, POOL_MID_K = 0.85, POOL_MID_SOFT = 0.08; // graphics round 2: the middle band of a warm floor pool
+const float POOL_OUTER = 0.0, POOL_EDGE_SHARE = 0.08, POOL_EDGE_L = 0.11, POOL_SOFT = 0.23, POOL_EDGE_SOFT = 0.24, POOL_NIGHT_SOFT = 0.42;
 // R3 P3E (M-DUSK): no gradient dither in the dark (cast shadows, fog of war, dusk and night ground). There
 // the two ramp colors differ most in hue, so the Bayer cells read as a dot grid on a dark block. Dusk ground
 // dithers with a hash, not the Bayer cell (see the pick below).
@@ -128,6 +128,16 @@ const int HOME_TILE = ${HOME_TILE};
 
 float D(ivec2 q) { return texelFetch(uDepthTex, clampPix(q), 0).r; }
 ivec2 fdiv(ivec2 a, int b) { return ivec2(floor(vec2(a) / float(b))); }
+// Silky patches around a lantern instead of a ring of isolated pixels.
+// The seed uses the integer world texel so the light edge stays put on a pan.
+float poolBreakup(ivec2 anchor) {
+  vec2 cell = vec2(anchor) / (2.0 * max(1.0, uPix.x));
+  vec2 i = floor(cell), f = fract(cell);
+  vec2 a = vec2(hash21(i), hash21(i + vec2(1.0, 0.0)));
+  vec2 b = vec2(hash21(i + vec2(0.0, 1.0)), hash21(i + 1.0));
+  float patchValue = mix(mix(a.x, a.y, f.x), mix(b.x, b.y, f.x), f.y);
+  return clamp((patchValue - 0.5) * 1.52 + 0.5, 0.0, 1.0);
+}
 // Texel of a LUT tile for color c.
 ivec2 lutAt(vec3 c, int place, int tile) {
   ivec3 q = ivec3(floor(clamp(c, 0.0, 1.0) * 31.0 + 0.5));
@@ -293,7 +303,7 @@ void main() {
       }
       if (selOut) {
       } else if (rim) {
-        c = unit ? c * 1.28 + uKey.rgb * 0.14 : c * 1.18 + uKey.rgb * uSunDir.w * 0.06;
+        c = unit ? c * 1.24 + uKey.rgb * 0.11 : c * 1.18 + uKey.rgb * uSunDir.w * 0.06;
         edge.g = 1.0;
       } else if (crease == 1) {
         c *= 0.8;
@@ -354,6 +364,7 @@ void main() {
     int place = int(texelFetch(uPlace, clamp(cell, ivec2(0), ivec2(uPlaceInfo.xy) - 1), 0).r * 255.0 + 0.5);
     int ramp = -1;
     bool lit = false;   // picked in a light's ramp
+    float nightW = uTime.w - 2.0 * step(1.5, uTime.w);
     bool edgeLit = false;   // ... on a pool's outer ring
     int lrW = 255;          // the pool map's light ramp here (255 none)
     bool midBand = false;   // ... in the middle band of a warm floor pool (graphics round 2)
@@ -363,7 +374,13 @@ void main() {
       // Unseen ground follows the mist. Sampling its albedo here would reveal
       // the path and blade pattern beneath it.
       ramp = homeRamp(unknownPx && id == TERRAIN ? c * vec3(0.70, 1.10, 1.08) : alb, place);
-      if (fogPx) {
+      // Painted leaf highlights can approach the UI yellow. Keep the whole
+      // crown in a single natural ramp, including the underside in the fog.
+      bool canopy = !unit && id != TERRAIN && (matb & 31u) == FOLIAGE;
+      if (canopy) {
+        vec3 leaf = alb.r > 1.15 * alb.g ? vec3(0.78, 0.44, 0.25) : vec3(0.25, 0.43, 0.28);
+        ramp = homeRamp(fogPx ? vec3(0.09, 0.15, 0.23) : leaf, place);
+      } else if (fogPx) {
       } else if (unit) {
         // Units: never ink inside, so the outline stays the darkest pixel (CR-style R0b 11).
         float l = luma(c);
@@ -383,7 +400,10 @@ void main() {
           float lc = luma(c);
           // P5C (R5): the inner edge is a world-anchored dither over POOL_SOFT of falloff, so the light's ramp
           // fades into the ground's and a pool reads as light, not a flat stain with a hard rim.
-          float hp = fract(sin(dot(vec2(A), vec2(39.3468, 11.135))) * 43758.5453);
+          // Night light trails into finer grain as the unlit grass gets darker.
+          float grain = hash21(floor(vec2(A) / max(1.0, floor(uPix.x + 0.5))));
+          float hp = mix(poolBreakup(A), grain, nightW);
+          float softness = mix(POOL_EDGE_SOFT, POOL_NIGHT_SOFT, nightW);
           if (pm.g >= POOL_INNER + hp * POOL_SOFT * 0.5 && poolL > uPoolInfo.y * lc && lc > 0.6 * poolL) {
             ramp = lr; lit = true;
             // Graphics round 2 (night pools at 'high'): the inner rings of a warm floor pool are split by the
@@ -402,7 +422,7 @@ void main() {
           // (violet and teal spell lights) put a flat bright blue disc there.
           // P5C (R5): the rim is dithered too: the pick's share threshold moves with the same hash over
           // POOL_EDGE_SOFT, so the pool's edge falls off in scattered pixels instead of a hard circle.
-          else if (id == TERRAIN && pm.g > POOL_OUTER && lit0.r > lit0.b && 1.0 - texelFetch(uLitTex, p, 0).a >= POOL_EDGE_SHARE + hp * POOL_EDGE_SOFT) { ramp = lr; lit = true; edgeLit = true; }
+          else if (id == TERRAIN && pm.g > POOL_OUTER && lit0.r > lit0.b && 1.0 - texelFetch(uLitTex, p, 0).a >= POOL_EDGE_SHARE + hp * softness) { ramp = lr; lit = true; edgeLit = true; }
         }
       }
     }
@@ -417,15 +437,10 @@ void main() {
     // step, and the teal rings keep their steps.
     // uTime.w: the mood's night weight, plus 2 when the pool map holds the lights for the night lift's mask
     // only (lights switched off in the debug flags; fillFrame).
-    float nightW = uTime.w - 2.0 * step(1.5, uTime.w);
     bool liftMask = uTime.w > 1.5 || uPoolInfo.w > 0.5;
     if (nightW < 0.5 && !bg && !unit && !water && !fx && outline == 0 && id == TERRAIN && lit0.b >= lit0.r) {
       float sh = 1.0 - litPx.a;
-      // A world-anchored hash, not the Bayer cell: Bayer cells on dark dusk ground read as a dot grid (P3E).
-      // One base texel per hash cell, at least 2 x 2 to avoid isolated dots
-      // even at low detail (Lucas Pope, Obra Dinn devlog, dither
-      // stuck to the world; Christoph Peters, "Free blue noise textures", 2016, on clustered thresholds).
-      float hb = fract(sin(dot(vec2(fdiv(A, max(2, int(uPix.x + 0.5)))), vec2(12.9898, 78.233))) * 43758.5453);
+      float hb = poolBreakup(A);
       if (hb >= clamp((sh - LIGHT_EDGE0) / (LIGHT_EDGE1 - LIGHT_EDGE0), 0.0, 1.0)) {
         c *= 1.0 - sh;
         if (lit) { ramp = homeRamp(alb, place); lit = false; edgeLit = false; }
@@ -434,7 +449,7 @@ void main() {
     // Dither only in gradients (a neighbour's lit color differs), never on units, rims, outlines or
     // at the edge of a surface: flat areas and small parts stay one color.
     bool grad = false;
-    if (uOpt.w != 0 && !fogPx && !unit && !idEdge && !rim && !selOut && outline == 0 && luma(lit0) > DITHER_DARK) {
+    if (uOpt.w != 0 && !lit && (matb & 31u) != FOLIAGE && !fogPx && !water && !unit && !idEdge && !rim && !selOut && outline == 0 && luma(lit0) > DITHER_DARK) {
       for (int k = 0; k < 4; k++) {
         ivec2 o = ivec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0);
         vec3 dl = abs(texelFetch(uLitTex, clampPix(p + o), 0).rgb - lit0);

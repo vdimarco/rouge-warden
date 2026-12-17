@@ -360,7 +360,7 @@ await ctxP.close();
 // ---- phone: the HUD covers at most 30% of the height (R4 P4E fix) ----
 // Measure: the union of screen rows covered by any lasting HUD block (panels and touch controls, as
 // __hc.hudRects gives them; the feed, banner, hint and cancel are left out, as in mobile.e2e), over
-// the screen height, in portrait, in the default 3v3 match. 5v5 is printed, not gated.
+// the screen height, in portrait, in both 3v3 and 5v5.
 for (const [W, H] of [[390, 844], [360, 640], [320, 568]]) {
   const c = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
   const pg = await c.newPage();
@@ -382,6 +382,7 @@ for (const [W, H] of [[390, 844], [360, 640], [320, 568]]) {
     const b = await share(5);
     assert(a.rects >= 10, `${a.rects} HUD rects`);
     assert(a.pct <= 30, `3v3: ${a.pct.toFixed(1)}% of the height`);
+    assert(b.pct <= 30, `5v5: ${b.pct.toFixed(1)}% of the height`);
     // track H: nothing a player needs went away to fit, and every control is still a 44 css px target
     const ws = await pg.evaluate(() => window.__hc.ui().map((w) => ({ id: w.id, css: w.css })));
     const need = ['touch:attack', 'touch:Q', 'touch:W', 'touch:E', 'touch:R', 'touch:recall', 'touch:holdFast', 'touch:shop', 'touch:pause', 'hud:hero', 'hud:hp', 'hud:mana', 'hud:gold', 'hud:minimap'];

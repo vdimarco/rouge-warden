@@ -9,9 +9,9 @@ import { DEFAULT_PALETTE } from '../palette.js';
 // surfaces.md 6 patternOf and light.md 13: the pattern is a function of the surface position, marks are
 // 2 px and come in clumps, not speckle). A terrain vertex (object id 1) carries its ramp in its attr
 // bytes: y = 1 + index of the dark step, z = mid step, w = light step, all in GROUND_TABLE; attr x bit 5
-// is set when the cell's base step is the dark one. The fragment shader picks a step per mark on a
-// world grid (1/8 tile wide, 8 texels tall and leaning 1 mark in 7 rows, R2b), so the marks hold still while the
-// camera pans by whole texels. Terrain with attr y = 0 keeps its vertex color.
+// reserved for the dark-base hint. The shader builds leaf strokes, flowers, inlaid mosaics
+// and flagstones from that ramp on a world grid so a pan preserves their positions.
+// Terrain with attr y = 0 keeps its vertex color.
 export const GROUND_TABLE = [...DEFAULT_PALETTE, '#2b1d1a', '#8f9a4e'];
 // The table is a uniform array (set once by the G-buffer pass): a const array costs its whole
 // initialisation in every shader call in SwiftShader.
@@ -115,21 +115,10 @@ uniform vec4 uGroundGrid;        // 1 / cell size, cells across, cells down, on 
 layout(location = 0) out vec4 oAlb;
 layout(location = 1) out vec4 oNrm;
 
-// Densities: base mid takes light blades (BLADE) and dark marks in clumps (DARK_LO + DARK_C x clump);
-// base dark takes mid marks in clumps and fewer light blades.
-// In dim light (dusk, night) the dark and mid steps light to one color, so the light blades grow in
-// number with the dimness of the key: the grain keeps short runs at every mood, and the day ground stays calm.
-const float BLADE = 0.09, BLADE_DIM = 0.23, DARK_LO = 0.12, DARK_C = 0.42, MID_LO = 0.14, MID_C = 0.4, BLADE_D = 0.045, BLADE_D_DIM = 0.235;
-const float PATCH = 0.68, PATCH_JIT = 0.12;
-// Short, offset marks. Bend their axes with the world-space clump field so a whole
-// meadow doesn't read as diagonal rain and the grain stays still during camera pans.
-const float MARKS_X = 8.0, MARK_H = 5.0, MARK_SLOPE = -0.1;
+// Short, offset leaf marks gathered into broad drifts.
+const float MARKS_X = 5.0, MARK_H = 5.0, MARK_SLOPE = -0.16;
 // Ground blend: noise lattice (tiles a noise texel), smooth warp and blade jitter (in cells).
-const float BLEND_NOISE = 0.8, BLEND_WARP = 0.5, BLEND_JIT = 0.25, BLEND_SEED = 97.0;
-// Step of the ramp (0 dark, 1 mid, 2 light) for the mark at grid cell g. Marks are blades: 1 to 2 px wide and
-// 4 to 5 px tall, each column of marks shifted by its own offset, so no row of joints lines up. Light blades
-// are spread out (short runs along rows at every mood: in dim light the dark and mid steps light to one
-// color, the light step does not); dark and mid marks come in clumps.
+const float BLEND_NOISE = 0.8, BLEND_WARP = 0.40, BLEND_JIT = 0.11, BLEND_SEED = 97.0;
 // One integer hash per mark gives its three random values (cheaper than three hashes in software GL).
 vec3 markRand(vec2 g, float seed) {
   uvec2 q = uvec2(ivec2(g) + 32768);
@@ -162,15 +151,77 @@ uvec4 groundBlend(vec2 q, uvec4 own) {
   if (se > s) { k = e; }
   return k;
 }
-int groundStep(vec3 rnd, int base, float c) {
-  float dim = clamp((1.0 - uSunDir.w) / 0.4, 0.0, 1.0);
-  float r = rnd.x, t = rnd.y + 0.12 * (c - 0.5);
-  if (base == 1) {
-    if (t < BLADE + BLADE_DIM * dim) return 2;
-    return r < DARK_LO + DARK_C * c ? 0 : 1;
+// Rows of worn flagstones. Measure the distance to a chamfered edge in
+// world space so a single slab always keeps its seam, top and broken lip.
+vec3 pave(vec2 p, vec3 stone, vec3 dark, vec3 light, float wear, bool clay) {
+  vec2 q = p * (clay ? vec2(0.96, 1.72) : vec2(0.82, 1.44));
+  float row = floor(q.y);
+  vec3 joint = markRand(vec2(row, 17.0), 83.0);
+  q.x = q.x * (0.84 + joint.x * 0.32) + joint.y;
+  vec3 block = markRand(floor(q), 61.0);
+  vec2 uv = fract(q);
+  vec2 d = min(uv, 1.0 - uv) * vec2(1.7, 1.0);
+  float e = min(min(d.x, d.y), (d.x + d.y - 0.12 * block.z) * 0.7);
+  float notch = min(0.1, wear * wear * 0.12);
+  vec3 bed = block.x < 0.18 ? mix(stone, dark, 0.6) : block.x > 0.76 ? mix(stone, light, 0.5) : stone;
+  if (e < 0.038 + notch) return dark;
+  if (uv.y < 0.135 + notch && uv.x < 0.32 + block.y * 0.54 && wear < 0.68) return light;
+  if (e < 0.10 && (uv.x > 0.9 || uv.y > 0.9)) return mix(dark, bed, 0.4);
+  return bed;
+}
+
+// Brass diamonds in Emberhold, opal petals around the Bloomstone.
+// These inlays share the floor lighting and never glow through the fog.
+vec3 plaza(vec2 v, vec3 stone, bool bloom) {
+  float r = length(v);
+  float band = abs(r - 4.5);
+  if (bloom) {
+    if (abs(band - 0.78) < 0.1 || abs(band - 0.59) < 0.05) return vec3(0.26, 0.54, 0.62);
+    if (band > 0.54) return stone;
+    float a = abs(fract(atan(v.y, v.x) * 2.546479 + 0.5) - 0.5);
+    if (a * a + band * 0.33 < 0.16) return vec3(0.47, 0.37, 0.68);
+    return vec3(0.10, 0.10, 0.22);
   }
-  if (t < BLADE_D + BLADE_D_DIM * dim) return 2;
-  return r < MID_LO + MID_C * c ? 1 : 0;
+  if (band < 0.12 || abs(band - 0.76) < 0.08) return vec3(0.28, 0.15, 0.14);
+  if (abs(band - 0.62) < 0.08) return vec3(0.60, 0.38, 0.18);
+  if (band < 0.58) {
+    float a = abs(fract(atan(v.y, v.x) * 3.8197186 + 0.5) - 0.5);
+    if (a + band * 0.84 < 0.43) return vec3(0.72, 0.43, 0.22);
+    return vec3(0.23, 0.15, 0.16);
+  }
+  return stone;
+}
+
+// Compress the middle values into a quiet carpet. Short folded strokes
+// sit along clusters of light rather than covering every patch of ground.
+vec3 meadow(vec3 dark, vec3 mid, vec3 bright, vec3 rnd, vec2 patchNoise, vec2 stroke) {
+  float field = patchNoise.y + (patchNoise.x - 0.5) * 0.36 + (rnd.z - 0.5) * 0.095;
+  vec3 turf = field > 0.65 ? dark : field > 0.48 ? mix(dark, mid, 0.32) : mid;
+  if (patchNoise.x < 0.34 && rnd.x > 0.38)
+    return mix(mid, bright, rnd.y < 0.17 ? 0.88 : 0.33);
+  if (rnd.y < 0.14 && patchNoise.x > 0.55 && stroke.y > 0.27 + abs(stroke.x - 0.5))
+    return dark;
+  if (rnd.z > 0.89 && field < 0.58 && stroke.x < 0.68 && stroke.y < 0.5)
+    return bright;
+  return turf;
+}
+
+// Little drifts of three buttercups. Use the same world-space mark at
+// both pixel scales. The stalk and downturned petals meet in one dark leaf.
+vec3 buttercups(vec2 p, vec3 turf) {
+  vec2 q = p * 0.78;
+  vec3 r = markRand(floor(q), 131.0);
+  if (r.x < 0.76) return turf;
+  vec2 d = fract(q) - 0.5 + (r.yz - 0.5) * 0.38;
+  if (r.y > 0.5) d.x = -d.x;
+  vec2 a = d - vec2(0.02, -0.105);
+  vec2 b = d - vec2(-0.15, 0.06);
+  vec2 c = d - vec2(0.16, 0.10);
+  float petal = min(dot(a, a), min(dot(b, b) * 1.25, dot(c, c) * 1.5));
+  if (petal < 0.0035) return vec3(0.91, 0.61, 0.25);
+  if (petal < 0.007) return vec3(0.64, 0.33, 0.17);
+  if (abs(d.x) + abs(d.y - 0.13) * 1.2 < 0.20) return vec3(0.08, 0.19, 0.16);
+  return turf;
 }
 
 void main() {
@@ -178,8 +229,10 @@ void main() {
   vec3 col = vCol.rgb;
   uint mOut = vInfo.x;
   if (vPat != 0u) {
-    float tw = uCamFwd.w, zt = vWorld.z * uDepth.z / tw, gx = floor(vWorld.x * MARKS_X + zt * MARK_SLOPE + vNoise.x * 2.5);
-    vec2 g = vec2(gx, floor((zt + MARK_H * hash21(vec2(gx, 91.0))) / MARK_H));
+    float zt = vWorld.z * uDepth.z / uCamFwd.w;
+    float gx = vWorld.x * MARKS_X + zt * MARK_SLOPE + vNoise.x * 1.6;
+    vec2 mark = vec2(gx, zt / MARK_H + hash21(vec2(floor(gx), 91.0)));
+    vec2 g = floor(mark);
     // Soft patches (dark base) from value noise on a 3-tile lattice in world space, broken along the
     // mark grid, so a patch edge is a ragged line of marks, not a half-tile staircase of cells.
     uint pat = vPat, matb = vInfo.x;
@@ -196,12 +249,44 @@ void main() {
       seed = float(k.a & 31u);
     }
     vec3 rnd = markRand(g, seed);
-    float pn = vNoise.y + (rnd.z - 0.5) * PATCH_JIT;
-    int s = groundStep(rnd, pn < PATCH ? 1 : 0, vNoise.x);
-    col = uGroundCols[s == 0 ? int(pat & 255u) - 1 : s == 1 ? int((pat >> 8) & 255u) : int(pat >> 16)];
+    vec3 dark = uGroundCols[int(pat & 255u) - 1];
+    vec3 mid = uGroundCols[int((pat >> 8) & 255u)];
+    vec3 high = uGroundCols[int(pat >> 16)];
+    uint mat = matb & 31u;
+    if (mat == 0u || mat == 1u || mat == 2u || mat == 8u) {
+      // Stone, brick, clay or the black glass in Crownscar. Run the central
+      // causeway along its diagonal and the two outer lanes along their axes.
+      vec2 pos = vWorld.xz;
+      if (mat == 8u || (mat == 0u && abs(pos.x + pos.y - 128.0) < 12.0))
+        pos = vec2(pos.x - pos.y, pos.x + pos.y) * 0.70710678;
+      col = pave(pos, mid, dark, high, vNoise.x, mat == 2u);
+      if (mat == 2u) col = plaza(vWorld.xz - vec2(14.0, 114.0), col, false);
+    } else if (mat == 5u && distance(vWorld.xz, vec2(114.0, 14.0)) < 5.5) {
+      vec2 v = vWorld.xz - vec2(114.0, 14.0);
+      vec3 stone = pave(v, vec3(0.21, 0.17, 0.32), vec3(0.15, 0.11, 0.22), vec3(0.39, 0.35, 0.56), vNoise.x, false);
+      col = plaza(v, stone, true);
+      matb = matb & ~31u;
+    } else {
+      col = meadow(dark, mid, high, rnd, vNoise, fract(mark));
+      if (mid.g > mid.r && mid.g > mid.b && vNoise.y < 0.66)
+        col = buttercups(vWorld.xz, col);
+    }
     mOut = matb;
+  } else if ((mOut & 159u) == 6u && vInfo.y >= 11u && vInfo.y < 140u) {
+    // Tufts on the lit shoulders of a canopy. A cluster spans several
+    // pixels and breaks at a different height on each row of branches.
+    vec2 q = vec2(vWorld.x + 0.38 * vWorld.z, vWorld.z - 0.64 * vWorld.y);
+    vec3 cl = markRand(floor(q * vec2(2.1, 2.7)), 71.0);
+    vec3 tuft = markRand(floor(q * vec2(5.5, 8.5)), 5.0);
+    float leaf = cl.x * 0.58 + tuft.y * 0.42;
+    if (leaf > 0.62 && n.y > 0.36) col *= vec3(1.26, 1.29, 1.0);
+    if (leaf < 0.25) col *= vec3(0.79, 0.81, 0.86);
+    if (leaf > 0.78 && n.y > 0.53) col = col.r > col.g ? vec3(1.0, 0.76, 0.31) : vec3(0.48, 0.67, 0.31);
   }
-  oAlb = vec4(mix(col, vec3(1.0), vFlash), vCol.a);
+  // Let the impact light lift a fighter without wiping out the pigment
+  // that distinguishes a scarf, a cloak and a helmet during the flash.
+  vec3 flash = (mOut & 128u) == 0u ? vec3(1.0) : mix(col, vec3(1.0, 0.93, 0.79), 0.63);
+  oAlb = vec4(mix(col, flash, vFlash), vCol.a);
   oNrm = vec4(octEncode(n), float(mOut) / 255.0, float(vInfo.y) / 255.0);
 }`;
 

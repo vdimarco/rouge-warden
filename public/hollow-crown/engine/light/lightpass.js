@@ -70,6 +70,7 @@ uniform vec2 uActor;      // actor fill on unit pixels (R2 GFX-units): x add (al
 uniform float uKeyI, uAmbK, uPoolK, uHazeAmt, uShadowOn, uShadowTexel, uShadowSize, uShadowDither, uFogOn, uLightsOn;
 uniform vec2 uLow, uFogScale;
 uniform ivec2 uOrigin;
+uniform float uGrainWidth; // texels per painted mark, snapped to the pixel grid
 uniform int uTilesX;
 uniform int uShinyMask;
 
@@ -116,7 +117,7 @@ float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 // Unit night read (track U): the actor fill's night add (light/index.js ACTOR_NIGHT x), the night light floor and
 // its pull, and the rim's gain (a share of the pixel's lightness, added in the albedo's hue).
 const float ACTOR_NIGHT_X = 0.3, UNIT_NIGHT_FLOOR = 0.26, UNIT_POOL_FLOOR = 0.2, UNIT_FLOOR_PULL = 0.5;
-const float UNIT_RIM_GAIN = 0.95;
+const float UNIT_RIM_GAIN = 1.08;
 // The albedo's hue at lightness 1 (a dark albedo is not blown up past a fixed gain).
 vec3 unitHue(vec3 a) { return a / max(luma(a), 0.08); }
 bool sameUnit(ivec2 q, int oid) {
@@ -144,6 +145,8 @@ void main() {
   vec3 wp = worldPos(p, d);
   vec3 n = octDecode(nm.rg);
   int mat = int(nm.b * 255.0 + 0.5) & 31;
+  bool terrain = int(nm.a * 255.0 + 0.5) == 1;
+  bool paving = terrain && (mat == ${MATERIALS.stone} || mat == ${MATERIALS.glass} || mat == ${MATERIALS.clay} || mat == ${MATERIALS.brick});
   ivec2 q = p - uOrigin;
 
   // Sun through the ramp.
@@ -159,7 +162,7 @@ void main() {
   vec4 rp = texelFetch(uRamp, ivec2(int(u * 255.0 + 0.5), mat), 0);
   int band = int(rp.g * 255.0 / 64.0 + 0.5);
   float level = rp.r;
-  if (((uShinyMask >> mat) & 1) == 1 && sh * cl > 0.5 && nl > 0.0) {
+  if (!paving && ((uShinyMask >> mat) & 1) == 1 && sh * cl > 0.5 && nl > 0.0) {
     vec3 hv = normalize(uSunDir + uViewDir);
     if (pow(max(dot(n, hv), 0.0), 48.0) > 0.5) { band = 3; level = 1.0; }
   }
@@ -190,6 +193,8 @@ void main() {
   // for moon shadows after the palette lifts the darks.
   float nightW = clamp((1.0 - uGrade.w) / 0.6, 0.0, 1.0);
   if (shv < 0.5) c *= mix(vec3(1.0), vec3(0.53, 0.60, 0.86), nightW);
+  // Keep the playing surface at least a value step below hero metal.
+  if (paving) c *= mix(0.79, 1.0, nightW);
   float sunL = luma(c);
 
   // Point lights: stepped pools. Two lists per tile (tiles.js): low floors read the floor list and
@@ -211,7 +216,12 @@ void main() {
     float fit = floorLow ? ${POOL_FIT.toFixed(3)} : 1.0;   // floor pools end at POOL_FIT of the radius
     // Broken stone and blades catch the fringe of a lamp differently. A small
     // bias by the painted surface keeps the outer ring from becoming a disc.
-    if (floorLow) fit *= mix(1.0, 0.8 + 0.2 * min(1.0, 2.8 * luma(alb.rgb)), nightW);
+    if (floorLow) {
+      // Only erode the outer fringe. The tile light list stops at fit.
+      float grain = mistHash(floor(vec2(q) / uGrainWidth)) - 0.5;
+      float bounce = min(1.0, 2.8 * luma(alb.rgb));
+      fit *= mix(1.0, min(1.0, 0.62 + 0.33 * bounce + grain * 0.35), nightW);
+    }
     uvec4 tq = texelFetch(uTiles, ivec2(0, row), 0);    // count + first 3 slots
     int cnt = min(int(tq.r), ${TILE_CAP});
     for (int i = 0; i < cnt; i++) {                    // ends at the list's real count
@@ -260,8 +270,18 @@ void main() {
       // Use coverage here so the outer ring retains a visible cast shadow.
       float lvf = shv * cl < 0.5 && nl > 0.0 && lv < 1.5 / st ? 0.0 : lv;
       float la = mix(luma(alb.rgb), POOL_ALB, POOL_FLAT * uGrade.w); // retain more of the painted texture at night
-      float lt = la * luma(a0) + (la * 0.8 + 0.2) * POOL_HUE_L * (${POOL_BASE} + ${1 - POOL_BASE} * lvf) * uPoolK;
+      // At night vary light reflected off the chipped lip of a flagstone.
+      if (terrain) la *= 1.0 + nightW * clamp(2.2 * (luma(alb.rgb) - 0.32), -0.34, 0.27);
+      // In sunlight the lamp tints worn stone but the ironed edge of a
+      // paving slab should never become a second white spell telegraph.
+      float exposure = terrain ? (paving ? mix(0.65, 1.0, nightW) : mix(0.82, 1.0, nightW)) : 1.0;
+      float lt = la * luma(a0) * (paving ? mix(0.76, 1.0, nightW) : 1.0) + exposure * (la * 0.8 + 0.2) * POOL_HUE_L * (${POOL_BASE} + ${1 - POOL_BASE} * lvf) * uPoolK;
       vec3 h = (alb.rgb / max(luma(alb.rgb), 0.02)) * mix(vec3(1.0), hue / max(luma(hue), 1e-3), POOL_TINT);
+      if (paving) lt = min(lt, mix(0.59, 0.69, nightW));
+      // Green moss already reflects the sky. Keep a cool fire over the
+      // grass below the mint rim of the towers and the nearby health bars.
+      if (terrain && mat == ${MATERIALS.moss} && hue.b > hue.r)
+        lt = min(lt, 0.32 + 0.19 * lvf + 0.15 * nightW);
       lc = lvf > 0.0 ? h * (lt / max(luma(h), 1e-3)) : c;
     } else {
       // Walls and units: the light picks the mid band, or the lit band at the full ring, of the
@@ -300,12 +320,15 @@ void main() {
     // Keep the two planes warm and cool even when both are in a lantern pool.
     if (band == 0 && rimBest < 0.23) c *= vec3(0.89, 0.94, 1.14);
     if (band >= 2) c *= vec3(1.10, 1.04, 0.98);
-    c += alb.rgb * (uActor.x + 0.18);
+    c += alb.rgb * (uActor.x + 0.175);
     // On readable planes the key carries an ivory reflection. A dark material
     // still takes some light, while lit steel reaches its brightest ramp step.
-    if (band >= 2 || rimBest > 0.23) c += vec3(0.21, 0.165, 0.10);
+    if (band >= 2 || rimBest > 0.23) c += vec3(0.20, 0.155, 0.08);
     else if (band == 1 || rimBest > 0.025) c += vec3(0.075, 0.07, 0.08);
+    // Keep armour highlights and cloth from turning white in overlapping
+    // spell pools. Only the facing rim and emissive details can go brighter.
     float lu = luma(c);
+    if (lu > 0.64) c *= (0.64 + min(0.12, (lu - 0.64) * 0.25)) / lu;
     if (lu < uActor.y) c = lu > 1e-3 ? c * (uActor.y / lu) : alb.rgb * uActor.y / max(luma(alb.rgb), 1e-3);
     // Unit night read (track U, 2026-12-14; fix round 2026-12-14). Dim weight: the actor fill's share of its
     // night value (dusk about 0.4, night 1, day 0).
@@ -347,6 +370,18 @@ void main() {
     }
   }
 
+  // Foliage needs larger value groups than metal. Give a warm canopy
+  // three broad steps, with gold only at the tips. Even high noon must leave
+  // a step for the heroes and the luminous parts of the environment.
+  if (mat == ${MATERIALS.foliage} && !terrain && !isUnit) {
+    bool copper = alb.r > alb.g * 1.15;
+    float value = luma(c);
+    float cap = copper ? 0.73 : 0.58;
+    if (alb.r > 0.95 && copper) cap = 0.84;
+    float roll = copper ? 0.43 : 0.36;
+    float exposure = min(cap, min(value, roll) + 0.42 * max(value - roll, 0.0));
+    c *= exposure / max(value, 0.001) * (1.0 - 0.21 * nightW);
+  }
   // Emissive pixels light themselves and seed the glow.
   float e = alb.a;
   c = mix(c, alb.rgb, e);
@@ -450,6 +485,7 @@ export function createLightPass(gl, opts = {}) {
       gl.uniform1f(U.uShadowDither, u.shadowDither); gl.uniform1f(U.uFogOn, u.fogOn); gl.uniform1f(U.uLightsOn, u.lightsOn);
       gl.uniform2f(U.uLow, u.lowW, u.lowH); gl.uniform2f(U.uFogScale, u.fogScale[0], u.fogScale[1]);
       gl.uniform2i(U.uOrigin, u.origin[0], u.origin[1]);
+      gl.uniform1f(U.uGrainWidth, u.grainWidth || 1);
       gl.uniform1i(U.uTilesX, u.tilesX); gl.uniform1i(U.uShinyMask, SHINY_MASK);
       gl.uniform4fv(U.uClouds, u.clouds); gl.uniform1f(U.uCloudDim, u.cloudDim);
       drawFullscreen(gl);

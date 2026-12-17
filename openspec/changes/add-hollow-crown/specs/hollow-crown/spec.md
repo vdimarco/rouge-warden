@@ -4,13 +4,13 @@
 
 ### Requirement: The game starts from the title screen
 
-The page at `/hollow-crown/` SHALL show the title screen: the Crownfall at dusk with a slow camera orbit, "HOLLOW CROWN" in pixel letters with the broken ring sigil, and a menu with Play, How to play and Settings. Music SHALL start only after the first key press, click or tap.
+The page at `/hollow-crown/` SHALL show the title screen: an illustrated view of Ardenmere and its broken crown, "HOLLOW CROWN" in pixel letters, and a menu with Play, How to play and Settings. Music SHALL start only after the first key press, click or tap.
 
 #### Scenario: Opening the page
 
 - GIVEN a browser with WebGL2
 - WHEN the player opens `/hollow-crown/`
-- THEN the title screen shows within 3 seconds on a desktop, with the menu and "PRESS ANY KEY", and no sound plays
+- THEN the title screen shows within 3 seconds on a desktop, with a prominent Play button and the other menu choices, and no sound plays
 
 #### Scenario: First input starts the music
 
@@ -205,7 +205,7 @@ Every frame SHALL be rendered in 3D at a low resolution and scaled up with texel
 #### Scenario: Lighting and ground across zoom levels
 
 - WHEN a player pans over a lane
-- THEN Units SHALL have a dark outline one base pixel wide (two texels on the fine grid), never a light one; rims, the night halo and river foam SHALL keep the same on-screen width on every pixel size. Fog-of-war edges SHALL not show tile-sized stairs. Ground materials (path, grass, paving) SHALL meet in curves at the fine pixel size, not along cell sides, and unknown fog SHALL hide the ground's pattern. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. A scene SHALL use at most 48 colors. Panning SHALL not make static pixels crawl.
+- THEN Units SHALL have a dark outline one base pixel wide (two texels on the fine grid), never a light one; rims, the night halo and river foam SHALL keep the same on-screen width on every pixel size. Fog-of-war edges SHALL not show tile-sized stairs. Ground materials (path, grass, paving) SHALL meet in curves at the fine pixel size, not along cell sides, and unknown fog SHALL hide the ground's pattern. Lit surfaces SHALL show 3 shading bands (4 on metal, glass, crystal and water). Each light SHALL make a pool of 3 or 4 stepped rings on the ground. The 3D scene SHALL use at most 48 colors before compositing illustrated UI artwork. Panning SHALL not make static pixels crawl.
 
 #### Scenario: Hero size on screen
 
@@ -1453,3 +1453,32 @@ Hollow Crown SHALL keep the player's match and rebuild its graphics after the br
 - **WHEN** the rules compare team net worth plus 350 per hero kill, using buildings to break a tie
 - **THEN** the leading team gets the surge and can attack the opposing Crownstone
 - **AND** tower and creep kills never inflate a team's hero kill counter
+
+### Requirement: The artwork and controls adapt to the screen
+The game SHALL present the same roster and match rules on desktop, portrait and landscape, with distinct hero portraits, illustrated scenery and touch controls on touch devices.
+
+#### Scenario: Pick a hero on a phone
+- **GIVEN** a title screen in a 320 by 640 or 844 by 390 viewport
+- **WHEN** the player taps Play, chooses a faction and inspects the draft
+- **THEN** the menu targets measure at least 44 CSS pixels on each axis and the draft identifies the selected fighter by name and portrait
+
+#### Scenario: Enter the field on touch
+- **GIVEN** a touch player who has confirmed the draft
+- **WHEN** the match begins
+- **THEN** the field, movement hint on first play, and learn controls are visible
+- **AND** tapping the gold coin opens the shop and closing it returns to play
+
+#### Scenario: Change orientation
+- **GIVEN** a touch match with the shop closed
+- **WHEN** the player rotates the viewport
+- **THEN** movement and attack remain usable without a restart and the camera keeps the player in view
+
+#### Scenario: Cancel an action
+- **GIVEN** a player pressing a menu button
+- **WHEN** the system cancels the gesture before release
+- **THEN** the selection does not activate
+
+#### Scenario: Return to the river
+- **GIVEN** a match near the bridge
+- **WHEN** the player pans across the river and trees
+- **THEN** the banks, treetops and lane remain visually distinct and the ground pattern stays anchored to the map

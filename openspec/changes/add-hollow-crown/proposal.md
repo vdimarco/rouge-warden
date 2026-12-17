@@ -28,3 +28,7 @@ The user's look references (a concept video and `PIXELGAME.jpg`) were not attach
 - Design: `games/hollow-crown/design/BIBLE.md`, `ARCHITECTURE.md`, `BUILD_PLAN.md`, `design/anim/`.
 - Research: `games/hollow-crown/research/`.
 - Look: `games/hollow-crown/refs/LOCKED.md` and `refs/locked/`.
+
+## Illustrated Ardenmere and touch play
+
+The player wants substantially more character in the graphics and easier mobile play. Refresh the actual battlefield, title, character art, drafting, shopping, and controls. Keep the existing match, both orientations and the arcade route.

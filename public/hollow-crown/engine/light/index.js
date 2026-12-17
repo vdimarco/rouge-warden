@@ -93,7 +93,7 @@ export function createLighting(gl, renderer, opts = {}) {
     invViewProj: inv, shadowMat: null, sunDir: new Float32Array(3), keyColor: new Float32Array(3), keyIntensity: 1,
     sky: new Float32Array(3), ground: new Float32Array(3), shadowTint: new Float32Array(3), haze: new Float32Array(3),
     viewDir: new Float32Array(3), ink: new Float32Array(INK), ambient: 0.6, pool: 1.3, hazeAmount: 0.12,
-    shadowOn: 1, shadowTexel: 0, shadowSize: 2048, shadowDither: 0, fogOn: 0, lightsOn: 1,
+    shadowOn: 1, shadowTexel: 0, shadowSize: 2048, shadowDither: 0, grainWidth: 1, fogOn: 0, lightsOn: 1,
     lowW: 1, lowH: 1, fogScale: [1 / 128, 1 / 128], origin: [0, 0], tilesX: 1, clouds: null, cloudDim: 0, grade: [0, 1, 0.5, 1], actor: [0, 0],
   };
 
@@ -243,7 +243,9 @@ export function createLighting(gl, renderer, opts = {}) {
       // On the fine grid (detail over 1) a shadow-map texel is about one screen texel or more, and the hard
       // threshold drew its steps; a world-anchored dither of half the filtered range breaks them up over
       // at most about one texel (light.e2e: mixed zone at most 1 px). The classic grid keeps the hard edge.
-      u.shadowDither = renderer && renderer.size && renderer.size.detail > 1 ? SHADOW_DITHER_FINE : 0;
+      const detail = renderer?.size?.detail || 1;
+      u.shadowDither = detail > 1 ? SHADOW_DITHER_FINE : 0;
+      u.grainWidth = Math.max(1, Math.round(detail));
       u.lightsOn = debug.lights ? 1 : 0;
       u.fogOn = f && debug.fog ? 1 : 0;
       if (f && timer && !f.timer) f.timer = timer;

@@ -144,7 +144,9 @@ export function createUI(renderer, fonts = {}, opts = {}) {
             const [x, y] = L.toUi(ev.x, ev.y);
             ptr.x = x; ptr.y = y;
             if (ev.type === 'pointerdown' && (ev.ptype === 'touch' || ev.button === 0)) { ptr.pressed = true; ptr.down = true; }
-            if ((ev.type === 'pointerup' || ev.type === 'pointercancel') && (ev.ptype === 'touch' || ev.button === 0)) { ptr.released = true; ptr.down = false; }
+            // A system interruption ends the gesture without confirming a purchase or menu action.
+            if (ev.type === 'pointercancel') { active = null; ptr.pressed = ptr.released = ptr.down = false; }
+            if (ev.type === 'pointerup' && (ev.ptype === 'touch' || ev.button === 0)) { ptr.released = true; ptr.down = false; }
             if (ev.type === 'pointermove') ptr.moved = true;
           }
         }
@@ -176,8 +178,13 @@ export function createUI(renderer, fonts = {}, opts = {}) {
     },
     rect,
     panel(x, y, w, h, o = NO_OPTS) {
-      drawFrame(rect, x, y, w, h, o);
+      if (o.frame !== false) drawFrame(rect, x, y, w, h, o);
       record(o.id || null, 'panel', x, y, w, h, false);
+    },
+    // A rectangular illustration from the UI atlas. Optional id for measured artwork.
+    picture(id, x, y, w, h, sx, sy, sw, sh, tint = 0xffffffff) {
+      batch.icon(x, y, w, h, sx, sy, sw, sh, tint);
+      if (id) record(id, 'icon', x, y, w, h, false);
     },
     // -> drawn width. o: { font: 'word'|'num'|'title', color, outline, align: 'left'|'center'|'right', scale,
     //   bevel: true (title.webp rings: inner line, brass-tan, ink) or [inner, ring, outer], track (UI px between glyphs) }
@@ -231,7 +238,7 @@ export function createUI(renderer, fonts = {}, opts = {}) {
       const state = o.disabled ? 'disabled' : p.active ? 'active' : p.hot ? 'hot' : 'normal';
       const pActive = p.active, clicked = p.clicked;
       FO.style = o.style; FO.state = state; FO.focus = focus === id;
-      drawFrame(rect, x, y, w, h, FO);
+      if (o.frame !== false) drawFrame(rect, x, y, w, h, FO);
       let tw = 0;
       if (text) {
         const f = F[o.font || 'word'];
@@ -264,7 +271,9 @@ export function createUI(renderer, fonts = {}, opts = {}) {
     // Icon from the icon atlas (icons.js). o: { tint, size }
     icon(id, x, y, o = NO_OPTS) {
       if (!icons || !icons.has(id)) { rect(x, y, o.size || 24, o.size || 24, 'mid'); return; }
-      const uv = icons.uv(id), u = uv[0], v = uv[1], s = uv[2];
+      const base = icons.uv(id);
+      const uv = base.large && o.size > base[2] ? base.large : base;
+      const u = uv[0], v = uv[1], s = uv[2];
       const d = o.size || s;
       batch.icon(x, y, d, d, u, v, s, s, col(o.tint || '#ffffff'));
       record(o.id || id, 'icon', x, y, d, d, false);

@@ -44,7 +44,7 @@ const CRACK = { y: 0.3, reach: 0.3, intensity: 0.5, color: '#ff7ad8' };
 const WATER_DEPTH = -0.6, LAVA_DEPTH = -0.15, STEP = 0.375;
 // Per place: material -> [dark, mid, light] (hex, all in the shared palette). `*` is the fallback.
 const GRASS = ['#2d5837', '#406d48', '#86b641'], FLOOR = ['#21372c', '#2d5837', '#4f8a48'], RIVER_BED = ['#0d182c', '#1f3a5a', '#2f6a8a'];
-const ROAD = ['#151c33', '#241c34', '#352f41'], PAVING = ['#241c34', '#352f41', '#48464c'], GREY = ['#48464c', '#5d605c', '#979779'];
+const ROAD = ['#352f41', '#5d605c', '#979779'], PAVING = ['#241c34', '#48464c', '#5d605c'], GREY = ['#48464c', '#5d605c', '#979779'];
 const TERRAIN = {
   // R2b: the Kilnreach moss edge (build-map) lifts to green under the Hearthstone pool, not orange. G6: its dark step
   // is dark green, not navy #192737 (navy blade strokes read as noise on the grass; the locked base ref is green).

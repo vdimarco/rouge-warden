@@ -141,7 +141,7 @@ export const HOWTO = [
   { title: 'The goal', lines: ['Break the enemy Crownstone.', 'Towers guard three lanes.', `Waves march every ${ECONOMY.waves.every} s.`, `At ${clock(ECONOMY.hardStop)} the team with more buildings wins.`] },
   { title: 'Mouse', lines: mouseLines() },
   { title: 'Keys', lines: keyLines() },
-  { title: 'Touch', lines: ['Left thumb to move.', 'Tap a skill to auto aim.', 'Drag to aim, release to cast.', 'Drag to CANCEL to stop.', 'Tap an item to use it. Hold to read its effect.'] },
+  { title: 'Touch', lines: ['Move with your left thumb.', 'Tap a new skill to learn it. Tap + to upgrade.', 'Tap to cast or drag to aim. Release to cast.', 'Slide to CANCEL to stop.', 'Tap an item to use it. Hold for details.'] },
   { title: 'Gamepad', lines: ['Left stick: move', 'X Y B RB: abilities', 'Right stick: aim', 'A: attack, Start: pause'] },
   { title: 'Gamepad shortcuts', lines: ['LT + ability to level up', 'LB + X Y B A RB RT for items', 'Up for shop, down to recall', 'Left for Hold Fast, right to center'] },
   { title: 'Push a lane', lines: ['In 3v3, pick a lane. Your allies cover the other two.', 'Stay near the enemy tower with your wave. Your creeps hit buildings harder when you escort them.'] },
