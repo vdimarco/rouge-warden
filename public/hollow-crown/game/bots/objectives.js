@@ -127,6 +127,9 @@ export function createObjectiveBots(ctx, C, opts = {}) {
       // hero kept walking to its well while the team defended, and the creep waves decided the match.
       if (f.dead[i] || b.sieging || b.action === 'retreat' || b.action === 'home' || b.action === 'dead' || b.signal || (b.task && BUSY_TASKS.has(b.task.kind))) { release(id); continue; }
       if (b.action === 'fight') continue; // the brain fights for the spot
+      // Keep the assignment, but let the hero finish its dodge or escape.
+      // This also defers automatic move reissues while the danger persists.
+      if (tick < b.unstick) continue;
       if (f.castPhase[i] === 1 || f.castPhase[i] === 3) continue; // R5 P5D: a move would cancel the cast or channel
       taken.add(id);
       const dx = f.x[i] - s.x, dz = f.z[i] - s.z, d2 = dx * dx + dz * dz, r = s.r * 0.5;

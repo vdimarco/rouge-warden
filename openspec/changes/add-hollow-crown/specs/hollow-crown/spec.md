@@ -714,7 +714,7 @@ Gold SHALL follow play: no passive gold while dead, a lane share for creeps that
 
 #### Scenario: Ember Tithe
 
-- GIVEN team 1 leads team 0 in net worth by more than `tithe.gapFrom`
+- GIVEN both teams have left base and team 1 leads team 0 in net worth by more than `tithe.gapFrom`
 - WHEN a team-0 hero kills a team-1 hero
 - THEN the killer and the assists share (gap - gapFrom) x perGap extra gold, at most `tithe.max`, and the HUD gets a `tithe` event and banner; a kill the other way pays no tithe
 
@@ -1482,3 +1482,83 @@ The game SHALL present the same roster and match rules on desktop, portrait and 
 - **GIVEN** a match near the bridge
 - **WHEN** the player pans across the river and trees
 - **THEN** the banks, treetops and lane remain visually distinct and the ground pattern stays anchored to the map
+
+### Requirement: Battlefield depth in play
+
+The game SHALL distinguish the fighters, crowns of trees, lit paving and river at play scale through the lighting cycle without changing which enemies the player can see.
+
+#### Scenario: Fight at the Crown
+- **WHEN** the player crosses the central lane in daylight or under the lamps
+- **THEN** the opening of the stone ring, the river current and the road across the water are distinct
+- **AND** health bars, team colours and the player's ring remain visible over the terrain
+
+#### Scenario: Pan toward the edge of vision
+- **WHEN** the camera moves across a fixed battlefield on desktop or a touch viewport
+- **THEN** material details stay registered to the ground and the edge of vision conceals unseen enemies
+
+#### Scenario: Identify a fighter at the crossing
+- **WHEN** a player watches the two waves meet in the river lane
+- **THEN** the Kilnguard's furnace and the Barkling's leaf crown and shield distinguish the two sides
+- **AND** a hero obscured by the arch retains a narrow team outline
+- **AND** an active lantern well can be distinguished from an unlit well on desktop and portrait screens
+
+### Requirement: Player intent and lane combat
+
+A hero SHALL follow manual orders before automatic attacks, and the player SHALL be able to identify an opportunity to finish a visible lane creep with an ordinary attack.
+
+#### Scenario: A command at the moment of acquisition
+- **GIVEN** automatic attacks are enabled and an enemy enters reach
+- **WHEN** the player moves or starts a channel on the same tick
+- **THEN** automatic acquisition does not replace that order
+
+#### Scenario: Pressing a confirmed spell just before recharge
+- **GIVEN** a learned spell will finish recharging in at most six simulation ticks
+- **WHEN** the player confirms a cast without Shift
+- **THEN** the game keeps one press, checks the target, status and cost when the cooldown ends, and casts at most once
+- **AND** holding the same touch or gamepad stick direction preserves the spell
+- **AND** changing direction, issuing a replacement order, cancelling or dying discards it
+
+#### Scenario: Choosing a last hit
+- **GIVEN** a healthy enemy creep and another that an ordinary attack can finish are within safe reach
+- **WHEN** the hero is idle without an attacking enemy hero to defend against
+- **THEN** the vulnerable creep has a distinct health bar cue and receives priority for a new automatic attack
+- **AND** an explicit attack still follows the player's chosen target
+
+#### Scenario: One channel at a time
+- **GIVEN** a hero is by a friendly Watch
+- **WHEN** the player switches between Recall and the Waystone
+- **THEN** only the latest valid channel may complete
+
+### Requirement: Consistent combat and teammates
+
+Combat SHALL apply modifiers to the effect before reporting the amount received. Allied bots SHALL respect team sight and immediate danger.
+
+#### Scenario: Healing a wounded ally
+- **WHEN** a heal affected by Ashen exceeds the remaining wound after the reduction
+- **THEN** the ally reaches full health and the healing total increases by the actual health restored
+
+#### Scenario: Responding to a player's lane choice
+- **WHEN** the player takes a lane during the opening of a five-a-side match
+- **THEN** allied laners cover the other routes and the jungler retains its role
+
+#### Scenario: Defending against a threat on the way to a well
+- **WHEN** a bot evades danger on the way to an objective
+- **THEN** its retreat takes priority over the trip and the team does not signal concealed targets
+
+#### Scenario: Getting back into the fight
+- **WHEN** a hero revives at the fountain or through Second Wick
+- **THEN** the displayed timer counts down to that revival
+- **AND** the hero has its trait, learned passives, equipped items and any remaining team Ember time
+- **AND** a revival cannot refresh item cooldowns
+
+#### Scenario: Passive interactions
+- **WHEN** Gorrum becomes immune to slows
+- **THEN** positive speed effects continue to work
+- **WHEN** an enemy unit attacks Hollin from melee or range
+- **THEN** Thick Bark returns 16 damage once per hit without reflecting spell or retaliation damage
+
+#### Scenario: Comeback rewards when a teammate stays at spawn
+- **GIVEN** a hero has yet to leave base after the opening 30 seconds
+- **WHEN** its teammates are ahead of their share of the opposing team's worth
+- **THEN** they receive no extra gold, Ember Tithe or faster revival for that hero's missing income
+- **AND** the correction cannot reward the team ahead, alter the scoreboard or penalise a hero who has returned to base

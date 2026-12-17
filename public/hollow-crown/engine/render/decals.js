@@ -1,7 +1,7 @@
 // Ground decals in the low-res buffer: range rings (dotted 1 px), telegraphs (stepped filled
 // circles, cones, lines), scorch marks, selection feet ring. Each pixel tests the scene point
 // under it, so decals follow terrain height. Shader: shaders/effects.glsl.js (DECAL_*).
-// Decal: { shape:'ring'|'circle'|'cone'|'line'|'scorch'|'feet', x, y, z, r,
+// Decal: { shape:'ring'|'circle'|'cone'|'line'|'scorch'|'feet'|'contact', x, y, z, r,
 //          dir:[x,z], spread (cone half angle, radians), width (line), color:[r,g,b] or '#hex', alpha, dotted }
 import { program, track } from '../gl/index.js';
 import { hex } from '../core/color.js';
@@ -9,7 +9,8 @@ import { DECAL_VS, DECAL_FS } from './shaders/effects.glsl.js';
 import { FRAME_BINDING } from './shaders/common.glsl.js';
 
 export const DECAL_FLOATS = 16;
-const SHAPES = { ring: 0, circle: 1, cone: 2, line: 3, scorch: 4, feet: 5 };
+const DEFAULT_DIR = [0, 1];
+const SHAPES = { ring: 0, circle: 1, cone: 2, line: 3, scorch: 4, feet: 5, contact: 6 };
 
 // Pure: pack decals into out (Float32Array, grown when needed). -> { data, count }
 export function packDecals(list, out) {
@@ -17,7 +18,7 @@ export function packDecals(list, out) {
   for (let i = 0; i < list.length; i++) {
     const d = list[i], o = i * DECAL_FLOATS;
     const c = typeof d.color === 'string' ? hex(d.color) : d.color || [1, 1, 1];
-    const dir = d.dir || [0, 1];
+    const dir = d.dir || DEFAULT_DIR;
     data[o] = d.x; data[o + 1] = d.y || 0; data[o + 2] = d.z; data[o + 3] = d.r || 1;
     data[o + 4] = dir[0]; data[o + 5] = dir[1];
     data[o + 6] = d.shape === 'cone' ? Math.cos(d.spread || 0.5) : d.inner || 0;

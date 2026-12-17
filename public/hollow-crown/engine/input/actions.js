@@ -82,7 +82,7 @@ export function createActions(input, keymap, opts = {}) {
     index();
   }
 
-  const cursor = () => [input.mouse.x, input.mouse.y];
+  const cursor = (ev) => [ev.px ?? input.mouse.x, ev.py ?? input.mouse.y];
   const stamp = (out, tick, src, cmd) => { cmd.tick = tick; cmd.src = src; out.push(cmd); return cmd; };
 
   function castAt(out, tick, src, slot, px, py, queue = false) {
@@ -102,13 +102,16 @@ export function createActions(input, keymap, opts = {}) {
   // A pending aim fired at a css point: a cast, or an item use.
   const fire = (out, tick, src, a, px, py, queue) => (a.item ? itemAt(out, tick, src, a.item, px, py) : castAt(out, tick, src, a.slot, px, py, queue));
 
-  function keyDown(out, tick, ev) {
+  function keyDown(out, tick, ev, shop) {
     const action = byCode.get(ev.code);
     if (!action) return;
+    // Filter before a shortcut can silently arm an aim or order behind the shop.
+    // Key releases still pass through so an existing hold can end.
+    if (shop && action !== 'shop' && action !== 'cancel' && action !== 'scoreboard') return;
     // Ctrl or Meta held: the browser's own shortcut, never a game action (M-LEVELKEYS).
     if (ev.ctrl) return;
     held.add(action);
-    const [px, py] = cursor();
+    const [px, py] = cursor(ev);
     if (action === 'learn') { if (mode === 'learn') reset(); else { aiming = null; mode = 'learn'; } return; }
     if (mode === 'learn') {
       reset();
@@ -153,7 +156,7 @@ export function createActions(input, keymap, opts = {}) {
     if (castMode === 'release' && aiming && aiming.slot === action) {
       const a = aiming;
       aiming = null;
-      const [px, py] = cursor();
+      const [px, py] = cursor(ev);
       fire(out, tick, 'key', a, px, py, ev.shift);
     }
   }
@@ -198,7 +201,8 @@ export function createActions(input, keymap, opts = {}) {
     if (mode === 'attackMove') {
       // Shift keeps attack-move armed, so Shift+A-clicks chain.
       if (!ev.shift) mode = 'normal';
-      const id = pick.unit(ev.x, ev.y);
+      // main.js maps an A-click on the minimap to its own coordinates.
+      const id = opts.blocked?.(ev.x, ev.y) ? null : pick.unit(ev.x, ev.y);
       if (id != null && relation(id) === 'enemy') return stamp(out, tick, 'mouse', at({ type: 'attack', target: id }, ev));
       const [x, z] = pick.ground(ev.x, ev.y);
       return stamp(out, tick, 'mouse', at({ type: 'attackMove', x, z }, ev));
@@ -234,14 +238,14 @@ export function createActions(input, keymap, opts = {}) {
     get aiming() { return aiming ? { ...aiming } : null; },
     get castMode() { return castMode; },
     get keymap() { return copyMap(map); },
-    // frame: { tick, dt } -> commands for this frame.
+    // frame: { tick, dt, shop? } -> commands for this frame.
     update(frame) {
       const tick = frame.tick | 0, dt = frame.dt || 0;
       const out = [];
       let pdx = 0, pdz = 0, dragTo = null;
       for (const ev of input.events) {
         if ((ev.type === 'keydown' || ev.type === 'keyup') && (ev.code === 'AltLeft' || ev.code === 'AltRight')) { if (ev.type === 'keydown') alts.add(ev.code); else alts.delete(ev.code); }
-        if (ev.type === 'keydown') keyDown(out, tick, ev);
+        if (ev.type === 'keydown') keyDown(out, tick, ev, frame.shop);
         else if (ev.type === 'keyup') keyUp(out, tick, ev);
         else if (ev.type === 'pointerdown') pointerDown(out, tick, ev);
         else if (ev.type === 'pointercancel' || (ev.type === 'pointerup' && ev.ptype === 'mouse' && ev.button === 1)) drag = null;

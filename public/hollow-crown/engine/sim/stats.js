@@ -1,7 +1,6 @@
 // Stats in stages: (base + flat) * (1 + sum pct / 100) * product of mults, rebuilt only for dirty units.
 // Armor per BIBLE 4: damage * 15 / (15 + armor). Magic resist (mres) is 0.15 unless the kind says otherwise.
 // Source: Robert Nystrom, "Game Programming Patterns" (Dirty Flag).
-import { FLAG } from './world.js';
 
 export const STATS = Object.freeze([
   'hpMax', 'manaMax', 'hpRegen', 'manaRegen', 'armor', 'mres', 'damage', 'atkInterval', 'atkSpeed', 'range',
@@ -18,7 +17,7 @@ DEFAULT[STAT.dmgDealt] = 1;
 // Bits of world field hitMods: which damage modifiers of a unit are not neutral. combat.js reads
 // these bits (whole numbers) instead of the float stats on every hit.
 export const HIT = Object.freeze({ DEALT: 1, TAKEN: 2, LEECH: 4, REFLECT: 8, ARMOR: 16 });
-const S_ATKSPEED = STAT.atkSpeed, S_INTERVAL = STAT.atkInterval, S_SPEED = STAT.speed;
+const S_ATKSPEED = STAT.atkSpeed, S_INTERVAL = STAT.atkInterval;
 
 export function armorMult(a) {
   if (a >= 0) return 15 / (15 + a);
@@ -57,12 +56,9 @@ export function recompute(ctx, i) {
   flat.fill(0); pct.fill(0); mult.fill(1);
   ctx.status.collectMods(ctx, i, flat, pct, mult);
   const o = i * NS;
-  const slowImmune = (f.flags[i] & FLAG.SLOW_IMMUNE) !== 0;
-  if (slowImmune && pct[S_SPEED] < 0) pct[S_SPEED] = 0;
   const oldMax = f.hpMax[i], oldMana = f.manaMax[i];
   for (let s = 0; s < NS; s++) {
     let v = (base[o + s] + flat[s]) * (1 + pct[s] / 100) * mult[s];
-    if (slowImmune && s === S_SPEED && mult[s] < 1) v = (base[o + s] + flat[s]) * (1 + pct[s] / 100);
     write(f, s, i, v < 0 && s !== STAT.armor ? 0 : v);
   }
   // attack speed shortens the interval

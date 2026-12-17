@@ -104,6 +104,34 @@ test('lane share: a creep that dies to creeps pays gold.laneShare of its bounty 
   assert.equal(m.rules.heroInfo(foe).goldBy.lane, 0);
 });
 
+test('a teammate who has never left base cannot manufacture a comeback for an ahead laner', () => {
+  function fight(activeGold, leaveBase, killerTeam) {
+    const m = match(5, { gold: { ...E.gold, perSecond: 0 } });
+    const a = m.rules.spawnHero('sela', 0), ally = m.rules.spawnHero('wren', 0);
+    const foe = m.rules.spawnHero('mirrow', 1), foe2 = m.rules.spawnHero('gorrum', 1);
+    tp(m, a, 40, 40); tp(m, foe, 41, 40); tp(m, foe2, 90, 90);
+    if (leaveBase) tp(m, ally, 37, 40);
+    run(m, T(E.xp.outFor) + 1);
+    const home = m.rules.state().fountains[0];
+    if (leaveBase) tp(m, ally, home[0], home[1]);
+    m.rules.giveGold(a, activeGold);
+    m.rules.giveGold(foe, 1000); m.rules.giveGold(foe2, 1000);
+    run(m, T(1));
+    assert.equal(m.rules.teamWorth(1) - m.rules.teamWorth(0), 2000 - activeGold);
+    const killer = killerTeam ? foe : a;
+    hit(m, killer, killerTeam ? a : foe, 1e6);
+    run(m, 2);
+    return m.rules.heroInfo(killer).goldBy;
+  }
+  const rich = fight(1500, false, 0);
+  assert.equal(rich.tithe, 0);
+  assert.equal(rich.catchUp, 0);
+  assert.equal(fight(1500, false, 1).tithe, 0, 'cannot reverse the lead');
+  const payment = (gap) => (gap - E.tithe.gapFrom) * E.tithe.perGap;
+  assert.ok(near(fight(500, false, 0).tithe, payment(500)), 'real shortfall still pays');
+  assert.ok(near(fight(500, true, 0).tithe, payment(1500)), 'a returning ally still counts');
+});
+
 test('Ember Tithe: a kill on a hero of the team ahead in net worth pays the trailing team, scaled by the gap; none the other way', () => {
   const T0 = E.tithe;
   const m = match(5, { xp: { ...E.xp, perSecond: 0 }, gold: { ...E.gold, perSecond: 0 } });

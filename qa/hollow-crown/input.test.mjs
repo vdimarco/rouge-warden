@@ -2,6 +2,7 @@
 // touch drag-to-aim and cancel, gamepad mapping. Runs in node with fake event targets.
 // Run: node qa/hollow-crown/input.test.mjs
 import assert from 'node:assert/strict';
+import { HOLD_TICKS } from '../../public/hollow-crown/engine/input/touch.js';
 
 const I = await import('../../public/hollow-crown/engine/input/index.js');
 const {
@@ -254,6 +255,17 @@ test('cast modes: quick, click to confirm, quick cast on release; unit targets',
   assert.equal(r.actions.castMode, 'quick');
 });
 
+test('quick and release casts use the cursor at the key event, even during a fast mouse flick', () => {
+  for (const castMode of ['quick', 'release']) {
+    const d = desk({ castMode, abilityInfo: () => ({ target: 'unit' }) });
+    if (castMode === 'release') { d.key('KeyE'); d.frame(); }
+    d.mouse('pointermove', 500, 300);
+    d.key('KeyE', castMode === 'quick');
+    d.mouse('pointermove', 600, 300); // over the other hero before the frame is drawn
+    assert.deepEqual(d.frame().map((x) => [x.type, x.target, x.x, x.z]), [['cast', 77, 50, 30]], castMode);
+  }
+});
+
 test('camera: arrows and edge pan at 32 tiles/s, middle drag pan, wheel zoom; edge pan off when unfocused', () => {
   const d = desk();
   d.mouse('pointermove', 640, 360);
@@ -403,6 +415,13 @@ test('P3A fix: a left click on the HUD keeps the aim (no cast); the same icon ag
   d.mouse('pointerdown', 250, 150, 0); d.mouse('pointerup', 250, 150, 0);
   assert.deepEqual(d.frame().map((x) => [x.type, x.slot]), [['cast', 'E']], 'a world click still casts');
 });
+test('A-click on the minimap cannot target an enemy underneath the HUD', () => {
+  const d = desk({ blocked: (x, y) => x === 500 && y === 300 });
+  d.key('KeyA');
+  d.mouse('pointerdown', 500, 300);
+  assert.deepEqual(d.frame().map((c) => [c.type, c.px, c.py]), [['attackMove', 500, 300]]);
+});
+
 test('P3A: the picker weights heroes 0.6: a click between a creep and a hero picks the hero', async () => {
   const { HERO_WEIGHT } = await import('../../public/hollow-crown/engine/input/pick.js');
   assert.equal(HERO_WEIGHT, 0.6);
@@ -518,6 +537,16 @@ test('touch: attack feedback tracks a held hero lock, with one order', () => {
   t.touch('pointerup', 4, ...pos);
   assert.deepEqual(t.frame(), []);
   assert.equal(t.tc.attackHold, -1);
+});
+
+test('touch: release on the first hero-lock tick counts as a hold even between frames', () => {
+  const t = touchRig('portrait-phone', 390, 844);
+  const pos = t.center(t.tl.attack);
+  t.touch('pointerdown', 4, ...pos); t.frame();
+  for (let k = 1; k < HOLD_TICKS; k++) assert.deepEqual(t.frame(), []);
+  t.touch('pointerup', 4, ...pos);
+  assert.deepEqual(t.frame().map((x) => [x.type, x.hero]), [['attack', true]]);
+  assert.deepEqual(t.frame(), []);
 });
 
 test('touch: drag to aim gives a direction, release casts, drag onto the cancel zone cancels, tap auto-casts', () => {
@@ -714,6 +743,14 @@ test('gamepad: sticks, abilities aimed with the right stick, attack, menus, item
   assert.deepEqual(types(f(fakePad({ down: [PAD.A] }))), ['confirm']);
   assert.deepEqual(types(f(fakePad({ down: [PAD.B] }))), ['back']);
   assert.deepEqual(types(f(fakePad({ down: [PAD.B, PAD.DOWN] }))), ['nav']);
+});
+
+test('gamepad: releasing one spell and pressing the next in one poll keeps both edges', () => {
+  const p = createPadControls();
+  const f = (tick, ...down) => p.update(fakePad({ down }), { tick }).map((x) => [x.type, x.slot]);
+  assert.deepEqual(f(1, PAD.X), [['aim', 'Q']]);
+  assert.deepEqual(f(2, PAD.Y), [['cast', 'Q'], ['aim', 'W']]);
+  assert.deepEqual(f(3), [['cast', 'W']]);
 });
 
 test('gamepad: raw input polls the Gamepad API and keeps a copy', () => {

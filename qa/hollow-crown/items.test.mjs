@@ -125,7 +125,7 @@ test('six active items all work and the sixth keeps its cooldown after selling t
   assert.equal(S.cooldownLeft(m.ctx, a, m.rules.itemCommand(a, 5).slot), cd);
 });
 
-test('counters: River Pearl adds resist, Rust takes 4 armor, Ashen takes back 40% of a heal', () => {
+test('counters: River Pearl adds resist, Rust takes 4 armor, Ashen cuts a heal by 40%', () => {
   const m = match();
   run(m, 1);
   const a = m.rules.spawnHero('sela', 0), b = m.rules.spawnHero('gorrum', 1);
@@ -151,6 +151,48 @@ test('counters: River Pearl adds resist, Rust takes 4 armor, Ashen takes back 40
   const full = heal(false), cut = heal(true);
   assert.ok(cut < full * 0.7 && cut > full * 0.5, `heal ${full.toFixed(1)} -> ${cut.toFixed(1)}`);
   return `resist +${(m.f.mres[I(m, a)] - mres0).toFixed(2)}; armor ${arm0.toFixed(1)} -> ${(arm0 - 4).toFixed(1)}; heal ${full.toFixed(0)} -> ${cut.toFixed(0)} under Ashen`;
+});
+
+test('respawn restores traits, learned passives and the current inventory, including purchases while dead', () => {
+  const m = match();
+  const a = m.rules.spawnHero('brannoc', 0), b = m.rules.spawnHero('sela', 1);
+  run(m, 1);
+  const i = I(m, a), armor = m.f.armor[i], max = m.f.hpMax[i];
+  assert.ok(m.rules.learn(a, 'E').ok);
+  m.rules.giveGold(a, 5000);
+  assert.ok(m.rules.onBuy(a, 'kilnplate').ok);
+  const slot = m.rules.itemCommand(a, 1).slot;
+  assert.ok(S.cast(m.ctx, a, slot));
+  applyStatus(m.ctx, a, 'slow', b, { duration: 30, value: 40 });
+  queueDamage(m.ctx, { source: b, target: a, amount: 10000, type: 'true' });
+  run(m, 1);
+  assert.ok(m.f.dead[i]);
+  assert.ok(m.rules.onBuy(a, 'briarcoat').ok);
+  run(m, T(m.rules.heroInfo(a).respawnIn) + 1);
+  assert.ok(!m.f.dead[i]);
+  assert.equal(statusCount(m.ctx, a, 'heavy-frame'), 1);
+  assert.equal(statusCount(m.ctx, a, 'banked-heat'), 1);
+  assert.equal(statusCount(m.ctx, a, 'slow'), 0);
+  assert.equal(statusCount(m.ctx, a, 'bastion'), 0);
+  assert.ok(S.cooldownLeft(m.ctx, a, slot) > 0);
+  assert.equal(m.f.armor[i], armor + 16);
+  assert.equal(m.f.hp[i], max + 300);
+});
+
+test('Ashen reduces each heal before the HP cap and credits only HP restored', () => {
+  const m = match();
+  const healer = m.rules.spawnHero('oriel', 0), ally = m.rules.spawnHero('gorrum', 0), enemy = m.rules.spawnHero('sela', 1);
+  const i = I(m, ally), amounts = [];
+  applyStatus(m.ctx, ally, 'ashen', enemy, { duration: 3 });
+  m.f.hp[i] = m.f.hpMax[i] - 100;
+  m.ctx.events.on('healed', (e) => { if (e.target === ally) amounts.push(e.amount); });
+  for (let n = 0; n < 2; n++) queueDamage(m.ctx, { source: healer, target: ally, amount: 100, type: 'heal' });
+  S.resolveDamage(m.ctx);
+  m.ctx.events.flush();
+  assert.deepEqual(amounts, [60, 40]);
+  assert.equal(m.f.hp[i], m.f.hpMax[i]);
+  assert.equal(m.rules.heroInfo(healer).healing, 100);
+  assert.equal(statusCount(m.ctx, ally, 'warm-breath-speed'), 1);
 });
 
 test('actives: Tidecall washes off a stun and shields; Skipstone skips; Kilnplate gives allies armor', () => {
@@ -184,6 +226,31 @@ test('actives: Tidecall washes off a stun and shields; Skipstone skips; Kilnplat
 });
 
 // ---------- shop access ----------
+test('Waystone and Recall replace each other only on a valid start, and stop an old pursuit', () => {
+  const m = match();
+  run(m, 1);
+  const id = m.rules.spawnHero('wren', 0), foe = m.rules.spawnHero('mirrow', 1);
+  run(m, 1);
+  const W = watch(m, 0);
+  tp(m, id, 64, 64);
+  m.rules.recall(id);
+  assert.equal(m.rules.waystone(id).reason, 'far');
+  assert.ok(m.rules.recallLeft(id) > 0);
+  tp(m, id, W.x + 2.5, W.z);
+  assert.ok(m.rules.waystone(id).ok);
+  assert.equal(m.rules.recallLeft(id), 0);
+  S.issue(m.ctx, id, { type: 'recall' });
+  assert.equal(m.rules.waystoneLeft(id), 0);
+  assert.ok(m.rules.recallLeft(id) > 0);
+  m.rules.cancelRecall(id);
+  S.issue(m.ctx, id, { type: 'attack', target: foe });
+  assert.ok(m.rules.waystone(id).ok);
+  assert.equal(m.f.order[I(m, id)], S.ORDER.none, 'old attack cleared');
+  run(m, T(E.waystone.seconds) + 2);
+  assert.equal(m.rules.heroInfo(id).waystone, 'open');
+});
+
+
 test('waystone: refused away from the fountain; a 3 s channel by an outer tower opens the shop; walking off closes it; damage breaks it', () => {
   const m = match();
   run(m, 1);

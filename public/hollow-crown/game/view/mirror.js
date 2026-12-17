@@ -1,7 +1,7 @@
 // Sim world -> view world (package GI). The scene view (scene.js) reads a struct of arrays with the
 // stand-in world's field names. The mirror copies the engine/sim world into that shape once per tick,
 // at the same index (sim id & 4095), so a unit keeps its animator from tick to tick.
-// createMirror(ctx, { team }) -> { f, count, cap, tick, sync(), idOf(i), each(fn), log(since) }
+// createMirror(ctx, { team, player }) -> { f, count, cap, tick, sync(), idOf(i), each(fn), log(since) }
 // - kind: the view kind ('hero', 'creep', 'monster', 'boss', 'structure', 'summon'), anim: the pose-table
 //   unit and model: the recipe id (both null when there is none), vision: tiles.
 // - Units the player's team cannot see (fog of war) are not alive in the mirror, so the view skips
@@ -23,6 +23,7 @@
 //   the target's max HP), hero (bits: 1 source is a hero, 2 target is a hero) }. A killed unit with a
 //   corpse slot reports the corpse index as tgt.
 // No allocation per tick after the first: every array is made at the world capacity.
+import { canLastHit } from '../rules/auto-attack.js';
 import { MASK, FLAG, canSee } from '../../engine/sim/index.js';
 import { CONFIG } from '../../engine/core/index.js';
 import { HEROES } from '../content/heroes.js';
@@ -63,6 +64,7 @@ export function createMirror(ctx, opts = {}) {
     model: new Array(cap).fill(null), rig: new Uint8Array(cap), light: new Uint8Array(cap), gen: new Uint32Array(cap),
     atkEvery: new Float32Array(cap), atkPoint: new Float32Array(cap), atkT: new Float32Array(cap), atkSeq: new Uint32Array(cap),
     tgt: new Int32Array(cap).fill(-1), vision: new Float32Array(cap), seen: new Uint8Array(cap), simId: new Int32Array(cap).fill(-1),
+    lastHit: new Uint8Array(cap),
     mana: new Float32Array(cap), manaMax: new Float32Array(cap),
     castSeq: new Uint32Array(cap), castT: new Float32Array(cap), castPoint: new Float32Array(cap), castSlot: new Int8Array(cap), castAb: new Array(cap).fill(null),
     blinkSeq: new Uint32Array(cap), hurtSeq: new Uint32Array(cap), stun: new Uint8Array(cap), chan: new Uint8Array(cap), wind: new Uint8Array(cap),
@@ -151,6 +153,7 @@ export function createMirror(ctx, opts = {}) {
     // Copy the sim world. Call after each sim tick (and once after setup).
     sync() {
       const live = w.live, n = w.count;
+      const self = opts.player !== undefined && w.alive(opts.player) ? w.idx(opts.player) : -1;
       let hi = 0;
       f.alive.fill(0, 0, Math.min(count, simCap));
       for (let k = 0; k < n; k++) {
@@ -181,6 +184,7 @@ export function createMirror(ctx, opts = {}) {
         f.win[i] = winner >= 0 && sf.team[i] === winner && (mask & MASK.HERO) ? 1 : 0;
         const see = !sf.dead[i] && (sf.team[i] === team || (mask & (MASK.STRUCTURE | MASK.FOUNTAIN | MASK.SHOP)) !== 0 || canSee(ctx, team, id));
         f.seen[i] = see ? 1 : 0;
+        f.lastHit[i] = see && self >= 0 && sf.team[self] === team && canLastHit(w, self, i) ? 1 : 0;
         f.alive[i] = see ? 1 : 0;
         if (i + 1 > hi) hi = i + 1;
       }

@@ -587,3 +587,16 @@ The records above are the original design and iteration log. See `games/hollow-c
 - [x] Give paths, foliage and water their own silhouettes. Compare captures and test camera stability.
 - [x] Check selection, controls, cancellation, shopping, and rotation on phone-sized viewports.
 - [x] Check the updated artwork and launch the game from a local arcade cabinet at three viewport widths.
+
+## Battlefield graphics
+
+- [x] Improve the river, crossing and field lighting in the live renderer.
+- [x] Compare matched camera views, verify visibility, pan stability and unit readability, and exercise browser play at desktop and mobile sizes.
+- [x] Refine the fighter and objective models and show matched graphics samples from the renderer.
+
+## Gameplay audit
+
+- [x] Record match baselines and inspect the player journey from practice to replay.
+- [x] Protect player orders, explain last hits and check channel behaviour.
+- [x] Correct ability interactions and bot decisions with focused regressions.
+- [x] Verify balance and pacing in seeded matches, test desktop and touch play and document the limits.

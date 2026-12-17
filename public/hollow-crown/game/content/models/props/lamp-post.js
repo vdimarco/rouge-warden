@@ -1,16 +1,26 @@
-// Iron lane lantern. A gold finial and a narrow brass collar catch sunlight.
-// A darker hood and cup frame the warm glass. The level light sits at y 1.5.
+// A six-sided lane lantern. The iron foot flares over the road, then tapers
+// to the brass collar. The glass has a short hot band inside the amber panes.
 import { PROP_PALETTE } from './_palette.js';
+
 export default {
   id: 'lamp-post', kind: 'prop', displayHeight: 2.15, materials: { iron: 'metal', glass: 'glass', stone: 'stone' }, palette: PROP_PALETTE,
   parts: [
-    { name: 'foot', op: 'box', size: [0.4, 0.2, 0.4], at: [0, 0.1, 0], material: 'stone', color: '#48464c' },
-    { name: 'post', op: 'cylinder', r: 0.06, h: 1.4, seg: 5, at: [0, 0.9, 0], material: 'iron', color: '#232e43' },
-    { name: 'finial', op: 'cone', r: 0.19, h: 0.31, seg: 4, at: [0, 2.15, 0], material: 'iron', color: '#ffd27a' },
-    { name: 'band', op: 'box', size: [0.17, 0.14, 0.17], at: [0, 1.42, 0], material: 'iron', color: '#e8a15a' },
-    { name: 'cup', op: 'box', size: [0.41, 0.10, 0.41], at: [0, 1.6, 0], material: 'iron', color: '#232e43' },
-    { name: 'wick', op: 'box', size: [0.2, 0.06, 0.2], at: [0, 1.67, 0], material: 'glass', color: '#9c4a2f', emissive: 0.5 },
-    { name: 'core', op: 'box', size: [0.27, 0.30, 0.27], at: [0, 1.8, 0], material: 'glass', color: '#fff1c9', emissive: 1 },
-    { name: 'cap', op: 'box', size: [0.4, 0.07, 0.4], at: [0, 1.97, 0], material: 'iron', color: '#6a4a30' },
+    { name: 'foot', op: 'cylinder', r: 0.33, r2: 0.24, h: 0.20, seg: 4, at: [0, 0.10, 0], material: 'stone', color: '#48464c' },
+    { name: 'post', op: 'lathe', seg: 5, cap: false, profile: [
+      [0.18, 0.19], [0.13, 0.39], [0.085, 0.45], [0.075, 1.32], [0.13, 1.44], [0.13, 1.5],
+    ], material: 'iron', color: '#232e43', bands: [
+      { y: [0.39, 0.45], color: '#c8703f' },
+      { y: [1.32, 1.44], color: '#9c4a2f' },
+    ] },
+    { name: 'lantern', op: 'lathe', seg: 6, smooth: false, profile: [
+      [0.12, 1.49], [0.26, 1.57], [0.17, 1.65], [0.17, 1.80], [0.18, 1.96],
+      [0.24, 2.00], [0.24, 2.07], [0.08, 2.19], [0, 2.305],
+    ], material: 'iron', color: '#232e43', bands: [
+      { y: [1.57, 1.65], color: '#6a4a30' },
+      { y: [1.65, 1.80], material: 'glass', color: '#fff1c9', emissive: 1 },
+      { y: [1.80, 1.96], material: 'glass', color: '#c8703f', emissive: 0.85 },
+      { y: [1.96, 2.00], color: '#6a4a30' },
+      { y: [2.19, 2.305], color: '#c8703f' },
+    ] },
   ],
 };

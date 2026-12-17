@@ -117,6 +117,9 @@ layout(location = 1) out vec4 oNrm;
 
 // Short, offset leaf marks gathered into broad drifts.
 const float MARKS_X = 5.0, MARK_H = 5.0, MARK_SLOPE = -0.16;
+// One texel per base pixel on Low and the classic grid. Thin cuts, single
+// blades and the brightest leaf tips alias here, so draw broader groups.
+bool coarseGrid() { return uPix.x <= 1.0; }
 // Ground blend: noise lattice (tiles a noise texel), smooth warp and blade jitter (in cells).
 const float BLEND_NOISE = 0.8, BLEND_WARP = 0.40, BLEND_JIT = 0.11, BLEND_SEED = 97.0;
 // One integer hash per mark gives its three random values (cheaper than three hashes in software GL).
@@ -155,19 +158,25 @@ uvec4 groundBlend(vec2 q, uvec4 own) {
 // world space so a single slab always keeps its seam, top and broken lip.
 vec3 pave(vec2 p, vec3 stone, vec3 dark, vec3 light, float wear, bool clay) {
   vec2 q = p * (clay ? vec2(0.96, 1.72) : vec2(0.82, 1.44));
+  q.y += (wear - 0.5) * 0.10;
   float row = floor(q.y);
   vec3 joint = markRand(vec2(row, 17.0), 83.0);
   q.x = q.x * (0.84 + joint.x * 0.32) + joint.y;
   vec3 block = markRand(floor(q), 61.0);
   vec2 uv = fract(q);
   vec2 d = min(uv, 1.0 - uv) * vec2(1.7, 1.0);
-  float e = min(min(d.x, d.y), (d.x + d.y - 0.12 * block.z) * 0.7);
-  float notch = min(0.1, wear * wear * 0.12);
-  vec3 bed = block.x < 0.18 ? mix(stone, dark, 0.6) : block.x > 0.76 ? mix(stone, light, 0.5) : stone;
-  if (e < 0.038 + notch) return dark;
-  if (uv.y < 0.135 + notch && uv.x < 0.32 + block.y * 0.54 && wear < 0.68) return light;
-  if (e < 0.10 && (uv.x > 0.9 || uv.y > 0.9)) return mix(dark, bed, 0.4);
-  return bed;
+  // A broken corner or a wedge knocked out of one long edge. Carry the
+  // bevel around the break so the pale facet has a dark joint beneath it.
+  float corner = (d.x + d.y - 0.05 - 0.16 * block.z) * 0.7;
+  float chip = (block.z < 0.5 ? uv.y : 1.0 - uv.y)
+             + 1.9 * abs(uv.x - (0.19 + 0.62 * block.y)) - 0.21 * block.x;
+  float e = min(min(d.x, d.y), min(corner, chip)) - wear * wear * 0.075;
+  if (e < 0.04) return dark;
+  if (e < 0.095 && (uv.y > 0.77 || uv.x > 0.89)) return mix(dark, stone, 0.36);
+  if (!coarseGrid() && e < 0.13 && uv.y < 0.25 + 0.32 * block.z
+      && (chip < 0.18 || uv.x < 0.23 + 0.6 * block.y) && wear < 0.73) return light;
+  float tone = block.x + (0.5 - wear) * 0.36;
+  return tone < 0.23 ? mix(stone, dark, 0.56) : tone > 0.82 ? mix(stone, light, 0.42) : stone;
 }
 
 // Brass diamonds in Emberhold, opal petals around the Bloomstone.
@@ -197,6 +206,7 @@ vec3 plaza(vec2 v, vec3 stone, bool bloom) {
 vec3 meadow(vec3 dark, vec3 mid, vec3 bright, vec3 rnd, vec2 patchNoise, vec2 stroke) {
   float field = patchNoise.y + (patchNoise.x - 0.5) * 0.36 + (rnd.z - 0.5) * 0.095;
   vec3 turf = field > 0.65 ? dark : field > 0.48 ? mix(dark, mid, 0.32) : mid;
+  if (coarseGrid()) return patchNoise.x < 0.21 ? mix(mid, bright, 0.48) : turf;
   if (patchNoise.x < 0.34 && rnd.x > 0.38)
     return mix(mid, bright, rnd.y < 0.17 ? 0.88 : 0.33);
   if (rnd.y < 0.14 && patchNoise.x > 0.55 && stroke.y > 0.27 + abs(stroke.x - 0.5))
@@ -206,21 +216,44 @@ vec3 meadow(vec3 dark, vec3 mid, vec3 bright, vec3 rnd, vec2 patchNoise, vec2 st
   return turf;
 }
 
-// Little drifts of three buttercups. Use the same world-space mark at
-// both pixel scales. The stalk and downturned petals meet in one dark leaf.
+// Packed earth with little outcrops of slate. The long facets sit on a
+// shared contact shadow so they read as clusters even on the coarse grid.
+vec3 trail(vec2 p, vec3 dark, vec3 mid, vec3 light, float tint) {
+  vec3 soil = tint < 0.26 ? mix(mid, light, 0.68) : tint > 0.64 ? dark
+            : tint > 0.46 ? mix(mid, dark, 0.50) : mid;
+  vec2 q = p * vec2(0.83, 0.9);
+  q.x += 0.37 * q.y;
+  vec3 r = markRand(floor(q), 142.0);
+  if (r.x < 0.60) return soil;
+  vec2 d = fract(q) - 0.5 + (r.yz - 0.5) * 0.36;
+  if (r.y < 0.5) d.x = -d.x;
+  d.y += (r.z - 0.5) * 0.94 * d.x;
+  float facet = min(abs(d.x) + 1.2 * abs(d.y),
+                    1.6 * abs(d.x - 0.17) + 1.8 * abs(d.y - 0.13));
+  float radius = 0.12 + 0.11 * r.z;
+  if (facet < radius - 0.06) return d.y < 0.0 ? vec3(0.49, 0.39, 0.33) : mix(dark, mid, 0.36);
+  if (facet < radius) return dark * 0.78;
+  return soil;
+}
+
+// Little drifts of buttercups and paired leaves on the same world grid.
 vec3 buttercups(vec2 p, vec3 turf) {
   vec2 q = p * 0.78;
   vec3 r = markRand(floor(q), 131.0);
-  if (r.x < 0.76) return turf;
+  if (r.x < (coarseGrid() ? 0.80 : 0.47)) return turf;
   vec2 d = fract(q) - 0.5 + (r.yz - 0.5) * 0.38;
   if (r.y > 0.5) d.x = -d.x;
+  // A pair of pointed leaves with a shaded underside, even where the
+  // flowers are absent. The two tips reach slightly different heights.
+  float leaf = abs(d.x) + 2.3 * abs(d.y + abs(d.x) * 0.94 - 0.12 + d.x * 0.17);
+  if (leaf < 0.22) turf = d.y > 0.028 ? vec3(0.08, 0.19, 0.16) : vec3(0.36, 0.55, 0.25);
+  if (r.x < 0.80) return turf;
   vec2 a = d - vec2(0.02, -0.105);
   vec2 b = d - vec2(-0.15, 0.06);
   vec2 c = d - vec2(0.16, 0.10);
   float petal = min(dot(a, a), min(dot(b, b) * 1.25, dot(c, c) * 1.5));
-  if (petal < 0.0035) return vec3(0.91, 0.61, 0.25);
-  if (petal < 0.007) return vec3(0.64, 0.33, 0.17);
-  if (abs(d.x) + abs(d.y - 0.13) * 1.2 < 0.20) return vec3(0.08, 0.19, 0.16);
+  if (petal < 0.0045) return vec3(0.91, 0.61, 0.25);
+  if (petal < 0.008) return vec3(0.64, 0.33, 0.17);
   return turf;
 }
 
@@ -239,8 +272,11 @@ void main() {
     float seed = float(matb & 31u);
     // Ground blend: not on emissive ground (lava keeps its own cells) nor off the ground map (the apron).
     vec2 q = vWorld.xz * uGroundGrid.x;
+    float grit = vNoise.x;
     if (uGroundGrid.w > 0.5 && vCol.a < 0.01 && q.x >= 0.0 && q.y >= 0.0 && q.x < uGroundGrid.y && q.y < uGroundGrid.z) {
-      vec2 warp = (texture(uGroundNoise, vWorld.xz / (BLEND_NOISE * 64.0)).rg - 0.5) * 2.0 * BLEND_WARP;
+      vec2 grain = texture(uGroundNoise, vWorld.xz / (BLEND_NOISE * 64.0)).rg;
+      grit = grain.r;
+      vec2 warp = (grain - 0.5) * 2.0 * BLEND_WARP;
       warp += (markRand(g, BLEND_SEED).xy - 0.5) * 2.0 * BLEND_JIT;
       uvec4 own = uvec4(pat & 255u, (pat >> 8) & 255u, pat >> 16, matb & 31u);
       uvec4 k = groundBlend(q + warp, own);
@@ -266,6 +302,10 @@ void main() {
       vec3 stone = pave(v, vec3(0.21, 0.17, 0.32), vec3(0.15, 0.11, 0.22), vec3(0.39, 0.35, 0.56), vNoise.x, false);
       col = plaza(v, stone, true);
       matb = matb & ~31u;
+    } else if (mat == 14u && mid.r > mid.g) {
+      // Reuse the material blend noise to break up the terrain triangles.
+      float tint = dot(vNoise, vec2(0.21, 0.37)) + grit * 0.42 + (rnd.y - 0.5) * 0.11;
+      col = trail(vWorld.xz, dark, mid, high, tint);
     } else {
       col = meadow(dark, mid, high, rnd, vNoise, fract(mark));
       if (mid.g > mid.r && mid.g > mid.b && vNoise.y < 0.66)
@@ -277,11 +317,11 @@ void main() {
     // pixels and breaks at a different height on each row of branches.
     vec2 q = vec2(vWorld.x + 0.38 * vWorld.z, vWorld.z - 0.64 * vWorld.y);
     vec3 cl = markRand(floor(q * vec2(2.1, 2.7)), 71.0);
-    vec3 tuft = markRand(floor(q * vec2(5.5, 8.5)), 5.0);
+    vec3 tuft = markRand(floor(q * (coarseGrid() ? vec2(3.0, 4.0) : vec2(5.5, 8.5))), 5.0);
     float leaf = cl.x * 0.58 + tuft.y * 0.42;
     if (leaf > 0.62 && n.y > 0.36) col *= vec3(1.26, 1.29, 1.0);
     if (leaf < 0.25) col *= vec3(0.79, 0.81, 0.86);
-    if (leaf > 0.78 && n.y > 0.53) col = col.r > col.g ? vec3(1.0, 0.76, 0.31) : vec3(0.48, 0.67, 0.31);
+    if (!coarseGrid() && leaf > 0.78 && n.y > 0.53) col = col.r > col.g ? vec3(1.0, 0.76, 0.31) : vec3(0.48, 0.67, 0.31);
   }
   // Let the impact light lift a fighter without wiping out the pigment
   // that distinguishes a scarf, a cloak and a helmet during the flash.

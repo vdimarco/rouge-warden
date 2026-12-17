@@ -124,6 +124,12 @@ export function createTouchControls(layout, opts = {}) {
     return cmd;
   }
 
+  function attackCmd(h, tick) {
+    const cmd = { type: 'attack', auto: true, tick, src: 'touch' };
+    if (tick - h.tick0 >= HOLD_TICKS) cmd.hero = true;
+    return cmd;
+  }
+
   const look = (x, y, tick) => ({ type: 'look', u: Math.max(0, Math.min(1, (x - L.minimap.x) / L.minimap.w)), v: Math.max(0, Math.min(1, (y - L.minimap.y) / L.minimap.h)), tick, src: 'touch' });
 
   return {
@@ -193,7 +199,10 @@ export function createTouchControls(layout, opts = {}) {
           } else if (h.role === 'ability') {
             if (h.dragged && inRect(L.cancel, h.x, h.y)) out.push({ type: 'cancel', slot: h.slot, tick, src: 'touch' });
             else out.push(castCmd(h, tick));
-          } else if (h.role === 'attack') { if (!h.locked) out.push({ type: 'attack', auto: true, tick, src: 'touch' }); }
+          } else if (h.role === 'attack') {
+            // Release can be the first frame on or past the hold threshold.
+            if (!h.locked) out.push(attackCmd(h, tick));
+          }
           else if (h.role === 'level' && h.level && inRect(h.level, h.x, h.y)) out.push({ type: 'levelUp', slot: h.level.slot, tick, src: 'touch' });
           else if (h.role === 'item' && h.info) out.push({ type: 'itemInfo', slot: h.slot, on: false, tick, src: 'touch' });
           else if (h.role === 'item' && !h.dragged) out.push({ type: 'item', slot: h.slot, auto: true, tick, src: 'touch' });
@@ -210,7 +219,7 @@ export function createTouchControls(layout, opts = {}) {
       for (const h of held.values()) {
         if (h.role === 'stick') stick = h;
         // ITEMS (R7): a finger held still on an item slot shows what it does; letting go then uses nothing.
-        if (h.role === 'attack' && !h.locked && tick - h.tick0 >= HOLD_TICKS) { h.locked = true; out.push({ type: 'attack', auto: true, hero: true, tick, src: 'touch' }); }
+        if (h.role === 'attack' && !h.locked && tick - h.tick0 >= HOLD_TICKS) { h.locked = true; out.push(attackCmd(h, tick)); }
         if (h.role === 'item' && !h.info && !h.dragged && clock() - h.t0 >= LONG_PRESS_MS) { h.info = true; out.push({ type: 'itemInfo', slot: h.slot, on: true, tick, src: 'touch' }); }
         if (h.role === 'ability' && h.dragged) {
           const st = aimState(h);

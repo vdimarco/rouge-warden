@@ -10,8 +10,8 @@
 //  - the leash: the target walking past reach + LEASH from the start, or the hero walking LEASH, drops it;
 //  - nearestEnemy (the attack button) finds the nearest foe, or the nearest enemy hero with heroes: true.
 import assert from 'node:assert/strict';
-import { createWorld, MASK } from '../../public/hollow-crown/engine/sim/world.js';
-import { pickAutoTarget, shouldDrop, nearestEnemy, LEASH } from '../../public/hollow-crown/game/rules/auto-attack.js';
+import { createWorld, MASK, FLAG } from '../../public/hollow-crown/engine/sim/world.js';
+import { canLastHit, pickAutoTarget, shouldDrop, nearestEnemy, LEASH } from '../../public/hollow-crown/game/rules/auto-attack.js';
 
 let passed = 0, failed = 0;
 function check(name, fn) {
@@ -31,6 +31,35 @@ function scene() {
   return { w, me, add, finish, i: me & 4095 };
 }
 const pick = (s, o = {}) => pickAutoTarget(s.w, s.i, { tick: 100, ...o });
+
+check('gold tip prioritises a reachable last hit, after self-defence and before a closer healthy creep', () => {
+  const s = scene(), { w, i } = s, f = w.f;
+  const near = s.add(1, 11, 10, U | MASK.CREEP), low = s.add(1, 12, 10, U | MASK.CREEP);
+  const hero = s.add(1, 12, 11, U | MASK.HERO);
+  s.finish();
+  const j = w.idx(low);
+  f.hp[w.idx(near)] = 200;
+  f.hp[j] = 17.5; f.armorMul[j] = 0.5;
+  assert.ok(canLastHit(w, i, j));
+  assert.equal(pick(s), low);
+  assert.equal(pick(s, { seen: (k) => k !== j }), near);
+  f.atkTarget[w.idx(hero)] = s.me;
+  assert.equal(pick(s), hero);
+  f.dmgDealt[i] = 0.9;
+  assert.ok(!canLastHit(w, i, j));
+  f.dmgDealt[i] = 1; f.dmgTaken[j] = 0.9;
+  assert.ok(!canLastHit(w, i, j));
+  f.dmgTaken[j] = 1; f.x[j] = 12.4;
+  assert.ok(!canLastHit(w, i, j), 'no auto walk slack on the cue');
+  f.x[j] = 12; f.flags[j] = FLAG.INVULN;
+  assert.ok(!canLastHit(w, i, j));
+  f.flags[j] = 0; f.mask[j] |= MASK.SUMMON;
+  assert.ok(!canLastHit(w, i, j));
+  f.mask[j] = U | MASK.CREEP; f.team[j] = 0;
+  assert.ok(!canLastHit(w, i, j));
+  f.team[j] = 1; f.dead[i] = 1;
+  assert.ok(!canLastHit(w, i, j));
+});
 
 check('nothing in reach: no target; a creep in reach: that creep; out of reach: none', () => {
   let s = scene(); s.finish();

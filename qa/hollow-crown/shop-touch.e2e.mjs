@@ -199,24 +199,33 @@ async function main() {
           const rec = (await P.ui()).find((w) => /^shop:rec:[a-z-]+$/.test(w.id || '') && w.kind === 'button');
           if (!rec) break;
           await P.tap(...mid(rec.css));
-          const buy = await P.widget('shop:buy');
+          const pick = rec.id.slice('shop:rec:'.length);
+          let buy = await P.widget('shop:buy'), swapSlot = -1;
           if (!(await P.me()).near) break;
           if (!buy || buy.disabled) {
             // full bag: sell a consumable (shop:inv) so the pick fits; with none, a bag of finished items swaps its
             // cheapest one for a dearer pick it can pay (as bots/shop.js swapCheapest and economy.mjs player do); else stop
             const cons = before.items.findIndex((x) => x && ITEMS[x].kind === 'consumable');
             if (before.items.every(Boolean) && cons >= 0) { await sellAt(before, cons); continue; }
-            const pick = rec && rec.id.slice('shop:rec:'.length);
-            if (before.items.every(Boolean) && pick && ITEMS[pick] && !swapped.has(pick)) {
-              let k = -1;
-              for (let j = 0; j < before.items.length; j++) if (ITEMS[before.items[j]] && (k < 0 || ITEMS[before.items[j]].cost < ITEMS[before.items[k]].cost)) k = j;
-              const back = ITEMS[before.items[k]].cost * 0.5;
-              if (k >= 0 && ITEMS[pick].cost > ITEMS[before.items[k]].cost && before.gold + back >= ITEMS[pick].cost) { swapped.add(pick); await sellAt(before, k); continue; }
+            if (!before.items.every(Boolean) || !ITEMS[pick] || swapped.has(pick)) break;
+            for (let j = 0; j < before.items.length; j++) {
+              if (swapSlot < 0 || ITEMS[before.items[j]].cost < ITEMS[before.items[swapSlot]].cost) swapSlot = j;
             }
-            break;
+            const cost = ITEMS[before.items[swapSlot]].cost;
+            if (ITEMS[pick].cost <= cost || before.gold + cost * 0.5 < ITEMS[pick].cost) break;
+            // Selling a Core item makes it the first recommendation again. The shop keeps
+            // our selection, so let BUY redraw and finish the original purchase directly.
+            await sellAt(before, swapSlot);
+            await P.step();
+            buy = await P.widget('shop:buy');
+            assert(buy && !buy.disabled, `BUY unavailable for ${pick} after selling ${before.items[swapSlot]}`);
           }
           await P.tap(...mid(buy.css)); await P.tap(...mid(buy.css)); // a hurried thumb taps BUY twice
           const after = await P.me();
+          if (swapSlot >= 0) {
+            assert(after.items[swapSlot] === pick, `expected ${pick} in sold slot ${swapSlot}, got ${after.items[swapSlot]}`);
+            swapped.add(pick);
+          }
           if (!after.near) break;
           if (after.gold < before.gold - 1) buys++;
           else {
@@ -233,10 +242,11 @@ async function main() {
       const d = dupList(s.items.filter(Boolean));
       assert(!d.length, 'duplicates: ' + d.join(', ') + '; items ' + s.items.join(','));
       const mmss = (x) => Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0');
-      assert(s.gold <= 1500, `unspent ${s.gold.toFixed(0)}; items ${s.items.join(',')}; last shop visit ${mmss(lastVisit)}, ${recalls} recalls, end ${mmss(ended >= 0 ? ended : lastT)}`);
+      const upgrades = [...swapped].join(', ') || 'none';
+      assert(s.gold <= 1500, `upgrades ${upgrades}; unspent ${s.gold.toFixed(0)}; items ${s.items.join(',')}; last shop visit ${mmss(lastVisit)}, ${recalls} recalls, end ${mmss(ended >= 0 ? ended : lastT)}`);
       assert(!P.errors.length, P.errors.slice(0, 2).join(' | '));
       const lvl = await P.page.evaluate(() => { const m = window.__hcApp.match; return m.rules.heroInfo(m.player.id).level; });
-      return `items ${s.items.filter(Boolean).join(', ')}; unspent ${s.gold.toFixed(0)} (earned ${s.earned.toFixed(0)}, level ${lvl}); ${buys} buys, ${sells} sells (${sold.join(', ') || 'none'}) in ${visits} shop visits, ${recalls} recalls to shop; ${ended >= 0 ? 'match ended at ' + Math.floor(ended / 60) + ':' + String(ended % 60).padStart(2, '0') : 'match ran ' + MINUTES + ' min'}`;
+      return `items ${s.items.filter(Boolean).join(', ')}; unspent ${s.gold.toFixed(0)} (earned ${s.earned.toFixed(0)}, level ${lvl}); ${buys} buys, ${sells} sells (${sold.join(', ') || 'none'}) in ${visits} shop visits, upgrades ${upgrades}, ${recalls} recalls to shop; ${ended >= 0 ? 'match ended at ' + Math.floor(ended / 60) + ':' + String(ended % 60).padStart(2, '0') : 'match ran ' + MINUTES + ' min'}`;
     });
     await P.ctx.close();
   }

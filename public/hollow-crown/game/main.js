@@ -20,7 +20,7 @@ import { createDebug, DEBUG_KEYS } from '../engine/debug/index.js';
 import { loadPoseTables, mergeTables } from '../engine/anim/index.js';
 import { parseLevel } from '../engine/level/index.js';
 import { buildRecipe } from '../engine/mesh/index.js';
-import { visionDiscs, canCast, ORDER, targetable } from '../engine/sim/index.js';
+import { visionDiscs, canCast, cooldownLeft, ORDER, targetable } from '../engine/sim/index.js';
 import { pickAutoTarget, shouldDrop, nearestEnemy } from './rules/auto-attack.js';
 import { standSpot, structureBodies, routeAround } from '../engine/nav/index.js';
 import { createSceneView, createStandinWorld, createGameCamera, createSelection, SCENES, SCENE_NAMES } from './view/index.js';
@@ -615,6 +615,7 @@ export function boot(canvas, opts = {}) {
     if (!st.mapReady) throw new Error('the map is not loaded yet');
     endMatchView();
     st.autoAtk = null;
+    st.pendingSpell = null;
     const side = p.side === 'veilwood' ? 'veilwood' : p.side === 'emberhold' ? 'emberhold' : (HEROES[p.hero] && HEROES[p.hero].faction) || 'emberhold';
     const m = createMatch({
       level: JSON.parse(levelJson), seed: p.seed ?? o.seed, side, hero: p.hero, difficulty: p.difficulty || 'normal', size: p.size || 3, playerBot: !!p.bot,
@@ -623,7 +624,7 @@ export function boot(canvas, opts = {}) {
       ...(p.draft && p.draft.picks ? { picks: p.draft.picks, bans: p.draft.bans || [] } : p.bans && p.bans.length ? { bans: p.bans } : {}),
     });
     if (p.draft) rememberDraft(null); // the draft went in by hand; do not leave it for the next match
-    const mirror = createMirror(m.ctx, { team: m.player.team });
+    const mirror = createMirror(m.ctx, { team: m.player.team, player: m.player.id });
     st.match = m; st.mirror = mirror; st.result = null; st.overlay = null; st.weatherCycle = -1;
     st.firstBlood = false; st.crownFall = null; st.ending = null;
     st.matchParams = { side, hero: m.player.heroId, difficulty: m.difficulty, size: m.size, allies: p.allies || 'normal', mode: isMode(p) }; // R6 P6E: mode
@@ -780,7 +781,17 @@ export function boot(canvas, opts = {}) {
       // A winner set outside a sim step (surrender) starts the ending too; before P3A the match froze.
       else if (m.winner() >= 0) { if (!st.result) startEnding(); }
       else {
-        autoAttackStep(m);
+        const pending = st.pendingSpell;
+        if (pending) {
+          const me = m.player.id;
+          if (m.ctx.world.f.dead[m.ctx.world.idx(me)] || m.ctx.tick > pending.until) st.pendingSpell = null;
+          else if (cooldownLeft(m.ctx, me, pending.cast.slot) === 0) {
+            // Recheck the actual cost, target and status on release, exactly as for a fresh press.
+            st.pendingSpell = null;
+            command(pending.cast);
+          }
+        }
+        if (!st.pendingSpell) autoAttackStep(m);
         if (m.step()) {
           st.mirror.sync();
           st.simTime += CONFIG.dt;
@@ -797,6 +808,9 @@ export function boot(canvas, opts = {}) {
   // ---------- commands ----------
   // A player order from input (or __hc.command), turned into a sim order for the player's hero or a
   // client action. Returns the command with `did`: what it changed (checks read it).
+  const SPELL_BUFFER = 6; // ticks, 200 ms at 30 Hz
+  const interruptsSpell = new Set(['move', 'attackMove', 'tap', 'attack', 'follow', 'stop', 'hold', 'cast',
+    'arm', 'item', 'recall', 'waystone', 'shop', 'pause', 'cancel']);
   function command(c) {
     c = { tick: st.tick, ...c };
     const m = st.match && st.mode !== 'scene' && flow.screen === 'match' ? st.match : null;
@@ -805,9 +819,18 @@ export function boot(canvas, opts = {}) {
     // A held stick sends a move every frame. Let an explicit attack or cast
     // reach its hit frame before resuming, even if the stick is released.
     if (m && (c.src === 'touch' || c.src === 'pad') && ((c.type === 'move' && c.dir) || c.type === 'stop')) {
+      const pending = st.pendingSpell;
+      if (c.type === 'move' && pending?.cast.src === c.src) {
+        // Both controls report the held stick straight after the cast. Ignore repeats
+        // within about 11 degrees of that heading, but let a deliberate turn replace it.
+        if (st.stickActionAt === st.tick && !pending.stick) pending.stick = c.dir;
+        const d = pending.stick;
+        if (d && d[0] * c.dir[0] + d[1] * c.dir[1] >= 0.98) return c;
+      }
       const w = m.ctx.world, i = w.idx(me), f = w.f;
       if (st.stickActionAt === st.tick || f.castPhase[i] === 1 || f.castPhase[i] === 3 || (f.atkWind[i] >= 0 && !st.autoAtk)) return c;
     }
+    if (st.pendingSpell && interruptsSpell.has(c.type)) st.pendingSpell = null;
     let did = null;
     switch (c.type) {
       case 'pan': camera.setFollowing(false); camera.pan(c.dx || 0, c.dz || 0); did = 'camera'; break;
@@ -899,6 +922,18 @@ export function boot(canvas, opts = {}) {
         if (m) { did = { unit: me, type: c.type }; m.queue(did); }
         break;
       case 'cast':
+        // Retain one confirmed press just before recharge. Lock the sim id so a
+        // recycled view slot can never redirect the cast. Shift queues stay explicit.
+        if (m && !c.queue && canCast(m.ctx, me, c.slot) === 'cooldown') {
+          const left = cooldownLeft(m.ctx, me, c.slot);
+          if (left <= SPELL_BUFFER) {
+            const cast = { ...c, simTarget: c.simTarget ?? simTarget(c.target) };
+            delete cast.tick;
+            st.pendingSpell = { cast, until: m.ctx.tick + SPELL_BUFFER };
+            did = { unit: me, type: 'cast', slot: c.slot, buffered: true };
+            break;
+          }
+        }
         // A touch tap on an ability (no drag) carries no point (R5 P5D fix): aim it here at the nearest seen
         // foe in reach (heroes first), or the most hurt ally hero for an ally spell. Before, a tap on a point
         // or unit spell sent a cast at no point, which did nothing.
@@ -1048,6 +1083,13 @@ export function boot(canvas, opts = {}) {
     const w = m.ctx.world, f = w.f, me = m.player.id;
     const a = st.autoAtk;
     if (!autoAttackOn() || !w.alive(me) || f.dead[w.idx(me)]) { st.autoAtk = null; return; }
+    // The sim still shows last tick's order until m.step drains the command queue.
+    // Neither acquisition nor a leash stop may replace the player's next order.
+    for (const order of m.ctx.commands) {
+      if (order.unit === me) { st.autoAtk = null; return; }
+    }
+    // A Waystone or Recall can be channeling even while the sim reports ORDER.none.
+    if (m.rules.recallLeft(me) > 0 || m.rules.waystoneLeft(me) > 0) { st.autoAtk = null; return; }
     const i = w.idx(me);
     autoOpts.tick = m.ctx.tick;
     if (a) {
@@ -1068,7 +1110,7 @@ export function boot(canvas, opts = {}) {
     const w = m.ctx.world;
     if (!w.alive(me)) return null;
     const i = w.idx(me);
-    st.autoAtk = null;
+    // Only a successful order supersedes auto attack. A failed lock must leave the leash intact.
     const t = nearestEnemy(w, i, ATTACK_SEEK, { seen: seenBy, heroes: heroLock });
     if (t < 0) {
       events.push({ tick: st.tick, type: 'castFailed', reason: 'none-near', src: 'attack' });
@@ -2061,7 +2103,7 @@ export function boot(canvas, opts = {}) {
     if (st.mode === 'scene') { for (const c of actions.update({ tick: st.tick, dt: frameDt })) command(c); return; }
     if (st.match && flow.screen === 'match') {
       const shop = st.overlay === 'shop';
-      for (const c of actions.update({ tick: st.tick, dt: frameDt })) {
+      for (const c of actions.update({ tick: st.tick, dt: frameDt, shop })) {
         // Mouse world orders over the HUD or under the open shop are the HUD's, not the world's.
         const px = c.px ?? input.mouse.x, py = c.py ?? input.mouse.y;
         // A mouse cast or item aimed over the HUD is dropped too (P3A fix): its aim stays armed.
@@ -2078,7 +2120,7 @@ export function boot(canvas, opts = {}) {
           if (mp) command({ type: c.type === 'attackMove' ? 'attackMove' : 'move', x: mp[0], z: mp[1], queue: c.queue, src: 'minimap' });
           continue;
         }
-        if (shop && c.type !== 'shop' && c.type !== 'cancel' && c.type !== 'pause' && c.type !== 'scoreboard') continue;
+        if (shop && c.type !== 'shop' && c.type !== 'cancel' && c.type !== 'pause' && c.type !== 'scoreboard' && !(c.type === 'ranges' && !c.on)) continue;
         command(c);
       }
       if (st.touch && st.overlay === 'shop') {

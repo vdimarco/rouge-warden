@@ -278,6 +278,48 @@ async function play(browser, S) {
     return 'recall order';
   });
 
+  await check(`${tag}: auto attack yields to a channel, a fresh stick move and a move away from a fleeing target`, async () => {
+    // Put the hero by an allied Watch and sync the nearby creep into vision before the next auto check.
+    await page.evaluate(() => {
+      const a = window.__hcApp, m = a.match, me = m.player.id, w = m.ctx.world, f = w.f, i = w.idx(me);
+      const tower = m.rules.structures.find((s) => s.team === m.player.team && s.type === 'watch');
+      m.rules.cancelRecall(me);
+      m.queue({ type: 'stop', unit: me });
+      f.x[i] = f.px[i] = tower.x + 2.5; f.z[i] = f.pz[i] = tower.z;
+      window.__hc.step(3 - a.st.tick % 3);
+    });
+    const target = await spawnCreep(1.4);
+    const channel = await page.evaluate(() => {
+      const h = window.__hc, a = window.__hcApp, m = a.match;
+      const started = h.command({ type: 'waystone' }).did;
+      h.step(4);
+      const left = m.rules.waystoneLeft(m.player.id);
+      m.rules.cancelWaystone(m.player.id);
+      return { started, left, auto: a.st.autoAtk };
+    });
+    assert(channel.started.ok && channel.left > 0 && !channel.auto, 'waystone ' + JSON.stringify(channel));
+    const tl = await page.evaluate(() => window.__hcApp.st.tl);
+    const [x, y] = mid(tl.stickZone);
+    // Move the stick on a tick divisible by 3; the old auto attack overwrote the move in the same batch.
+    await down(1, x, y); await move(1, x + 35, y);
+    const walking = await hero();
+    assert(walking.order === 1, 'move overwritten: ' + JSON.stringify(walking));
+    await up(1); await tick(3);
+    assert((await hero()).ordTarget === target, 'no auto target after releasing the stick');
+    const lock = await page.evaluate(() => {
+      const result = window.__hc.command({ type: 'attack', auto: true, hero: true, src: 'touch' });
+      return { failed: result.did?.ok === false, tracked: window.__hcApp.st.autoAtk?.target };
+    });
+    assert(lock.failed && lock.tracked === target, 'a failed hero lock lost the leash: ' + JSON.stringify(lock));
+    await page.evaluate((id) => {
+      const a = window.__hcApp, w = a.match.ctx.world, j = w.idx(id);
+      w.f.x[j] += 10;
+      window.__hc.command({ type: 'move', x: 48, z: 48, src: 'touch' });
+    }, target);
+    await tick();
+    assert((await hero()).order === 1, 'the auto leash stop replaced a manual move');
+  });
+
   await check(`${tag}: no page errors`, async () => { assert(!errors.length, errors.slice(0, 3).join(' | ')); });
   await ctx.close();
 }

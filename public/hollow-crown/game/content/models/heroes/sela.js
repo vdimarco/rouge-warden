@@ -35,10 +35,16 @@ export default {
     { name: 'torso', op: 'lathe', seg: 10, profile: [[0, 0.6], [0.135, 0.62], [0.125, 0.82], [0.155, 1.0], [0.1, 1.07], [0, 1.08]], bone: 'chest', material: 'cloth', color: CRIMSON },
     { name: 'shirt', op: 'extrude', shape: [[-0.04, 0.12], [-0.05, -0.12], [0.05, -0.12], [0.04, 0.12]], depth: 0.02, at: [0, 0.86, 0.13], bone: 'chest', material: 'cloth', color: CLOTH },
     { name: 'belt', op: 'cylinder', r: 0.135, h: 0.035, seg: 8, at: [0, 0.7, 0], bone: 'chest', material: 'cloth', color: BLACK },
-    { name: 'scarf', op: 'torus', R: 0.085, r: 0.045, seg: 10, seg2: 5, at: [0, 1.08, 0.01], bone: 'neck', material: 'cloth', color: CREAM },
+    // A rolled hood and a split back to the coat, visible from the
+    // overhead camera when the lamplighter is walking up the lane.
+    { name: 'hood', op: 'lathe', seg: 10, profile: [[0, -0.19], [0.13, -0.1], [0.175, 0.01], [0.14, 0.065], [0.095, 0.04], [0, -0.02]],
+      at: [0, 1.02, -0.078], bone: 'chest', material: 'cloth', color: CRIMSON_D, bands: [{ y: [0.035, 0.065], color: CRIMSON }] },
+    { name: 'scarf', op: 'torus', R: 0.099, r: 0.051, seg: 10, seg2: 5, at: [0, 1.08, 0.01], bone: 'neck', material: 'cloth', color: CREAM },
     { name: 'scarfEnd', op: 'roundBox', size: [0.07, 0.12, 0.04], r: 0.02, seg: 1, at: [0.03, 0.99, 0.12], rot: [10, 0, -8], bone: 'neck', material: 'cloth', color: CREAM },
     // long coat skirt: the back bell flares at the hem; the front flaps open over the trousers
     { name: 'coatBack', op: 'lathe', seg: 10, profile: [[0, 0.66], [0.14, 0.66], [0.17, 0.5], [0.21, 0.33], [0, 0.33]], bone: 'coatB', material: 'cloth', color: CRIMSON, bands: [{ y: [0.33, 0.36], color: CRIMSON_D }] },
+    { name: 'tailL', op: 'extrude', shape: [[0.01, 0.17], [0.032, -0.18], [0.195, -0.15], [0.11, 0.17]], depth: 0.045, at: [0, 0.49, -0.185],
+      rot: [24, 0, 0], bone: 'coatB', mirror: 'tailR:coatB', material: 'cloth', color: CRIMSON_D },
     { name: 'flapL', op: 'extrude', shape: [[0.02, 0.17], [0.03, -0.16], [0.17, -0.16], [0.13, 0.17]], depth: 0.025, at: [0, 0.49, 0.14], rot: [-8, 0, 0], bone: 'coatF', mirror: 'flapR:coatF', material: 'cloth', color: CRIMSON },
     // head: pale face, grey hair to the jaw
     { name: 'head', op: 'sphere', r: 0.115, level: 2, scale: [0.95, 1.1, 1], at: [0, 1.29, 0.01], bone: 'head', material: 'skin', color: SKIN },
@@ -46,9 +52,9 @@ export default {
     { name: 'lockL', op: 'roundBox', size: [0.05, 0.16, 0.08], r: 0.02, seg: 1, at: [0.1, 1.22, -0.02], bone: 'head', mirror: 'lockR:head', material: 'hair', color: HAIR },
     { name: 'eyeL', op: 'box', size: [0.025, 0.02, 0.01], at: [0.04, 1.3, 0.115], bone: 'head', mirror: 'eyeR:head', material: 'cloth', color: BLACK },
     // stovepipe hat with a lit candle (the hat bone springs and can fly off)
-    { name: 'brim', op: 'cylinder', r: 0.17, h: 0.03, seg: 12, at: [0, 1.47, 0], bone: 'hat', material: 'cloth', color: BLACK },
-    { name: 'crown', op: 'cylinder', r: 0.105, r2: 0.1, h: 0.34, seg: 10, at: [0, 1.65, 0], bone: 'hat', material: 'cloth', color: BLACK },
-    { name: 'band', op: 'cylinder', r: 0.108, h: 0.04, seg: 10, at: [0, 1.51, 0], bone: 'hat', material: 'cloth', color: TEAL },
+    { name: 'brim', op: 'cylinder', r: 0.196, h: 0.04, seg: 12, at: [0, 1.47, 0], bone: 'hat', material: 'cloth', color: BLACK },
+    { name: 'crown', op: 'cylinder', r: 0.11, r2: 0.124, h: 0.34, seg: 10, at: [0, 1.65, 0], bone: 'hat', material: 'cloth', color: BLACK },
+    { name: 'band', op: 'cylinder', r: 0.128, h: 0.068, seg: 10, at: [0, 1.51, 0], bone: 'hat', material: 'cloth', color: TEAL },
     // R1 fix (critic R1 CR-style 15): the flame is a lit teardrop of about 1.5 x 2.5 px at game size (it
     // was under 1 px and did not show)
     { name: 'candle', op: 'cylinder', r: 0.04, h: 0.1, seg: 6, at: [0, 1.87, 0], bone: 'hat', material: 'wax', color: CREAM },

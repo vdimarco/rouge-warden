@@ -28,6 +28,7 @@ const dl = createDrawList();
 
 const st = { place: params.get('place') || 'crownfall', mood: params.get('mood') || null, isolate: params.has('isolate'), at: null, time: 0, zoom: 1, scene: null, level: null,
   lights: [], drawn: { chunks: 0, props: 0, lights: 0 } };
+const field = paletteSet();
 const PLACE = Object.fromEntries(PLACES.map((p) => [p.id, p]));
 
 async function load() {
@@ -46,7 +47,7 @@ function applyPalette() {
   const pm = st.scene.placeMap;
   let data = pm.data;
   if (st.isolate) data = new Uint8Array(pm.w * pm.h).fill(PLACE_INDEX[st.place] ?? 0);
-  renderer.setPalette({ places: paletteSet(), placeMap: { w: pm.w, h: pm.h, cell: pm.cell, data }, groundMap: st.scene.groundMap });
+  renderer.setPalette({ places: field, placeMap: { w: pm.w, h: pm.h, cell: pm.cell, data }, groundMap: st.scene.groundMap });
 }
 
 // Show a place (or any spot) at a mood. o: { at: [x, z], isolate, zoom }.
@@ -145,7 +146,8 @@ window.__map = {
   moodShot: () => ({ view: MOOD_SHOT.view.slice(), moods: MOOD_SHOT.moods.slice() }),
   show(place, mood, o) { show(place, mood, o); return render(); },
   render: () => render(),
-  palette: (id) => PALETTES[id].colors.slice(),
+  // The frame contains display pigments, not the source paint used for matching.
+  palette: (id) => field[PLACE_INDEX[id]].display.slice(),
   readLowRes: () => read(renderer.readLowRes()),
   readPass: (name) => read(renderer.readPass(name)),
   debug: (flags) => renderer.setDebug(flags || {}),

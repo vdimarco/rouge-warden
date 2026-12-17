@@ -419,11 +419,16 @@ test('Cindermaw: spawns at ECONOMY.boss.first (UNITS HP, armor 8, 25% resist); R
   hit(m, foe, a, 1e6);
   run(m, 2);
   assert.ok(m.f.dead[ai], 'down');
+  const death = m.log.find((e) => e.type === 'heroKilled' && e.unit === a);
+  assert.equal(death.respawnIn, E.boss.wickRevive, 'kill feed has the actual Wick delay');
+  assert.ok(near(m.rules.heroInfo(a).respawnIn, E.boss.wickRevive, 0.1), 'Wick countdown');
   run(m, T(2));
   assert.ok(!m.f.dead[ai], 'revived after 2 s');
   assert.ok(near(m.f.x[ai], x, 0.01) && near(m.f.z[ai], z, 0.01), 'in place');
   assert.ok(near(m.f.hp[ai] / m.f.hpMax[ai], 0.4, 0.01), '40% HP');
   assert.equal(m.rules.heroInfo(a).wick, false, 'used up');
+  assert.equal(statusCount(m.ctx, a, 'night-born'), 1, 'Second Wick restores the trait');
+  assert.equal(statusCount(m.ctx, a, 'regents-ember'), 1, 'team buff still active');
   // respawn after boss.respawn with +10% HP
   const died = m.log.find((e) => e.type === 'bossKilled').tick;
   for (let k = 0; k < T(E.boss.respawn + 1) && !m.rules.state().boss.alive; k++) run(m, 1);

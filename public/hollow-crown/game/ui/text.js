@@ -41,10 +41,10 @@ export const ABILITY_TEXT = {
   'hesper.e': ['Firebreak', 'A spark wall that silences'], 'hesper.r': ['Foundry Floor', 'A wide field that burns'],
   'hesper.trait': ['Slag Skin', 'Armor; her hits slow'],
   'fenna.q': ['Mending Thread', 'Heal an ally over time'], 'fenna.w': ['Snare Silk', 'A line that roots'],
-  'fenna.e': ['Cocoon', 'Cleanse and shield an ally'], 'fenna.r': ['Shroud Weave', 'Heal and guard allies near'],
+  'fenna.e': ['Cocoon', 'Pause and protect, then heal'], 'fenna.r': ['Shroud Weave', 'Heal and guard allies near'],
   'fenna.trait': ['Silk Sense', 'More vision and mana regen'],
   'ossery.q': ['Seed Lob', 'A seed that bursts'], 'ossery.w': ['Burr Field', 'Burrs that prick and slow'],
-  'ossery.e': ['Dig In', 'Root self for range and damage'], 'ossery.r': ['Thornfall', 'Five volleys on a marked area'],
+  'ossery.e': ['Dig In', 'Slow self for range and damage'], 'ossery.r': ['Thornfall', 'Five volleys on a marked area'],
   'ossery.trait': ['Long Stalk', '+1 attack range'],
   // R6 wave 2 (P6A heroes, names from BIBLE 4.12 to 4.17; added at R6 integration).
   'corran.q': ['Toll Strike', 'Wide swing that slows'], 'corran.w': ['Anvil Ward', 'Shield that rings when broken'],
@@ -114,7 +114,7 @@ export const STATUS_TEXT = {
 
 // Loading tips (BIBLE 16 step 4).
 export const TIPS = [
-  'Last hits give gold. Strike when a creep is low.',
+  'Gold bar tip? Strike the creep for a last hit.',
   'Night shrinks vision to 7 tiles. Lamps help.',
   `Cindermaw wakes at ${clock(ECONOMY.boss.first)} in the Cinder Hollow.`,
   `Mirefin guards the Wellstone Ford from ${clock(ECONOMY.mirefin.first)}.`,

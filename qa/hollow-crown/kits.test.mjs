@@ -577,7 +577,10 @@ test('Gorrum R Elder Rising: 1.5x size for 8 / 10 / 12 s, +30% damage, +300 / 45
     assert.ok(hasFlag(a.ctx, a.me, FLAG.SLOW_IMMUNE), 'slow immune');
     applyStatus(a.ctx, a.me, 'slow', tgt, { duration: 2, value: 50 });
     step(a.ctx, 1);
-    assert.ok(F.speed[i] >= 5.4 - 1e-9, 'slows do nothing');
+    assert.ok(near(F.speed[i], 5.4), 'slows do nothing');
+    applyStatus(a.ctx, a.me, 'lisle.drift', a.me);
+    step(a.ctx, 1);
+    assert.ok(near(F.speed[i], 5.4 * 1.25), 'a slow cannot cancel the speed bonus from Drift');
     issue(a.ctx, a.me, { type: 'attack', target: tgt });
     for (let k = 0; k < 90 && lost(a.ctx, tgt) === 0; k++) step(a.ctx);
     step(a.ctx, 1);

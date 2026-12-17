@@ -1,70 +1,95 @@
-// The broken Crown ring (Crownfall, A-01): a vast stone ring half buried, standing upright in the
-// east-west plane over the river and the middle lane. Radius 7; its feet touch the ground near
-// (57, 64) and (71, 64), where the level blocks the cells.
-// R1 fix (CR-style 4): upright grey stone (A-01: grey stone #5d605c to #bdb6a8, the brightest form in
-// the frame) with cracks of light. Emissive keeps the ring about 0.1 lighter than the ground.
-// R2b fix (GFX-ground, R2-STYLE-1): the ring read as 5 long flat box segments ("a stone bridge") with a
-// 1 px magenta line at each joint (the cream glass cracks). Method: pixelcore surfaces.md 6 and 7
-// (material marks: a surface is many small units with value steps, and a thing keeps its own ramp).
-// The ring is now a shell of small stone blocks laid in courses: 44 cells round the circle (17 above the
-// ground), 2 staggered half-blocks across the outer face and 2 layers on the front face, with a dark
-// mortar core that shows in the 1 px gaps.
-// Each block takes a value step of the stone ramp from a hash, so no two neighbours are one flat field.
-// Cracks are cream stone strips (#fff1c9, the top of the lava ramp; stone material, not glass) with a
-// dark violet edge. Cream #fff0c0 is in the violet ramp and turns magenta (#ff7ad8) at night. One block run at the upper left is missing (the break).
+// The half-buried Crown at the river. Its two banks of stone are separated
+// by a break to the left of the keystone. All angles are in masonry cells
+// (44 to the full circle). The map turns the finished arch across the lane.
 import { PROP_PALETTE } from './_palette.js';
 
-const R = 7, CY = -1.5, N = 44, T = 1.2, D = 1.32, parts = [];
-const NJ = 2, NK = 2, GAP = 0.12, GAPZ = 0.16;  // courses across the outer face, layers on the front face, joints
-const CORE = '#6a6458';
-const deg = (a) => (a * 180) / Math.PI;
-const hash = (i, j, k) => { let h = (i * 374761393 + j * 668265263 + k * 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-// Stone ramp, dark to light. The outer (top) face is lit by the key light, so it takes the upper steps.
-const TOP = ['#bdb6a8', '#bdb6a8', '#979779', '#bdb6a8', '#8e8a86', '#979779'];
+const R = 7, CY = -1.5, STEP = 2 * Math.PI / 44, parts = [];
+const TOP = ['#bdb6a8', '#979779', '#bdb6a8', '#8e8a86', '#979779'];
 const SIDE = ['#979779', '#8e8a86', '#bdb6a8', '#6a6458'];
-const CRACKS = new Set([3, 7, 12, 17, 22, 26, 31, 36, 40]);
-const BREAK = [15, 16, 17];
-const arcLen = (2 * Math.PI * R) / N;
-for (let i = 0; i < N; i++) {
-  const a = ((i + 0.5) / N) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-  if (CY + Math.sin(a) * R < -0.7) continue;  // under the ground
-  if (BREAK.includes(i)) continue;            // the break, upper left
-  const rot = [0, 0, deg(a) + 90];
-  // Mortar core: dark stone just under the block faces; it shows only in the gaps.
-  parts.push({ name: `core-${i}`, op: 'box', size: [arcLen, T - 0.16, D - 0.16], at: [ca * R, CY + sa * R, 0], rot, material: 'stone', color: CORE, emissive: 0.3 });
-  const crack = CRACKS.has(i);
-  // Outer face: NJ courses across the depth (z). Blocks in alternate courses shift by half a block.
-  for (let j = 0; j < NJ; j++) {
-    const z = -D / 2 + (j + 0.5) * (D / NJ), stag = (j % 2) * 0.5;
-    for (let h = 0; h < 2; h++) {
-      // Each arc cell holds 2 half blocks; with the stagger the joints do not line up across courses.
-      const u0 = (h * 0.5 + stag * 0.5) % 1, len = arcLen * 0.5 - GAP;
-      const aa = a + ((u0 - 0.25) * arcLen) / R;
-      const rr = R + T / 2 - 0.12, n = hash(i * 2 + h, j, 7);
-      parts.push({ name: `top-${i}-${j}-${h}`, op: 'box', size: [len, 0.24, D / NJ - GAPZ], at: [Math.cos(aa) * rr, CY + Math.sin(aa) * rr, z],
-        rot: [0, 0, deg(aa) + 90], material: 'stone', color: TOP[Math.floor(n * TOP.length)], emissive: 0.8 });
+const CRACKS = new Set([3, 7, 12, 14]);
+const hash = (i, j, k) => { let h = (i * 374761393 + j * 668265263 + k * 2246822519) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const polar = (cell, dr) => [Math.cos(cell * STEP) * (R + dr), CY + Math.sin(cell * STEP) * (R + dr)];
+
+// A wedge of masonry, cut exactly along the radius at both joints. The
+// engraved bands sit proud of the front face, towards the camera (+Z).
+function wedge(name, from, to, inner, outer, z, depth, color, emissive, material = 'stone') {
+  const shape = [polar(from, inner), polar(from, outer), polar(to, outer), polar(to, inner)];
+  parts.push({ name, op: 'extrude', shape, depth, at: [0, 0, z], color, emissive, material });
+}
+
+for (let i = 1; i <= 20; i++) {
+  if (i >= 15 && i < 18) continue;
+  wedge(`core-${i}`, i, i + 1, -0.51, 0.49, 0, 1.12, '#48464c', 0.35);
+  // Two interlocking courses. Raised blocks and occasional chips break up
+  // the top edge while the dark core stays visible in the mortar joints.
+  for (let row = 0; row < 2; row++) {
+    const seam = i + (row ? 0.37 : 0.63);
+    for (let j = 0; j < 2; j++) {
+      const n = hash(i, j, row + 7);
+      wedge(`cap-${i}-${row}-${j}`, j ? seam + 0.05 : i + 0.05, j ? i + 0.95 : seam - 0.05,
+        0.39, 0.56 + 0.17 * n, row ? 0.34 : -0.34, 0.57, TOP[Math.floor(n * TOP.length)], 0.78);
     }
+    const bottom = row ? 0.07 : -0.28;
+    wedge(`face-${i}-${row}`, i + 0.05, i + 0.95, bottom, bottom + 0.29, 0.55, 0.18,
+      SIDE[Math.floor(hash(i, row, 11) * SIDE.length)], 0.45);
   }
-  // Front face (toward the camera, +z): NK layers from the inner to the outer edge.
-  for (let k = 0; k < NK; k++) {
-    const rr = R - T / 2 + (k + 0.5) * ((T - 0.24) / NK), n = hash(i, k, 11);
-    parts.push({ name: `front-${i}-${k}`, op: 'box', size: [arcLen - GAP, (T - 0.24) / NK - GAP, 0.22], at: [ca * rr, CY + sa * rr, D / 2 - 0.11],
-      rot, material: 'stone', color: SIDE[Math.floor(n * SIDE.length)], emissive: 0.45 });
-  }
-  if (crack) {
-    // Crack of light across the outer face: a cream stone strip in a dark violet seam.
-    const ab = a + (0.5 * arcLen) / R, rr = R + T / 2 - 0.095;
-    const rb = [0, 0, deg(ab) + 90];
-    parts.push({ name: `crack-rim-${i}`, op: 'box', size: [0.3, 0.2, D - 0.1], at: [Math.cos(ab) * rr, CY + Math.sin(ab) * rr, 0], rot: rb, material: 'stone', color: '#352f41' });
-    parts.push({ name: `crack-${i}`, op: 'box', size: [0.14, 0.24, D - 0.2], at: [Math.cos(ab) * (rr - 0.015), CY + Math.sin(ab) * (rr - 0.015), 0], rot: rb, material: 'stone', color: '#fff1c9', emissive: 1 });
+
+  // The gold lip catches the light from the amethyst beneath it.
+  wedge(`lip-${i}`, i + 0.04, i + 0.96, -0.43, -0.32, 0.58, 0.16, i % 3 ? '#ffd27a' : '#c8703f', 0.82, 'brass');
+  wedge(`inlay-${i}`, i + 0.07, i + 0.93, -0.55, -0.44, 0.34, 0.51, i % 3 ? '#6a4a9a' : '#b07aff', 0.96, 'glass');
+  if (CRACKS.has(i)) {
+    // Cream on a violet surround. The ramp for #fff0c0 turns pink at night.
+    const joint = i + 1;
+    wedge(`socket-${i}`, joint - 0.18, joint + 0.18, -0.48, 0.70, 0, 1.45, '#3c2a5a', 0.6);
+    wedge(`seam-${i}`, joint - 0.09, joint + 0.09, -0.43, 0.74, 0, 1.51, '#fff1c9', 1);
   }
 }
-// Rubble at the feet.
+
+// Sky-glass splinters at the ragged end of the break. Their tips grow
+// along the tangent, surrounded by the remains of the inner purple vein.
+wedge('fracture', 17.93, 18.05, -0.38, 0.35, 0, 1.01, '#3c2a5a', 0.6);
+for (const [r, z, tilt, size] of [[0.23, -0.24, -7, 0.69], [-0.04, 0.15, -56, 0.95], [-0.3, -0.24, -71, 0.50]]) {
+  parts.push({
+    name: `shard-${r}`, op: 'lathe', seg: 5, smooth: false, profile: [[0.24, 0], [0.18, 0.48], [0, 0.94]],
+    at: [...polar(18.07, r), z], scale: size, rot: [0, 0, tilt], material: 'glass', color: '#6a4a9a', emissive: 0.6,
+    bands: [{ y: [0.48, 0.94], color: '#b07aff', emissive: 1 }],
+  });
+}
+
+// A dropped keystone with a gilded crest following the slant of its bevel.
+parts.push({
+  name: 'keystone', op: 'extrude', depth: 1.48, bevel: 0.16, at: [0, CY + R, 0],
+  shape: [[-0.53, -0.76], [0.53, -0.76], [0.8, 0.66], [0.6, 0.87], [-0.6, 0.87], [-0.8, 0.66]],
+  color: '#48464c', emissive: 0.37, material: 'stone',
+});
+const crest = [[-0.7, -0.15], [0.7, -0.15], [1.04, 1.45], [0.42, 0.83],
+  [0, 1.91], [-0.42, 0.83], [-1.04, 1.45]];
+const gem = [[0, -0.40], [0.42, 0.17], [0, 0.81], [-0.42, 0.17]];
+const slope = 24, angle = slope * Math.PI / 180;
+function relief(name, shape, depth, offset, color, emissive, material) {
+  const at = [0, CY + R + offset * Math.sin(angle), 1.03 + offset * Math.cos(angle)];
+  parts.push({ name, op: 'extrude', shape, at, rot: [-slope, 0, 0], depth, color, emissive, material });
+}
+relief('crown', crest, 0.31, -0.12, '#c8703f', 0.78, 'brass');
+relief('gilt', crest.map(([x, y]) => [0.84 * x, 0.88 * y]), 0.12, 0.06, '#ffd27a', 1, 'brass');
+relief('bezel', gem, 0.34, 0.02, '#3c2a5a', 0.49, 'stone');
+relief('jewel', gem.map(([x, y]) => [x * 0.65, 0.06 + y * 0.72]), 0.13, 0.19, '#b07aff', 1, 'glass');
+relief('glint', [[0, 0.16], [0.18, 0.19], [0, 0.54]], 0.05, 0.25, '#fff1c9', 1, 'glass');
+
+// Broken springers rise from stone piers at the waterline.
+for (const side of [-1, 1]) {
+  const x = side * 6.73;
+  parts.push(
+    { name: `foot-${side}`, op: 'box', size: [2.03, 0.65, 1.99], at: [x, 0.14, 0], material: 'stone', color: '#48464c' },
+    { name: `plinth-${side}`, op: 'box', size: [1.79, 0.48, 1.78], at: [x, 0.68, 0], material: 'stone', color: '#979779', emissive: 0.45 },
+    { name: `rim-${side}`, op: 'box', size: [1.89, 0.13, 1.88], at: [x, 0.50, 0], material: 'brass', color: '#e8a15a', emissive: 0.65 }
+  );
+}
 parts.push({ name: 'rubble-a', op: 'box', size: [0.9, 0.5, 0.8], at: [-6.4, 0.25, 1.4], rot: [0, 25, 8], material: 'stone', color: '#48464c' });
 parts.push({ name: 'rubble-b', op: 'box', size: [0.8, 0.45, 0.7], at: [6.5, 0.22, -1.3], rot: [0, -20, -6], material: 'stone', color: '#5d605c' });
 parts.push({ name: 'rubble-c', op: 'box', size: [0.5, 0.35, 0.5], at: [-5.6, 0.18, -1.2], rot: [0, 40, 4], material: 'stone', color: '#8e8a86' });
 
 export default {
-  id: 'crown-ring', kind: 'prop', displayHeight: 6, height: 6, materials: { stone: 'stone', glass: 'crystal' }, palette: PROP_PALETTE,
+  id: 'crown-ring', kind: 'prop', displayHeight: 7.3, height: 7.3, materials: { stone: 'stone', glass: 'crystal', brass: 'metal' }, palette: PROP_PALETTE,
   parts,
 };

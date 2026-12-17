@@ -26,7 +26,7 @@ function stubRenderer() {
     writeBones: () => {},
     submit: () => { rows = 0; },
     addLights: () => {},
-    drawEffects: (fx) => { r.bars = fx.bars.map((b) => ({ ...b })); },
+    drawEffects: (fx) => { r.bars = fx.bars.map((b) => ({ ...b })); r.decals = fx.decals.slice(); },
   };
   return r;
 }
@@ -48,6 +48,27 @@ function setup() {
 }
 // One sim tick and one drawn frame at the tick (alpha 1).
 const tick = (view, w, extra = {}) => { w.step(DT); return view.draw(1, { dt: DT, tick: w.tick, ...extra }); };
+
+check('contact shade follows the interpolated fighter, under aim marks, and clears with the fighter', () => {
+  const { R, view, w } = setup();
+  const hero = w.spawn('hero', 0, 10, 12);
+  w.spawn('structure', 0, 11, 12);
+  w.f.px[hero] = 8;
+  w.f.pz[hero] = 6;
+  const aim = { shape: 'ring', x: 10, z: 11, r: 3 };
+  view.draw(0.5, { decals: [aim] });
+  assert.equal(R.decals.length, 2);
+  const shade = R.decals[0];
+  assert.equal(shade.shape, 'contact');
+  assert.deepEqual([shade.x, shade.z], [9, 9]);
+  assert.equal(R.decals[1], aim);
+  view.draw(1);
+  assert.equal(R.decals[0], shade);
+  assert.deepEqual([shade.x, shade.z], [10, 12]);
+  w.f.alive[hero] = 0;
+  view.draw(1);
+  assert.equal(R.decals.length, 0);
+});
 
 const { MAP_SCENES } = await import('../../public/hollow-crown/game/view/map-scenes.js');
 check('the fight scene keeps all ten heroes on patrol for ten minutes', () => {

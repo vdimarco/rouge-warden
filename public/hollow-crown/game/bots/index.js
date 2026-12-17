@@ -11,7 +11,7 @@
 // fight that dies first (effective health, disables, what the player hits), kept with hysteresis. Ward
 // spots per team (wards.js). Each team's first hit on a new focus is logged (initiator or not).
 // teams[team].focus: { id, since, engaged, by } (by: the hero id that landed the first hit).
-import { MASK, rankAt } from '../../engine/sim/index.js';
+import { MASK, canSee, rankAt } from '../../engine/sim/index.js';
 import { createInfluence } from '../../engine/ai/index.js';
 import { losXZ } from '../../engine/nav/index.js';
 import { HEROES, HERO_IDS } from '../content/heroes.js';
@@ -467,18 +467,22 @@ export function createBots(ctx, content, opts = {}) {
     return false;
   }
 
-  // A human picks a lane by walking into it. In 3v3 cover the two remaining
-  // lanes once the choice is clear. Later rotations and recalls keep the plan.
+  // A human picks a lane by walking into it. Fill the open lane once, leaving
+  // the jungler at camp and the duo together in 5v5. Later rotations are free.
   function coverPlayerLane(T, t) {
-    if (T.playerLane >= 0 || t > 75 || knobs.name === 'practice' || !lanes || lanes.count !== 3 || T.mine.length !== 2) return;
+    if (T.playerLane >= 0 || t > 75 || knobs.name === 'practice' || !lanes || lanes.count !== 3) return;
+    if (T.mine.length !== 2 && T.mine.length !== 4) return;
     const i = w.idx(T.player.id), home = homeOf(T.team);
     if (len(f.x[i] - home[0], f.z[i] - home[1]) < 20) return;
     const lane = lanes.nearestLane(f.x[i], f.z[i]);
     if (lanes.last[1] > 5) return;
     T.playerLane = lane;
-    const other = T.mine.find((b) => b.lane === lane);
-    // Lane indices 0, 1, 2 sum to 3. Send the displaced bot to the unstaffed lane.
-    if (other) other.lane = 3 - T.mine[0].lane - T.mine[1].lane;
+    const laners = T.mine.filter((b) => b.role === 'lane');
+    const open = [0, 1, 2].find((k) => k !== lane && !laners.some((b) => b.lane === k));
+    if (open === undefined) return;
+    const candidates = laners.filter((b) => b.lane === lane);
+    candidates.sort((a, b) => fitRank('solo', a.heroId) - fitRank('solo', b.heroId));
+    if (candidates.length) candidates[0].lane = open;
   }
 
   function teamThink(team) {
@@ -840,9 +844,8 @@ export function createBots(ctx, content, opts = {}) {
     stats.focus.picks++;
   }
   function canSeeTeam(team, id) {
-    const V = ctx.vision, i = w.idx(id);
-    const cx = Math.max(0, Math.min(V.w - 1, Math.floor(f.x[i]))), cz = Math.max(0, Math.min(V.h - 1, Math.floor(f.z[i])));
-    return V.seen[team][cz * V.w + cx] === 1;
+    // A visible tile can still hide a hero in brush or under a cloak.
+    return canSee(ctx, team, id);
   }
 
   // ---------- signals (R5 P5D, M-PINGS; signals.js) ----------

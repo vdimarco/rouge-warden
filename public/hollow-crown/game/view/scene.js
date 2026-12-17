@@ -638,7 +638,7 @@ export function createSceneView(renderer, opts = {}) {
 
   const xf = new Float32Array(16);
   const unitLights = []; // reused light objects for unit lights
-  const barPool = [];
+  const barPool = [], contactPool = [];
   const discPool = [];
   const pickPool = [];
   const DP = new Float64Array(5); // drawn x, z, yaw, scale, ground y of the unit being drawn
@@ -795,6 +795,17 @@ export function createSceneView(renderer, opts = {}) {
       writeInstance(b.data, b.count++, xf, unitOpts, -1);
       count(G_UNITS, kindMesh(kind, f.team[i]));
     }
+    // Ground contact is independent of the long cast shadow. Only the units
+    // submitted for drawing can leave a mark, at the same interpolated feet.
+    if (!k.static && !(f.dying && f.dying[i])) {
+      const j = decals.length;
+      const shade = contactPool[j] || (contactPool[j] = {
+        shape: 'contact', color: colorOf('#10132b'), alpha: 0.68, x: 0, y: 0, z: 0, r: 0,
+      });
+      shade.x = x; shade.y = gy; shade.z = z;
+      shade.r = k.height * 0.33;
+      decals.push(shade);
+    }
     const kl = (models && models.lightOf && f.model && f.model[i] && models.lightOf(f.model[i])) || k.light;
     if (kl && (!f.light || f.light[i]) && lightsOut.length < 256) {
       const n = ul++;
@@ -809,6 +820,7 @@ export function createSceneView(renderer, opts = {}) {
       const B = barPool[bars.length] || (barPool[bars.length] = { x: 0, y: 0, z: 0, hp: 1, team: 'ally', w: 10, alpha: 1, name: null, nameColor: null, prio: 0, self: false });
       // viewer-relative (the bars of a Veilwood player's allies were red before)
       B.x = x; B.y = gy + topY + 0.25; B.z = z; B.hp = f.hp[i] / f.hpMax[i]; B.team = f.team[i] === team ? 'ally' : 'enemy'; B.w = k.bar;
+      B.lastHit = !!f.lastHit?.[i];
       B.alpha = dim ? CROWD_ALPHA : 1;
       B.name = null; B.self = false;
       if (drawFlags.labels && kind === 'hero') {
@@ -1001,6 +1013,7 @@ export function createSceneView(renderer, opts = {}) {
         lightsOut.push(c);
       }
       bars.length = 0;
+      decals.length = 0; // contact shade first, aiming marks and selection rings on top
       selfIdx = extra.self ?? -1;
       units = 0; ul = 0; rigs = 0; drawAlpha = alpha; drawDt = dt;
       worldTick = extra.tick ?? (world && world.tick) ?? 0;
@@ -1019,7 +1032,6 @@ export function createSceneView(renderer, opts = {}) {
         for (let k = 0; k < instB.length; k++) if (instB[k].count) dl.instanced(instIds[k], instB[k].data, instB[k].count);
       }
       if (extra.lights) for (let k = 0; k < extra.lights.length; k++) lightsOut.push(extra.lights[k]);
-      decals.length = 0;
       if (extra.decals) for (let k = 0; k < extra.decals.length; k++) decals.push(extra.decals[k]);
       // hit numbers follow their units, then the scene's own numbers
       // (hitFeel.numbers has a fixed length with blank entries, so a match frame allocates nothing; the

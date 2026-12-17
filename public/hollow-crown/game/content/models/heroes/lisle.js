@@ -20,7 +20,7 @@ export default {
   pivots: ['root', 'thighL', 'thighR', 'shinL', 'shinR', 'footL', 'footR'],
   floating: ['halo'],
   materials: { cloth: 'cloth', reed: 'wood', skin: 'skin', wood: 'wood', leaf: 'moss', glass: 'glass', glow: 'crystal' },
-  palette: ['#0b0e24', '#10131f', SLATE, SLATE_D, SLATE_L, '#7a8ea0', REED, REED_D, '#c0ae78', CORD, '#545a60', SKIN, '#6a7866',
+  palette: ['#0b0e24', '#10131f', SLATE, SLATE_D, SLATE_L, '#1f3a5a', '#7a8ea0', REED, REED_D, '#c0ae78', CORD, '#545a60', SKIN, '#6a7866',
     WOOD, '#2a2018', GLASS, '#3a5a5a', WATER, '#c8fff4', LILY, '#2c5846'],
   parts: [
     // the long cloak to the ground, a dark hem
@@ -35,7 +35,11 @@ export default {
     { name: 'face', op: 'sphere', r: 0.085, level: 1, scale: [0.95, 1.1, 0.8], at: [0, 1.33, 0.06], bone: 'head', material: 'skin', color: SKIN },
     { name: 'eyeL', op: 'box', size: [0.022, 0.018, 0.01], at: [0.035, 1.34, 0.13], bone: 'head', mirror: 'eyeR:head', material: 'glow', color: WATER, emissive: 0.7 },
     { name: 'hatBrim', op: 'cylinder', r: 0.34, r2: 0.3, h: 0.03, seg: 14, at: [0, 1.46, 0.01], bone: 'head', material: 'reed', color: REED, bands: [{ y: [-0.01, 0.01], color: REED_D }] },
-    { name: 'hatCrown', op: 'cone', r: 0.14, h: 0.12, seg: 10, at: [0, 1.53, 0.01], bone: 'head', material: 'reed', color: REED_D },
+    // A broad slate-lacquered band and a glass pin break up the disc
+    // at the high game camera. Leave the outer woven rim exposed.
+    { name: 'hatCrown', op: 'lathe', seg: 12, profile: [[0, 0], [0.235, 0], [0.205, 0.04], [0.12, 0.055], [0.06, 0.11], [0, 0.11]],
+      at: [0, 1.472, 0.01], bone: 'head', material: 'reed', color: '#1f3a5a', bands: [{ y: [0.055, 0.11], color: REED_D }] },
+    { name: 'mistPin', op: 'sphere', r: 0.065, level: 1, scale: [0.85, 0.68, 1.45], at: [0.155, 1.533, 0.045], rot: [0, 24, 0], bone: 'head', material: 'glass', color: WATER, emissive: 0.33 },
     { name: 'veilL', op: 'box', size: [0.02, 0.16, 0.2], at: [0.28, 1.37, 0.01], bone: 'head', mirror: 'veilR:head', material: 'cloth', color: CORD },
     { name: 'veilB', op: 'box', size: [0.4, 0.16, 0.02], at: [0, 1.37, -0.27], bone: 'head', material: 'cloth', color: CORD },
     // arms: slate sleeves, pale hands

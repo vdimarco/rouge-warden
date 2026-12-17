@@ -24,7 +24,7 @@ export function installTestHooks(app) {
     state() {
       const m = app.match;
       const vw = app.view.world || world, f = vw.f, units = [];
-      if (vw.each) vw.each((i) => units.push({ id: m && app.mirror ? app.mirror.f.simId[i] : i, kind: f.kind[i], model: f.model ? f.model[i] : null, team: f.team[i], x: f.x[i], z: f.z[i], hp: f.hp[i], yaw: f.yaw[i], target: f.tgt ? f.tgt[i] : -1, attack: f.atkEvery ? f.atkEvery[i] : 0 }));
+      if (vw.each) vw.each((i) => units.push({ id: m && app.mirror ? app.mirror.f.simId[i] : i, kind: f.kind[i], lastHit: !!f.lastHit?.[i], model: f.model ? f.model[i] : null, team: f.team[i], x: f.x[i], z: f.z[i], hp: f.hp[i], yaw: f.yaw[i], target: f.tgt ? f.tgt[i] : -1, attack: f.atkEvery ? f.atkEvery[i] : 0 }));
       const md = app.st.mood || {};
       const base = { screen: app.screen, scene: app.st.scene, tick: app.st.tick, mood: md.name || null, place: app.st.place, units };
       if (!m) {

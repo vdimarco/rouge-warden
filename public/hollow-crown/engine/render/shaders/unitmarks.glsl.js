@@ -62,6 +62,12 @@ float lumaOf(vec3 c) {
 // The final colour at q (the composite's palette pick, after the unit cleanup): the outline rule is judged on that.
 vec3 finalAt(ivec2 q) { return texelFetch(uLit, q, 0).rgb; }
 int heroAt(ivec2 q) { return int(texelFetch(uHeroId, clamp(q, ivec2(0), sz), 0).r * 255.0 + 0.5); }
+// Keep a run of team colour even on diagonal edges against busy masonry. The
+// five-step pattern breaks with ink on both axes and stays fixed during a pan.
+vec3 hiddenLine(ivec2 p, int team) {
+  ivec2 a = anchored(p);
+  return mod(float(a.x + 2 * a.y), 5.0) == 0.0 ? INK : uHid[clamp(team, 0, 3)];
+}
 bool inCap(ivec2 q, vec4 b) {
   vec2 c = vec2(q) + 0.5;
   float y0 = b.y + b.z, y1 = max(y0, b.y + b.w - b.z), dy = c.y - clamp(c.y, y0, y1), dx = c.x - b.x;
@@ -85,8 +91,7 @@ void main() {
       vec4 b = uHB[k], hi = uHI[k];
       if (ds >= hi.x || !inCap(p, b)) continue;
       if (inCap(p + ivec2(LW, 0), b) && inCap(p - ivec2(LW, 0), b) && inCap(p + ivec2(0, LW), b) && inCap(p - ivec2(0, LW), b)) continue;
-      ivec2 A = anchored(p);
-      oCol = vec4(((A.x + A.y) & 1) == 0 ? uHid[clamp(int(hi.y + 0.5), 0, 3)] : INK, 1.0);
+      oCol = vec4(hiddenLine(p, int(hi.y + 0.5)), 1.0);
       return;
     }
   }
@@ -97,11 +102,8 @@ void main() {
     if (h > 0 && h != id && !unit) {
       float dh = texelFetch(uHeroDepth, p, 0).r, ds = texelFetch(uDepthTex, p, 0).r;
       if (ds < dh && (heroAt(p + ivec2(1, 0)) != h || heroAt(p + ivec2(-1, 0)) != h || heroAt(p + ivec2(0, 1)) != h || heroAt(p + ivec2(0, -1)) != h)) {
-        // Dashed: every other pixel (world-anchored, so it does not crawl while the camera pans) is ink, so
-        // the line reads on a lit wall of its own color as well as on a dark one.
-        ivec2 A = anchored(p);
         int t = int(texelFetch(uTeam, ivec2(h, 0), 0).r * 255.0 + 0.5);
-        oCol = vec4(((A.x + A.y) & 1) == 0 ? uHid[clamp(t, 0, 3)] : INK, 1.0);
+        oCol = vec4(hiddenLine(p, t), 1.0);
         return;
       }
     }

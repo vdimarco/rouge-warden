@@ -110,7 +110,7 @@ export function createTestbed(canvas, opts = {}) {
   const tb = {
     r, R, cam, ids: { units: [200, 201], ground: 1 },
     target: [63.5, 64.5],
-    render(t = 0) {
+    render(t = 0, testLamp = false) {
       dl.clear();
       dl.mesh(m.ground, null, { id: 1 });
       dl.mesh(m.stone, T(58, 0, 62), { id: 10 });
@@ -120,6 +120,7 @@ export function createTestbed(canvas, opts = {}) {
       dl.mesh(m.unit, T(63.4, 0.6, 66.2), { id: 201, outline: 'unit' });
       dl.mesh(m.post, T(60, 0, 64), { id: 13 });
       dl.mesh(m.head, T(60, 1.2, 64), { id: 13 });
+      if (testLamp) dl.mesh(m.head, T(68, 0.15, 64, 1.35), { id: 14 });
       dl.water(m.water, null, { id: 30 });
       cam.setTarget(tb.target[0], tb.target[1], 0);
       r.beginFrame(cam, 1, t);
@@ -320,6 +321,31 @@ async function main() {
     assert.equal(res.foamOnShore, res.foam, 'foam away from the shore');
     assert.ok(res.maxRun <= 3, `foam run ${res.maxRun} px wide`);
     return `${res.water} water pixels; bands ${res.bands.map((b) => Math.round(b[0] / 85) + ':' + b[1]).join(' ')}; foam ${res.foam} px, widest run ${res.maxRun}`;
+  });
+
+  await check('a lamp over the river reflects below its silhouette', async () => {
+    const { below, above } = await page.evaluate(() => {
+      const { r } = window.tb, [w, h] = r.size.low;
+      // Hold time fixed and add just the luminous glass. Read before glow
+      // so that the only new light on the water comes from its reflection.
+      window.tb.render(0);
+      const before = r.readPass('lit');
+      window.tb.render(0, true);
+      const lit = r.readPass('lit'), water = r.readPass('water'), ids = r.readPass('id');
+      let bottom = h, top = -1, below = 0, above = 0;
+      for (let i = 0; i < w * h; i++) if (ids[i * 4 + 3] === 14) {
+        const y = Math.floor(i / w); // WebGL reads bottom row first
+        bottom = Math.min(bottom, y); top = Math.max(top, y);
+      }
+      for (let i = 0; i < w * h; i++) if (water[i * 4 + 3] && lit[i * 4] - before[i * 4] > 12) {
+        const y = Math.floor(i / w);
+        if (y < bottom) below++;
+        if (y > top) above++;
+      }
+      return { below, above };
+    });
+    assert.ok(below > 5 && above === 0, `lit water pixels below ${below}, above ${above}`);
+    return `lit water pixels below ${below}, above ${above}`;
   });
 
   await check('debug toggles (palette, outlines, glow, pass views) work through setDebug', async () => {
