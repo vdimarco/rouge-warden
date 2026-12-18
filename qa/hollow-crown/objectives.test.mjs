@@ -9,7 +9,7 @@ import fs from 'node:fs';
 const R = new URL('../../public/hollow-crown/', import.meta.url);
 const S = await import(new URL('engine/sim/index.js', R));
 const C = await import(new URL('game/content/index.js', R));
-const { OBJECTIVES, OBJECTIVE_LIST } = await import(new URL('game/content/objectives.js', R));
+const { OBJECTIVES, OBJECTIVE_LIST, featuredWell } = await import(new URL('game/content/objectives.js', R));
 const { createRules } = await import(new URL('game/rules/index.js', R));
 const { objectiveGoals, createObjectiveBots } = await import(new URL('game/bots/objectives.js', R));
 const { parseLevel } = await import(new URL('engine/level/index.js', R));
@@ -29,7 +29,7 @@ function match(seed = 5, econ = null) {
   const rules = createRules(ctx, econ ? { ...C, ECONOMY: { ...E, ...econ } } : C);
   rules.setup();
   const log = [];
-  for (const t of ['heroKilled', 'tithe', 'surge', 'objectiveLit', 'objectiveTaken', 'wave']) ctx.events.on(t, (e) => log.push({ ...e, type: t }));
+  for (const t of ['heroKilled', 'tithe', 'surge', 'objectiveLit', 'objectiveTaken', 'wave', 'banner']) ctx.events.on(t, (e) => log.push({ ...e, type: t }));
   return { ctx, rules, log, f: ctx.world.f };
 }
 function run(m, n) { for (let k = 0; k < n; k++) { stepSim(m.ctx); m.rules.step(); } }
@@ -169,6 +169,29 @@ test('Ember Tithe: a kill on a hero of the team ahead in net worth pays the trai
   assert.ok(Math.min(T0.max, (1e5 - T0.gapFrom) * T0.perGap) === T0.max);
 });
 
+test('the river call alternates wells in four windows and skips the final whistle', () => {
+  const m = match();
+  for (const [n, t] of [120, 240, 360, 480].entries()) {
+    const i = n % 2;
+    assert.equal(featuredWell(t - 10.01), -1);
+    assert.equal(featuredWell(t - 10), i);
+    assert.equal(featuredWell(t + 29.99), i);
+    assert.equal(featuredWell(t + 30), -1);
+    m.rules.setTime(t - 11); run(m, T(1) + 1);
+    const info = m.rules.objectiveInfo(i);
+    assert.equal(info.featured, true);
+    assert.equal(info.warning, !info.lit, 'an unclaimed well can still be held');
+    assert.equal(m.rules.objectiveInfo(1 - i).featured, false);
+    assert.equal(m.rules.objectiveInfo(2).featured, false);
+    run(m, T(10));
+    assert.ok(m.rules.state().objectives[i].featured && !m.rules.objectiveInfo(i).warning);
+    assert.equal(m.log.filter((e) => e.kind === 'well-ready').length, n + 1);
+    assert.equal(m.log.filter((e) => e.kind === 'well-focus').length, n + 1);
+  }
+  assert.equal(featuredWell(590), -1);
+  assert.equal(featuredWell(600), -1);
+});
+
 test('Lantern wells: lit at well.first, taken by a team that holds one alone for channel s (Wellglow), lit again at the next every', () => {
   const W = OBJECTIVES.well, o = OBJECTIVES.wells[0];
   const m = match(5);
@@ -185,6 +208,8 @@ test('Lantern wells: lit at well.first, taken by a team that holds one alone for
   const fill = m.rules.objectiveInfo(0).fill[0];
   assert.ok(fill > 0);
   tp(m, foe, o.at[0] + 1, o.at[1]); run(m, T(2));
+  assert.ok(m.rules.objectiveInfo(0).contestNow);
+  assert.equal(m.log.filter((e) => e.kind === 'well-contest').length, 1);
   assert.ok(near(m.rules.objectiveInfo(0).fill[0], fill, 0.05), 'held while both are inside');
   assert.ok(m.rules.objectiveInfo(0).contested >= 1.9, 'contested time counted');
   tp(m, foe, ...far(1)); run(m, T(W.channel));
@@ -194,6 +219,8 @@ test('Lantern wells: lit at well.first, taken by a team that holds one alone for
   assert.equal(statusCount(m.ctx, foe, W.buff), 0);
   const info = m.rules.objectiveInfo(0);
   assert.equal(info.lit, false);
+  assert.equal(info.featured, false, 'the claim retires the highlight');
+  assert.equal(info.contestNow, false);
   assert.ok(near(info.nextIn, 2 * W.every - m.rules.time(), 0.2), 'next at ' + 2 * W.every + ': ' + info.nextIn);
   m.rules.setTime(2 * W.every + 0.5); run(m, 6);
   assert.equal(m.rules.objectiveInfo(0).lit, true, 'lit again');

@@ -2,7 +2,7 @@
 // circles, cones, lines), scorch marks, selection feet ring. Each pixel tests the scene point
 // under it, so decals follow terrain height. Shader: shaders/effects.glsl.js (DECAL_*).
 // Decal: { shape:'ring'|'circle'|'cone'|'line'|'scorch'|'feet'|'contact', x, y, z, r,
-//          dir:[x,z], spread (cone half angle, radians), width (line), color:[r,g,b] or '#hex', alpha, dotted }
+//          dir:[x,z], spread (cone half angle, radians), width (line), color:[r,g,b] or '#hex', alpha, dotted, flatPlane }
 import { program, track } from '../gl/index.js';
 import { hex } from '../core/color.js';
 import { DECAL_VS, DECAL_FS } from './shaders/effects.glsl.js';
@@ -24,7 +24,7 @@ export function packDecals(list, out) {
     data[o + 6] = d.shape === 'cone' ? Math.cos(d.spread || 0.5) : d.inner || 0;
     data[o + 7] = d.width || 1;
     data[o + 8] = c[0]; data[o + 9] = c[1]; data[o + 10] = c[2]; data[o + 11] = d.alpha ?? 1;
-    data[o + 12] = SHAPES[d.shape] ?? 0; data[o + 13] = d.dotted ? 1 : 0; data[o + 14] = 0; data[o + 15] = 0;
+    data[o + 12] = SHAPES[d.shape] ?? 0; data[o + 13] = d.dotted ? 1 : 0; data[o + 14] = d.flatPlane ? 1 : 0; data[o + 15] = 0;
   }
   return { data, count: list.length };
 }

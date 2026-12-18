@@ -15,6 +15,8 @@
 // Points sit on the river line x = z and are mirrored through the map centre (content/structures.js
 // mirror), so each team has the same walk to each pair. Checked open ground for a 2-tile disc
 // (qa/hollow-crown/objectives.test.mjs).
+import { ECONOMY } from './economy.js';
+
 export const OBJECTIVES = Object.freeze({
   wells: Object.freeze([
     Object.freeze({ id: 'well-hollow', name: 'Hollow Well', at: Object.freeze([56, 56]) }),
@@ -24,9 +26,18 @@ export const OBJECTIVES = Object.freeze({
     Object.freeze({ id: 'beacon-hollow', name: 'Hollow Beacon', at: Object.freeze([26, 26]) }),
     Object.freeze({ id: 'beacon-ford', name: 'Ford Beacon', at: Object.freeze([102, 102]) }),
   ]),
-  well: Object.freeze({ first: 120, every: 120, radius: 2.5, channel: 8, drain: 2, contest: 8, share: 10, buff: 'wellglow', gold: 100, xp: 100 }),
+  well: Object.freeze({ first: 120, every: 120, warning: 10, focus: 30, radius: 2.5, channel: 8, drain: 2, contest: 8, share: 10, buff: 'wellglow', gold: 100, xp: 100 }),
   beacon: Object.freeze({ first: 60, radius: 3, channel: 8, drain: 2, contest: 8, vision: 10, kind: 'beacon-light', gold: 100, xp: 60, lock: 20 }),
 });
+
+// Both wells stay playable. A shared destination changes sides each wave of
+// lanterns, including when a well remained lit through the previous round.
+export function featuredWell(seconds, data = OBJECTIVES, stop = ECONOMY.hardStop) {
+  const w = data.well;
+  const round = Math.floor((seconds + w.warning - w.first) / w.every);
+  const at = w.first + round * w.every;
+  return round >= 0 && at < stop && seconds < at + w.focus ? round % data.wells.length : -1;
+}
 
 // Every objective as one flat list: { kind: 'well' | 'beacon', index, id, name, x, z }.
 export const OBJECTIVE_LIST = Object.freeze([

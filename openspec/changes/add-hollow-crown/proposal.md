@@ -48,3 +48,7 @@ Make Easy more forgiving and Hard more deliberate about sieges. Give players a c
 ## Active lanes and combat feedback
 
 Make playing a lane matter more than waiting in the fountain. Check idle players in the actual first slot as well as the historical benchmark. Keep Easy beatable and interesting to fight, smooth uneven ground away from the gates and make key combat events easy to hear.
+
+## Rival encounters and Lantern Well contests
+
+Give the player memorable personal goals during the match. Announce sustained kill streaks, recognise a rematch with a hero who defeated the player and draw more skirmishes to the river. Retain free control, readable mobile combat and the incentive to participate.

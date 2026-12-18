@@ -86,9 +86,12 @@ export const BANNER_TEXT = {
   // Kill moments (R4 P4E, M-MOMENTS): original callouts, not words from another game.
   double: 'Two lamps out', triple: 'Three lamps out', quad: 'The lane goes dark', shutdown: 'Flame snuffed',
   wipe: 'Hearth gone cold',
+  streak3: '3 kill streak', streak5: '5 kill streak', streak7: '7 kill streak',
+  rival: 'Rival nearby', revenge: 'Revenge',
 };
 // The sound each kill-moment banner plays (audio/index.js moment()).
-export const MOMENT_SOUND = { double: 'double', triple: 'triple', quad: 'triple', shutdown: 'shutdown', wipe: 'wipe' };
+export const MOMENT_SOUND = { double: 'double', triple: 'triple', quad: 'triple', shutdown: 'shutdown', wipe: 'wipe',
+  streak3: 'streak3', streak5: 'streak5', streak7: 'streak7', rival: 'rival', revenge: 'revenge' };
 
 // Status strip labels (R4 P4E, M-INFO): short words for the chips. null: never shown (item marks and
 // hidden helpers); a status not listed is shown with a short form of its id when it is timed.
@@ -146,6 +149,8 @@ export const HOWTO = [
   { title: 'Gamepad shortcuts', lines: ['LT + ability to level up', 'LB + X Y B A RB RT for items', 'Up for shop, down to recall', 'Left for Hold Fast, right to center'] },
   { title: 'Push a lane', lines: ['In 3v3, pick a lane. Your allies cover the other two.', 'Escort your wave to hit buildings harder.', `Waves grow fastest with everyone in play. Trips home of up to ${ECONOMY.waves.fieldGrace}s count.`] },
   { title: 'Crown surge', lines: [`From ${clock(ECONOMY.surge.from)}, each wave checks team net worth plus ${ECONOMY.surge.killValue} per hero kill.`, 'The leaders get stronger waves and can attack the enemy Crownstone directly. The lead can change.'] },
+  { title: 'River fights', lines: ['Watch for the marked well every two minutes.', 'Hold the ring alone for 8 seconds to earn gold, XP and Wellglow.', 'Enemy heroes in the ring block the capture.'] },
+  { title: 'Rivals', lines: ['The last hero to defeat you wears a ! when in sight.', 'Take them down for revenge.', 'Stay alive for streaks at 3, 5 and 7 kills.'] },
   { title: 'Day and night', lines: ['A day is 5 minutes.', 'Night falls at 2:30.', 'Vision 13 by day, 7 by night.', 'Torches light the lanes.'] },
 ];
 

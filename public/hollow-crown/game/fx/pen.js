@@ -26,7 +26,7 @@ export function createPen(store, opts = {}) {
   let rec = null; // the shape being recorded (see cached)
   const pen = {
     store,
-    tw: 1 / 14,
+    tw: 1 / 14, spriteStep: 1,
     tv: 1 / 9,
     limit: opts.limit ?? 2400, // held pixels a frame
     count: 0,
@@ -205,7 +205,7 @@ export function createPen(store, opts = {}) {
           const ch = row.charCodeAt(flip ? w - 1 - c : c);
           if (ch === 46) continue; // '.'
           const key = String.fromCharCode(ch);
-          pen.bb(x, y, z, c - ox, h - 1 - r, pal[key], addChars.indexOf(key) >= 0);
+          pen.bb(x, y, z, (c - ox) * pen.spriteStep, (h - 1 - r) * pen.spriteStep, pal[key], addChars.indexOf(key) >= 0);
         }
       }
     },

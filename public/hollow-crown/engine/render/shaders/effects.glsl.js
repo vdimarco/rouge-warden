@@ -36,7 +36,7 @@ export const DECAL_VS = COMMON_GLSL + `
 layout(location = 0) in vec4 iA;   // x, y, z, radius (line: length)
 layout(location = 1) in vec4 iB;   // dir x, dir z, inner radius or spread (cos), width
 layout(location = 2) in vec4 iC;   // r, g, b, alpha
-layout(location = 3) in vec4 iD;   // shape, dotted, 0, 0
+layout(location = 3) in vec4 iD;   // shape, dotted, flat plane, 0
 out vec2 vLocal;
 flat out vec4 vA;
 flat out vec4 vB;
@@ -72,7 +72,12 @@ void main() {
   if (uSkipUnits != 0 && (int(texelFetch(uNrmTex, p, 0).b * 255.0 + 0.5) & 128) != 0) discard;
   vec3 w = worldAt(vec2(p) + 0.5, d);
   if (abs(w.y - vA.y) > 2.5) discard;
-  vec2 l = w.xz - vA.xz;
+  // Water writes colour but not depth. Sample a well ring on its own
+  // horizontal plane, not on the uneven river bed below it. Still keep
+  // steps, arches and other props in front of the ring.
+  bool flatPlane = vD.z > 0.5;
+  if (flatPlane && w.y > vA.y + 0.02) discard;
+  vec2 l = flatPlane ? vLocal : w.xz - vA.xz;
   float r = vA.w, dist = length(l);
   float tw = uCamFwd.w * 0.9;           // one texel in world units
   int shape = int(vD.x + 0.5);

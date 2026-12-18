@@ -54,6 +54,10 @@ The [difficulty report](DIFFICULTY.md) compares matched games with the previous 
 
 The [paired tests and reproduction steps](ACTIVE-LANES.md) cover the new wave growth rule, earlier Easy pushes, terrain repairs and combat cues. Idle teams with Normal allies won 14 of 90 games against Easy, down from 34, and 7 of 90 against Normal, down from 12. Easy beat Normal in 12 of 64 fully staffed games. The 26 sampled active Normal games kept their outcomes.
 
+## Rivals and Lantern Wells
+
+The [match guide and paired results](RIVALS.md) cover streak calls, personal rematches and alternating Lantern Well alerts. Both teams occupied the highlighted capture circle in 22 of 200 openings, up from 7. Nine of 50 matches reached the clock in each build. Idle teams won 12/90 against Easy and 10/90 against Normal in 3v3, and 11/60 against Easy in 5v5.
+
 ## Remaining work
 
 The separate idle combat probe still misses the six-kill target in three of five games. More unattended 3v3 games ran to the clock. The previous Hard series was 28/44 against Normal. In 200 mirrored games the kill leader won 114/163 untied games, but Emberhold won 44% overall. With slot 1 idle, Normal teams now won 11/120, down from 34/120. Normal last hits averaged 9.1 in the first 20 games. Keep measuring sides, idle play and last hits. On a small phone a banner can briefly cover bodies while their names remain visible.

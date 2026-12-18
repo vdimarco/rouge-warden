@@ -6,6 +6,8 @@
 // Ids: the `sfx` data and named cues of the pose tables (design/anim/README.md), ability ids
 // (`<hero>.<key>`, `<item>.use`, monster abilities), hits, tower shots, building fall, UI and coins.
 
+import { STREAKS } from '../content/streaks.js';
+
 // ---- small makers (plain data out) ----
 const noise = (freq, d, o = {}) => ({ wave: 'noise', ...(freq ? { freq } : {}), env: { a: o.a || 0, d, s: o.s || 0, hold: o.hold || 0, r: o.r ?? 0.02 }, gain: o.gain ?? 1, ...(o.lp ? { lp: o.lp } : {}), ...(o.hp ? { hp: o.hp } : {}), ...(o.delay ? { delay: o.delay } : {}), ...(o.slide ? { slide: o.slide } : {}) });
 const tone = (wave, freq, d, o = {}) => ({ wave, freq, env: { a: o.a || 0, d, s: o.s || 0, hold: o.hold || 0, r: o.r ?? 0.03 }, gain: o.gain ?? 1, ...(o.to ? { slide: { to: o.to, time: o.time ?? d } } : {}), ...(o.vib ? { vibrato: o.vib } : {}), ...(o.lp ? { lp: o.lp } : {}), ...(o.hp ? { hp: o.hp } : {}), ...(o.crush ? { crush: o.crush } : {}), ...(o.delay ? { delay: o.delay } : {}) });
@@ -93,6 +95,47 @@ const CORE = {
   'drop-metal': P(2, [ring(1200, 0.25, 0.25, 0, 'square'), ring(1720, 0.2, 0.15, 0.06, 'square'), noise(4000, 0.05, { gain: 0.3 })], 0.4),
   'fire-out': P(2, [noise(0, 0.35, { a: 0.02, gain: 0.4, hp: { freq: 2000 }, lp: { freq: 7000, to: 1500 } })], 0.4),
   'shield-break': P(2, [noise(0, 0.15, { gain: 0.5, hp: { freq: 3000 } }), ring(2400, 0.3, 0.2, 0.01), ring(3300, 0.25, 0.15, 0.03)], 0.6),
+};
+
+// ---- milestones, rivals and wells (one baked voice per call) ----
+// Each milestone strikes its count. Shorter spaces and a higher landing lift
+// the longer runs without turning up their volume. The last note opens into brass.
+function streak(notes, step) {
+  const end = step * (notes.length - 1), top = notes[notes.length - 1];
+  return P(1, [
+    thump(205, 77, 0.16, 0.54), sweep(3800, 790, 0.08, { a: 0.002, gain: 0.18 }),
+    ...notes.map((f, i) => ring(f, i === notes.length - 1 ? 0.39 : step * 1.4, 0.4, step * i, 'triangle')),
+    thump(142, 54, 0.26, 0.44, end),
+    tone('saw', top / 2, 0.43, { delay: end, a: 0.021, gain: 0.24, lp: { freq: 1680, to: 540 } }),
+    ring(top * 1.5, 0.33, 0.17, end + 0.015), ring(top * 2, 0.25, 0.07, end + 0.04),
+  ], 0.55);
+}
+const MOMENTS = {
+  streak3: streak([294, 440, 587], STREAKS.streak3.step),
+  streak5: streak([294, 440, 370, 587, 740], STREAKS.streak5.step),
+  streak7: streak([294, 440, 587, 740, 659, 587, 880], STREAKS.streak7.step),
+  // A drawn blade dips into a dissonant low pair. Its revenge answer
+  // reverses the scrape and resolves up a fifth.
+  rival: P(1, [
+    sweep(550, 3400, 0.095, { a: 0.04, q: 3, gain: 0.19 }),
+    tone('triangle', 587, 0.23, { to: 277, time: 0.15, gain: 0.35 }),
+    thump(182, 64, 0.26, 0.52, 0.15), ring(139, 0.51, 0.3, 0.15, 'triangle'),
+    tone('saw', 147, 0.49, { gain: 0.24, delay: 0.15, lp: { freq: 1200, to: 370 } }),
+  ], 0.54),
+  revenge: P(1, [
+    sweep(4100, 670, 0.114, { a: 0.003, q: 2, gain: 0.2 }), thump(240, 84, 0.13, 0.54),
+    tone('triangle', 277, 0.23, { to: 587, time: 0.15, gain: 0.42 }),
+    ring(587, 0.2, 0.31, 0.15, 'triangle'), thump(180, 45, 0.36, 0.57, 0.255),
+    ring(440, 0.52, 0.35, 0.255, 'triangle'), ring(880, 0.51, 0.3, 0.27),
+    ring(1320, 0.34, 0.16, 0.3), ring(1760, 0.27, 0.085, 0.36),
+  ], 0.56),
+  // Two water drops in opposite directions, answered by a hollow knock.
+  'well-contest': P(1, [
+    sweep(2400, 510, 0.22, { a: 0.025, gain: 0.15 }),
+    tone('sine', 370, 0.14, { to: 740, time: 0.07, gain: 0.38 }),
+    tone('sine', 880, 0.17, { to: 440, time: 0.09, gain: 0.37, delay: 0.14 }),
+    thump(344, 156, 0.15, 0.45, 0.315), ring(622, 0.32, 0.27, 0.317), ring(932, 0.2, 0.16, 0.33),
+  ], 0.52),
 };
 
 // ---- UI (bus ui, no world position) ----
@@ -247,4 +290,4 @@ const AB = {
   'cindermaw.quake': P(1, [thump(55, 22, 1.2, 1), noise(250, 1.4, { a: 0.1, gain: 0.6, lp: { freq: 350 } }), noise(1200, 0.4, { gain: 0.35, delay: 0.3, lp: { freq: 1500 } })], 0.95),
 };
 
-export const PATCHES = { ...CORE, ...UI, ...BARKS, ...CUES, ...AB };
+export const PATCHES = { ...CORE, ...MOMENTS, ...UI, ...BARKS, ...CUES, ...AB };

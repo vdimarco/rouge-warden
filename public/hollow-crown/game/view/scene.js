@@ -234,8 +234,11 @@ const WARP_EPS = 1e-3;
 // Hero name labels (playtest "make it easier to see who the heroes are"): the first word of the hero's
 // name in capitals over its bar (worldui.js lays them out). Priority where plates overlap: the player's
 // own hero, its target, enemy heroes, then allies.
-const LABEL_NAME = {};
-for (const id in HEROES) LABEL_NAME[id] = HEROES[id].name.split(' ')[0].toUpperCase();
+const LABEL_NAME = {}, RIVAL_NAME = {};
+for (const id in HEROES) {
+  LABEL_NAME[id] = HEROES[id].name.split(' ')[0].toUpperCase();
+  RIVAL_NAME[id] = '!' + LABEL_NAME[id];
+}
 const PRIO_SELF = 100, PRIO_TARGET = 50, PRIO_ENEMY = 20, PRIO_ALLY = 10;
 const CAST_NAMES = ['castQ', 'castW', 'castE', 'castR'];
 const G_TERRAIN = 0, G_PROPS = 1, G_WATER = 2, G_UNITS = 3, G_STRUCT = 4, G_N = 5;
@@ -651,7 +654,7 @@ export function createSceneView(renderer, opts = {}) {
   const hitFeel = createHitFeel();
   let drawnAt = new Uint32Array(0), topAt = new Float32Array(0), flashNow = 0, stopNow = 0, fedFrame = -1, autoNumbers = true;
   // R5 P5E: recall channel per world index (recallEvent), crowd flag per world index (draw)
-  let recalling = new Uint8Array(0), crowd = new Uint8Array(0), targetIdx = -1, crowdN = 0, dimmed = 0;
+  let recalling = new Uint8Array(0), crowd = new Uint8Array(0), targetIdx = -1, rivalIdx = -1, crowdN = 0, dimmed = 0;
   // Mark units in a crowd: CROWD_N or more units within CROWD_R tiles (buildings, the dying and the culled
   // are not counted). O(n^2) over the drawn units, no allocation.
   function markCrowds() {
@@ -825,9 +828,10 @@ export function createSceneView(renderer, opts = {}) {
       B.name = null; B.self = false;
       if (drawFlags.labels && kind === 'hero') {
         const pal = drawFlags.colorblind ? LABEL_COLORS.colorblind : LABEL_COLORS.normal;
-        B.name = LABEL_NAME[f.model ? f.model[i] : ''] || LABEL_NAME[f.anim ? f.anim[i] : ''] || null;
+        const names = i === rivalIdx ? RIVAL_NAME : LABEL_NAME;
+        B.name = names[f.model ? f.model[i] : ''] || names[f.anim ? f.anim[i] : ''] || null;
         B.nameColor = i === selfIdx ? pal.self : f.team[i] === team ? pal.ally : pal.enemy;
-        B.prio = i === selfIdx ? PRIO_SELF : i === targetIdx ? PRIO_TARGET : f.team[i] === team ? PRIO_ALLY : PRIO_ENEMY;
+        B.prio = i === selfIdx ? PRIO_SELF : i === targetIdx || i === rivalIdx ? PRIO_TARGET : f.team[i] === team ? PRIO_ALLY : PRIO_ENEMY;
         B.self = i === selfIdx;
       }
       // The player's own hero: the self color and 4 px wider than the allied hero bars (CR-game R2 5).
@@ -1015,6 +1019,7 @@ export function createSceneView(renderer, opts = {}) {
       bars.length = 0;
       decals.length = 0; // contact shade first, aiming marks and selection rings on top
       selfIdx = extra.self ?? -1;
+      rivalIdx = extra.rival ?? -1;
       units = 0; ul = 0; rigs = 0; drawAlpha = alpha; drawDt = dt;
       worldTick = extra.tick ?? (world && world.tick) ?? 0;
       // R5 P5E: the player's target (extra.target, else what the player's hero last attacked) and the crowds

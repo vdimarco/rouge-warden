@@ -80,6 +80,35 @@ function shopIcon(ui, cx, cy, ally) {
   ui.rect(cx, cy - 1, 1, 3, 0x9a6a1eff); // the stamp
 }
 
+// Keep the four tips clear of the hero dot in the middle. The two wells
+// can be only four pixels apart on portrait phones, on opposite diagonals.
+function wellSignal(ui, x, y, warning, contested) {
+  const edge = warning ? N.bone : N.gold;
+  ui.rect(x - 1, y - 5, 3, 11, N.ink);
+  ui.rect(x - 5, y - 1, 11, 3, N.ink);
+  ui.rect(x - 2, y - 2, 5, 5, N.ink);
+  if (contested) {
+    // Opposed blades. The ends remain visible when a hero stands on the well.
+    for (let s = -1; s <= 1; s += 2) {
+      const c = s < 0 ? N.amber : N.teal;
+      ui.rect(x + 4 * s, y - 1, 1, 3, c);
+      ui.rect(x + 3 * s, y, 1, 1, c);
+      ui.rect(x - 1, y + 4 * s, 3, 1, N.enemy);
+      ui.rect(x, y + 3 * s, 1, 1, N.enemy);
+      ui.rect(x + s, y - 1, 1, 1, N.text);
+      ui.rect(x + s, y + 1, 1, 1, N.text);
+    }
+    ui.rect(x, y, 1, 1, N.text);
+  } else {
+    ui.rect(x, y - 4, 1, 9, edge);
+    ui.rect(x - 4, y, 9, 1, edge);
+    ui.rect(x - 1, y - 2, 3, 5, edge);
+    ui.rect(x - 2, y - 1, 5, 3, edge);
+    ui.rect(x - 1, y - 1, 3, 3, warning ? N.ink : N.lava2);
+    ui.rect(x, y, 1, 1, warning ? N.gold : N.text);
+  }
+}
+
 export function drawMinimap(ui, rect, m, io = NONE) {
   const mmData = (m && m.minimap) || NONE;
   const b = 4, n = Math.min(64, rect.w - 2 * b);
@@ -142,6 +171,10 @@ export function drawMinimap(ui, rect, m, io = NONE) {
   const objs = mmData.objectives || NONE;
   for (let i = 0; i < objs.length; i++) {
     const o = objs[i], ox = sx(o.x), oz = sz(o.z);
+    if (o.kind === 'well' && (o.featured || (o.lit && o.contestNow))) {
+      wellSignal(ui, ox, oz, o.warning, o.lit && o.contestNow);
+      continue;
+    }
     const c = o.kind === 'well' ? (o.lit ? N.gold : N.grey) : o.owner === 0 ? 0xe8a15aff : o.owner === 1 ? 0x5ff2e0ff : N.bone;
     ui.rect(ox - 1, oz - 2, 3, 5, N.ink); ui.rect(ox - 2, oz - 1, 5, 3, N.ink);
     ui.rect(ox, oz - 1, 1, 3, c); ui.rect(ox - 1, oz, 3, 1, c);

@@ -263,6 +263,56 @@ await test('bounty and objective calls do not pile up on a single event', () => 
   for (const p of log.played) assert.equal(PATCHES[p.id].bus, 'sfx');
 });
 
+await test('streaks, rival, revenge and well calls are distinct single voices on the effects bus', () => {
+  const { log, audio, music } = fakes();
+  let now = 0;
+  const ga = createGameAudio(audio, { music, now: () => now });
+  const kinds = ['streak3', 'streak5', 'streak7', 'rival', 'revenge', 'well-contest'];
+  for (const kind of kinds) {
+    assert.deepEqual(ga.moment(kind), [kind]);
+    assert.equal(PATCHES[kind].bus, 'sfx');
+    assert.equal(PATCHES[kind].max, 1);
+    ga.update();
+    now += 2;
+  }
+  assert.deepEqual(log.played.map((p) => p.id), kinds);
+  assert.deepEqual(log.stings, []);
+  ga.moment('streak3', false); ga.update();
+  assert.ok(log.played.at(-1).pitch < log.played[0].pitch);
+  assert.ok(log.played.at(-1).gain < log.played[0].gain);
+});
+
+await test('one announcement per frame replaces the ordinary kill sting, including simultaneous deaths', () => {
+  const { log, audio, music } = fakes();
+  const lookup = { team: () => 0, isHero: () => true, pos: () => null };
+  let now = 0;
+  const ga = createGameAudio(audio, { lookup, music, player: () => 1, now: () => now });
+  const kill = () => ga.onSimEvent({ team: 1, unit: 2, hero: 'enemy' }, 'heroKilled');
+  kill(); ga.moment('streak3'); kill(); ga.moment('revenge'); ga.moment('wipe'); ga.update();
+  assert.deepEqual(log.played.filter((p) => p.id !== 'hero-down').map((p) => p.id), ['revenge']);
+  assert.deepEqual(log.stings, []);
+  now = 2; kill(); kill(); ga.update();
+  assert.deepEqual(log.stings, ['kill']);
+  now = 2.1; kill(); ga.update();
+  assert.deepEqual(log.stings, ['kill']);
+});
+
+await test('repeat rival and well calls are held off, pause discards queued calls, new matches rearm', () => {
+  const { log, audio } = fakes();
+  let now = 0;
+  const ga = createGameAudio(audio, { now: () => now });
+  ga.setScreen('match');
+  ga.moment('rival'); ga.update();
+  now++; ga.moment('well-contest'); ga.update();
+  now++; ga.moment('rival'); ga.moment('well-contest'); ga.update();
+  now++; ga.moment('streak5'); ga.setScreen('pause'); ga.moment('revenge'); ga.update();
+  ga.setScreen('match'); ga.update();
+  assert.deepEqual(log.played.map((p) => p.id), ['rival', 'well-contest']);
+  now = 5; ga.moment('well-contest'); ga.update();
+  ga.setScreen('title'); now = 0; ga.setScreen('match'); ga.moment('well-contest'); ga.update();
+  assert.equal(log.played.length, 4);
+});
+
 await test('pausing and resuming respect muted effects and the music slider', () => {
   const { log, audio } = fakes();
   const ga = createGameAudio(audio, { volume: (name) => name === 'music' ? 0.5 : 0 });

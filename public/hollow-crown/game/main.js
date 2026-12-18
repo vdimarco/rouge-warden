@@ -633,7 +633,7 @@ export function boot(canvas, opts = {}) {
     { let own = 0, other = 0; for (const h of m.heroes) { if (h.team === m.player.team) own++; else if (h.team === 1 - m.player.team) other++; } st.heads = [Math.max(1, own - 1), Math.max(1, other)]; }
     if (st.layout) relayout();
     st.hud = createHudModel(m, mirror, { inspector: st.inspect });
-    moments.reset(); st.hoverId = -1; st.pinned = -1; st.pinHead = null; st.headHover = null; st.card = null;
+    moments.reset(m.player.id); st.hoverId = -1; st.pinned = -1; st.pinHead = null; st.headHover = null; st.card = null;
     lookup = simLookup(m.ctx);
     m.ctx.events.on('*', onMatchEvent);
     showMapWorld(mirror);
@@ -682,6 +682,7 @@ export function boot(canvas, opts = {}) {
     sound.onSimEvent(e, type);
     switch (type) {
       case 'heroKilled': {
+        st.hud.refresh(); // keep the score in sync with the new callout
         const m = st.match, k = m.ctx.world, kf = k.f;
         const kid = e.killer, kname = kid >= 0 && k.alive(kid) ? m.ctx.kindList[kf.kind[kid & 4095]].name : 'tower';
         feed.push({ killer: HEROES[kname] ? kname : 'tower', victim: e.hero, killerTeam: 1 - e.team, victimTeam: e.team });
@@ -689,10 +690,12 @@ export function boot(canvas, opts = {}) {
         if (!st.firstBlood) { st.firstBlood = true; banners.push('first-blood', undefined, 1 - e.team); events.push({ tick: st.tick, type: 'banner', kind: 'first-blood' }); }
         // Kill moments (R4 P4E, M-MOMENTS): double, triple, shutdown and wipe banners with a sound.
         const alive = (team) => { let n = 0; for (const h of m.heroes) if (h.team === team && h.id !== e.unit && k.alive(h.id) && !kf.dead[h.id & 4095]) n++; return n; };
-        for (const mo of moments.onKill(e, m.time(), alive, m.size)) {
-          const who = mo.killer >= 0 && k.alive(mo.killer) ? HEROES[m.ctx.kindList[kf.kind[mo.killer & 4095]].name] : null;
-          banners.push(mo.kind, undefined, mo.team, mo.kind === 'wipe' ? null : who ? who.name : null);
-          sound.moment(mo.kind, mo.team === m.player.team);
+        if (e.unit === m.player.id || e.unit === moments.rival) banners.dismiss('rival');
+        const calls = moments.onKill(e, m.time(), alive, m.size);
+        if (calls.length) sound.moment(calls[0].kind, calls[0].team === m.player.team);
+        for (const mo of calls) {
+          const who = HEROES[mo.kind === 'revenge' ? e.hero : kname];
+          banners.push(mo.kind, undefined, mo.team, mo.kind === 'wipe' ? null : who?.name.split(' ')[0]);
           events.push({ tick: st.tick, type: 'banner', kind: mo.kind, team: mo.team, killer: mo.killer, victim: mo.victim, streak: mo.streak, count: mo.count });
         }
         break;
@@ -702,7 +705,12 @@ export function boot(canvas, opts = {}) {
         if (view.recallEvent) view.recallEvent(type, e.unit); // R5 integration: P5E recall clip for every unit
         if (e.unit === st.match.player.id) events.push({ tick: st.tick, type, reason: e.reason });
         break;
-      case 'banner': banners.push(e.kind, e.text, e.team); break;
+      case 'banner':
+        banners.push(e.kind, e.text, e.team, undefined, e.objective);
+        if (e.objective) st.hud.refresh();
+        if (e.kind === 'well-contest') sound.moment(e.kind);
+        if (e.kind?.startsWith('well-')) events.push({ tick: st.tick, type, kind: e.kind, text: e.text });
+        break;
       // A lantern flare on the bus (P5D): only the player's team sees and hears it.
       case 'ping':
         if (st.match && e.team === st.match.player.team) {
@@ -769,6 +777,23 @@ export function boot(canvas, opts = {}) {
     afterFlow();
   }
 
+  // The marker follows team sight. Leaving sight during a rematch removes
+  // the alert immediately and does not rearm it on the next visible frame.
+  function checkRival(m) {
+    const id = moments.rival;
+    if (id < 0) return;
+    const f = st.mirror.f, i = m.ctx.world.idx(m.player.id), j = m.ctx.world.idx(id);
+    const previous = moments.nearby;
+    if (!moments.meet(f, i, j)) {
+      if (previous && !moments.nearby) banners.dismiss('rival');
+      return;
+    }
+    const name = HEROES[lookup.kind(id)]?.name.split(' ')[0];
+    banners.push('rival', undefined, 1 - m.player.team, name);
+    sound.moment('rival', false);
+    events.push({ tick: st.tick, type: 'banner', kind: 'rival', rival: id });
+  }
+
   // ---------- sim step ----------
   function step() {
     const t0 = performance.now();
@@ -795,6 +820,7 @@ export function boot(canvas, opts = {}) {
         if (!st.pendingSpell) autoAttackStep(m);
         if (m.step()) {
           st.mirror.sync();
+          checkRival(m);
           st.simTime += CONFIG.dt;
           if (m.winner() >= 0) startEnding();
         }
@@ -1692,7 +1718,7 @@ export function boot(canvas, opts = {}) {
     if (st.overlay !== 'shop') {
       // the feed's heads are fixed HUD for the name labels and the passing boxes (beginDodge)
       feed.draw(ui, L, 0, st.touch); // aged by feed.tick before beginDodge
-      banners.draw(ui, L, frame.dt, st.touch, placeBanner);
+      banners.draw(ui, L, frame.dt, st.touch, placeBanner, reduced || settings.get('reducedMotion'));
     }
     // the roster first, so a hero picked on it shows its card in the same frame
     if (st.overlay === 'roster') {
@@ -1806,6 +1832,15 @@ export function boot(canvas, opts = {}) {
     if (!m || st.labelsOff || !m.ctx.world.alive(m.player.id)) return;
     let me = null;
     const sz = renderer.size, k = sz.device[0] / Math.max(1, sz.css[0]);
+    // Keep passing panels clear of the signal and its well where space allows.
+    // Its anchor is the bottom centre and its size is in base texels.
+    for (const b of objectiveMarks.signals) {
+      const p = fountainUi(L, b.x, b.z, b.up), scale = sz.base / L.k;
+      const q = rectPool(SOFT_R, softN++);
+      q.w = Math.ceil(b.w * scale) + 4; q.h = Math.ceil(b.h * scale) + 4;
+      q.x = Math.floor(p[0] - q.w / 2); q.y = Math.floor(p[1] - q.h + 2);
+      q.h = Math.ceil(fountainUi(L, b.x, b.z)[1] + 8 * scale) - q.y;
+    }
     // the other heroes' label places over their bars (soft: a box keeps off them when it can)
     for (const r of lastLabels()) {
       if (r.self) { me = r; continue; }
@@ -2003,7 +2038,7 @@ export function boot(canvas, opts = {}) {
     list.push({ type: e.type, x: e.x, z: e.z, t: 0, bot: !!e.bot, from: e.from });
   }
   // R5 P5C: Lantern wells and Beacon stones show their state in the world (a ring and a light).
-  const objectiveMarks = createObjectiveMarks({ heightAt: (x, z) => heightAt(x, z) });
+  const objectiveMarks = createObjectiveMarks({ heightAt: (x, z) => heightAt(x, z), pen: fx.player.pen });
   const objList = [];
   // The fountain of health (playtest "make the fountain of health more obvious", game/view/fountain.js): the
   // healing pool at its exact radius in each team's colour, ripples and spray, and the heal cue on heroes in it.
@@ -2021,7 +2056,7 @@ export function boot(canvas, opts = {}) {
     if (!r || !r.objectives || !r.objectiveInfo) return;
     objList.length = r.objectives.length;
     for (let k = 0; k < objList.length; k++) objList[k] = r.objectiveInfo(k);
-    objectiveMarks.update(objList, st.match.ctx.tick / TPS, sink);
+    objectiveMarks.update(objList, st.match.ctx.tick / TPS, sink, st.match.player.team, reduced || !!settings.get('reducedMotion'));
   }
 
   function drawFlares(dt) {
@@ -2226,6 +2261,8 @@ export function boot(canvas, opts = {}) {
     const vw = viewWorld();
     for (const d of selection.decals(vw, rangeOf)) decals.push(d);
     drawExtra.self = playerMark(vw);
+    const rival = inMatch && moments.rival >= 0 ? st.match.ctx.world.idx(moments.rival) : -1;
+    drawExtra.rival = rival >= 0 && vw.f.seen[rival] && vw.f.simId[rival] === moments.rival ? rival : -1;
     // The team cue rings under every other hero (R5 P5F; always on since the hero-readability playtest)
     if (st.match && !st.cueOff) teamCue.decals(vw, st.match.player.team, drawExtra.self, decals, !!settings.get('colorblind'));
     drawPulse(inMatch && flow.screen === 'match' ? frameDt : 0);
@@ -2284,7 +2321,7 @@ export function boot(canvas, opts = {}) {
     return 6;
   };
   const overlaySrc = { lights: null, world: null, rect: [0, 0, 0, 0], cell: CONFIG.hashCell };
-  const drawExtra = { decals, dt: 0, tick: 0, rect: null, staticRect: null, lights: null, self: -1 };
+  const drawExtra = { decals, dt: 0, tick: 0, rect: null, staticRect: null, lights: null, self: -1, rival: -1 };
   const STATIC_SNAP = 4, staticRect = [0, 0, 0, 0]; // world units (tiles)
   // The player's own hero (CR-game R2 5): a stepped ring at its feet in the faction color (a faction
   // ring inside a 1 px ink ring, so it reads on a busy ground and at night), and the view draws its

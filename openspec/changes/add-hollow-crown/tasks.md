@@ -617,3 +617,10 @@ The records above are the original design and iteration log. See `games/hollow-c
 - [x] Add distinct combat and endgame cues and verify live triggering, limits and audio controls.
 - [x] Check play, spec conformance and deployment inputs. Record results and limitations.
 - [x] Show the player their last-hit gold on visible kills and check visibility and settings.
+
+## Rival encounters and Lantern Well contests
+
+- [x] Announce sustained kill milestones, preserve shutdowns and limit simultaneous calls.
+- [x] Track personal rematches in sight, recognise revenge and check resets, fog, deaths and team changes.
+- [x] Highlight alternating river openings, mark contested captures and compare bot behaviour against the previous release.
+- [x] Check audio, desktop and touch play, active and idle results. Record remaining limitations and verify the release locally.
