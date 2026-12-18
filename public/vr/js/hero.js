@@ -690,6 +690,10 @@ export function createHero(scene, renderer, skyline = false) {
     .then(m => { SU = m; }).catch(() => {});
   // Flat play only. Compile the transparent skin during idle time, off
   // scene, so it never participates in the headset's multiview prepass.
+  // compileAsync calls extensions.get("KHR_parallel_shader_compile"). three.js r185
+  // warns once when that extension is missing, which SwiftShader and headless
+  // Chromium do not provide. The shader compile itself is synchronous either way,
+  // so ask with extensions.has and compile directly when the extension is absent.
   // https://threejs.org/docs/pages/WebGLRenderer.html#compileAsync
   H.prepareGhost = camera => {
     const prepare = async () => {
@@ -698,7 +702,8 @@ export function createHero(scene, renderer, skyline = false) {
         const q = makeGhost(0);
         if (!q) return;
         ghosts[0] = q;
-        await renderer.compileAsync(q.sk, camera, scene);
+        if (renderer.extensions.has("KHR_parallel_shader_compile")) await renderer.compileAsync(q.sk, camera, scene);
+        else renderer.compile(q.sk, camera, scene);
       } catch { /* The first strike still works through the normal draw path. */ }
     };
     ghostReady.then(() => {
