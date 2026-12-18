@@ -252,7 +252,8 @@ await check('hidden', 'hidden page is silent, shown page resumes', async () => {
 
 await check('combat', 'combat effects render with audible signal and headroom for pitch and gain variation', async () => {
   const levels = await page.evaluate(async () => {
-    const ids = ['hit-steel', 'hit-strike', 'coin', 'tower-lock', 'last-stand', 'crown-fall'];
+    const ids = ['hit-steel', 'hit-strike', 'coin', 'tower-lock', 'last-stand', 'crown-fall',
+      'streak3', 'streak5', 'streak7', 'rival', 'revenge', 'well-contest'];
     const bank = await EA.bakeAll(Object.fromEntries(ids.map((id) => [id, GA.PATCHES[id]])));
     return ids.map((id) => {
       const data = bank[id].getChannelData(0);

@@ -175,3 +175,117 @@ test('Easy passive income counts actual payments, skips the player and stops at 
   assert.equal(info(bot).alive, false);
   assert.equal(info(bot).gold, wallet, 'no passive income or deduction during death');
 });
+
+function wellPlan(tier = 'normal', round = 2) {
+  const m = match({ difficulty: tier, botOpts: { objectives: false } });
+  const bots = m.bots.map((s) => ({ id: s.bots[0].id, team: s.bots[0].team, action: 'farm' }));
+  const [a, b] = bots;
+  const { rules, ctx } = m;
+  // Both wells were claimed during the previous round. Isolate the next
+  // warning from beacon trips using the existing beacon lock.
+  const next = OBJECTIVES.well.first + (round - 1) * OBJECTIVES.well.every;
+  for (const o of rules.objectives) {
+    if (o.kind === 'well') o.nextAt = next;
+    else o.lockUntil = Infinity;
+  }
+  place(m, a.id, 60, 62);
+  place(m, b.id, 62, 60);
+  const planner = createObjectiveBots(ctx, { OBJECTIVES }, { rules, knobs: m.bots[0].knobs });
+  const plan = (lead, out = []) => {
+    ctx.tick = 30 * (next - lead);
+    rules.setTime(next - lead);
+    return planner.think(ctx.tick, bots, out);
+  };
+  const destination = (bot) => planner.sent.get(bot.id)?.k;
+  return { m, plan, a, b, destination };
+}
+
+test('the public call brings both sides toward Ford without giving Easy an earlier start', () => {
+  for (const tier of ['normal', 'hard', 'easy']) {
+    const { m, plan, a, b, destination } = wellPlan(tier);
+    plan(15);
+    assert.equal(destination(a), tier === 'easy' ? undefined : 0);
+    plan(10);
+    assert.equal(destination(a), tier === 'easy' ? undefined : 1);
+    plan(5);
+    assert.deepEqual([destination(a), destination(b)], [1, 1]);
+    // A taken well is no longer a destination, even during the call.
+    m.rules.objectives[1].nextAt += OBJECTIVES.well.every;
+    plan(-9);
+    assert.notEqual(destination(a), 1);
+    assert.notEqual(destination(b), 1);
+  }
+});
+
+test('the well call leaves a hero in place at Hollow and does not pull a distant traveler', () => {
+  const { m, plan, a, b, destination } = wellPlan();
+  place(m, a.id, ...OBJECTIVES.wells[0].at);
+  place(m, b.id, 44, 44);
+  plan(15);
+  plan(10);
+  assert.deepEqual([destination(a), destination(b)], [0, 0]);
+});
+
+test('no well trip interrupts a fight, defense, siege or player warning', () => {
+  const { plan, a, b, destination } = wellPlan();
+  a.action = 'fight';
+  b.task = { kind: 'defend' };
+  const attack = { unit: a.id, type: 'attack', target: b.id };
+  assert.deepEqual(plan(10, [attack]), [attack]);
+  assert.deepEqual([destination(a), destination(b)], [undefined, undefined]);
+  a.action = 'farm';
+  a.signal = { type: 'danger' };
+  b.task = null;
+  b.sieging = true;
+  assert.deepEqual(plan(9), []);
+  assert.deepEqual([destination(a), destination(b)], [undefined, undefined]);
+});
+
+test('a healthy runner steps into the called well, then fights there and yields to danger', () => {
+  const { m, plan, a, b, destination } = wellPlan();
+  const [x, z] = OBJECTIVES.wells[1].at;
+  place(m, a.id, x - 6, z);
+  place(m, b.id, x + 5, z);
+  plan(10);
+  a.action = 'fight';
+  const attack = { unit: a.id, type: 'attack', target: b.id };
+  const order = plan(9, [attack]).find((c) => c.unit === a.id);
+  assert.deepEqual(order, { unit: a.id, type: 'move', x, z });
+  place(m, a.id, x, z);
+  plan(8);
+  assert.ok(plan(5, [attack]).includes(attack), 'normal fight resumes at the well');
+  a.signal = { type: 'danger' };
+  const escape = { unit: a.id, type: 'move', x: x - 12, z };
+  assert.ok(plan(4, [escape]).includes(escape));
+  assert.equal(destination(a), undefined);
+});
+
+test('a wounded runner keeps its combat orders and a defense call ends the trip', () => {
+  const { m, plan, a, b, destination } = wellPlan();
+  const [x, z] = OBJECTIVES.wells[1].at;
+  place(m, a.id, x - 5, z);
+  plan(10);
+  const w = m.ctx.world, i = w.idx(a.id);
+  w.f.hp[i] = w.f.hpMax[i] * 0.55;
+  a.action = 'fight';
+  const attack = { unit: a.id, type: 'attack', target: b.id };
+  assert.ok(plan(9, [attack]).includes(attack));
+  assert.equal(destination(a), 1);
+  a.task = { kind: 'defend' };
+  plan(8);
+  assert.equal(destination(a), undefined);
+});
+
+test('Easy and late-game runners fight immediately on the way to Ford', () => {
+  for (const [tier, round] of [['easy', 2], ['normal', 4], ['hard', 4]]) {
+    const { m, plan, a, b, destination } = wellPlan(tier, round);
+    const [x, z] = OBJECTIVES.wells[1].at;
+    place(m, a.id, x - 5, z);
+    plan(5);
+    assert.equal(destination(a), 1);
+    a.action = 'fight';
+    const attack = { unit: a.id, type: 'attack', target: b.id };
+    assert.ok(plan(4, [attack]).includes(attack));
+    assert.equal(destination(a), 1);
+  }
+});

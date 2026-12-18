@@ -24,14 +24,19 @@ import { soundFor, FOOTSTEPS } from './events.js';
 export { PATCHES, SONGS, BEDS };
 export { SIM_SOUNDS, ANIM_SOUNDS, soundFor } from './events.js';
 
-// Patches layered for each kill moment (all from sfx.js): a horn for chains, a snuffed flame for a
-// shutdown, a bell and a falling stone for a wipe.
+// Chain and wipe calls layer existing patches. Milestones and personal calls
+// are each a single voice, including all notes of the run.
 export const MOMENT_PATCHES = {
   double: ['horn-low', 'chime'],
   triple: ['horn-low', 'bell', 'chime-long'],
+  quad: ['horn-low', 'bell', 'chime-long'],
   shutdown: ['candle-out', 'fire-out', 'chime'],
   wipe: ['bell', 'horn-low', 'stone-slam'],
+  streak3: ['streak3'], streak5: ['streak5'], streak7: ['streak7'],
+  rival: ['rival'], revenge: ['revenge'], 'well-contest': ['well-contest'],
 };
+// Separate deaths can land on one frame. Keep just the strongest announcement.
+const PRIORITY = ['well-contest', 'rival', 'double', 'triple', 'quad', 'shutdown', 'wipe', 'streak3', 'streak5', 'streak7', 'revenge'];
 
 export const FIGHT_HOLD = 5; // seconds the fight layer stays after the last hero-on-hero hit
 const MENU_SCREENS = new Set(['title', 'side', 'pick', 'loading', 'settings', 'howto']);
@@ -85,6 +90,8 @@ export function createGameAudio(audio = {}, opts = {}) {
   const now = opts.now || clockNow;
   const volume = opts.volume || (() => 1);
   let lastThreat = -Infinity, lastCoin = -Infinity;
+  let pendingMoment = null, pendingKill = null, lastCall = -Infinity;
+  const lastMoment = new Map();
   let music = opts.music || null, amb = opts.ambience || null;
   let loaded = null;
   const st = { screen: null, mood: 'day', place: null, side: 0, result: null, fight: false, forced: false, fightUntil: -Infinity, song: null };
@@ -166,7 +173,8 @@ export function createGameAudio(audio = {}, opts = {}) {
         play('hero-down', gainOf(e.unit), e.unit);
         const hero = e.hero || (look && look.kind(e.unit));
         if (hero && PATCHES['bark-' + hero]) play('bark-' + hero, gainOf(e.unit) * 0.8, e.unit);
-        if (music && me >= 0 && look) music.sting(e.team === look.team(me) ? 'fallen' : 'kill');
+        // The app can report a more specific moment immediately after this event.
+        if (music && me >= 0 && look) pendingKill = e.team === look.team(me) ? 'fallen' : 'kill';
         return true;
       }
       case 'structureDestroyed': {
@@ -271,15 +279,14 @@ export function createGameAudio(audio = {}, opts = {}) {
     // UI sounds (bus ui, no position): ui-click, ui-hover, ui-back, ui-confirm, ui-error, ...
     ui(id) { play(PATCHES[id] ? id : 'ui-' + id, 1); },
 
-    // Kill moments (R4 P4E, M-MOMENTS): a layered call from existing patches and a music sting for
-    // double, triple, shutdown and wipe banners. mine: the player's side earned it (a bright call),
-    // else a low one. -> the patch ids played (checks read them).
+    // Return the requested patch ids. Resolve competing calls together in update().
     moment(kind, mine = true) {
-      const ids = MOMENT_PATCHES[kind] || MOMENT_PATCHES.double;
-      for (let i = 0; i < ids.length; i++) play(ids[i], mine ? 1 : 0.7);
-      if (music) music.sting(mine ? (kind === 'wipe' ? 'tower' : 'kill') : 'fallen');
-      st.lastMoment = kind;
-      return ids;
+      const priority = PRIORITY.indexOf(kind);
+      if (priority < 0 || st.screen === 'pause') return [];
+      const gap = kind === 'rival' || kind === 'well-contest' ? 4 : 1;
+      if (now() - (lastMoment.get(kind) ?? -Infinity) < gap) return [];
+      if (!pendingMoment || priority > pendingMoment.priority) pendingMoment = { kind, mine, priority };
+      return MOMENT_PATCHES[kind];
     },
 
     // dawn, day, dusk or night.
@@ -314,8 +321,10 @@ export function createGameAudio(audio = {}, opts = {}) {
         audio.setBus('music', GAIN.music * volume('music') * (paused ? GAIN.pauseMusic : 1), fade);
         audio.setBus('sfx', volume('effects') * (paused ? 0.3 : 1), fade);
       }
+      if (id !== 'match') pendingMoment = pendingKill = null;
       if (id !== 'match' && id !== 'pause') {
-        lastThreat = lastCoin = st.fightUntil = -Infinity;
+        lastMoment.clear();
+        lastCall = lastThreat = lastCoin = st.fightUntil = -Infinity;
         st.forced = false;
         setFightState(false);
       }
@@ -323,13 +332,28 @@ export function createGameAudio(audio = {}, opts = {}) {
       applyBeds();
     },
 
-    // Call once a frame (or a tick): ends the fight layer after a quiet spell.
+    // Once per frame. A special call replaces the kill music, even on a team wipe.
     update() {
-      if (st.fight && !st.forced && now() >= st.fightUntil) setFightState(false);
+      const t = now();
+      if (pendingMoment && can('play')) {
+        const { kind, mine } = pendingMoment;
+        const ids = MOMENT_PATCHES[kind];
+        const gain = (mine ? 1 : 0.7) / Math.sqrt(ids.length);
+        const pitch = !mine && kind.startsWith('streak') ? 0.75 : 1;
+        for (const id of ids) audio.play(id, { gain, pitch, vary: false });
+        lastMoment.set(kind, t);
+        lastCall = t;
+      } else if (pendingKill && t - lastCall >= 1.5) {
+        music.sting(pendingKill);
+        lastCall = t;
+      }
+      pendingMoment = pendingKill = null;
+      if (st.fight && !st.forced && t >= st.fightUntil) setFightState(false);
     },
 
     stop() {
       st.screen = null;
+      pendingMoment = pendingKill = null;
       setFightState(false);
       if (music) music.stop();
       if (amb) { const m = {}; for (const id of Object.keys(BEDS)) m[id] = 0; amb.setMix(m, 0.5); }

@@ -12,6 +12,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createMoments, WINDOW, SHUTDOWN_AT } from '../../public/hollow-crown/game/view/moments.js';
+import { createBanners } from '../../public/hollow-crown/game/ui/banners.js';
+import { STREAKS } from '../../public/hollow-crown/game/content/streaks.js';
 import { createInspector } from '../../public/hollow-crown/game/view/inspect.js';
 import { createHudModel } from '../../public/hollow-crown/game/view/hud-model.js';
 import { createMatch } from '../../public/hollow-crown/game/view/match.js';
@@ -35,9 +37,51 @@ await check('moments: double then triple inside the window, a lone kill later is
   const kinds = (a) => a.map((x) => x.kind).join(',');
   assert.equal(kinds(m.onKill({ unit: 11, team: 1, killer: 1 }, 0, () => 2, 3)), '');
   assert.equal(kinds(m.onKill({ unit: 12, team: 1, killer: 1 }, 4, () => 1, 3)), 'double');
-  assert.equal(kinds(m.onKill({ unit: 13, team: 1, killer: 1 }, 9, () => 1, 3)), 'triple');
+  assert.equal(kinds(m.onKill({ unit: 13, team: 1, killer: 1 }, 9, () => 1, 3)), 'streak3,triple');
   assert.equal(kinds(m.onKill({ unit: 14, team: 1, killer: 1 }, 9 + WINDOW + 1, () => 1, 3)), '');
   return `window ${WINDOW} s`;
+});
+
+await check('milestones count separate fights, reset on death and pair with a shutdown', () => {
+  const m = createMoments();
+  const kill = (i) => m.onKill({ unit: 10 + i, killer: 1, team: 1 }, i * (WINDOW + 1));
+  const calls = [];
+  for (let n = 1; n <= 8; n++) calls.push(...kill(n));
+  assert.deepEqual(calls.map((x) => [x.kind, x.streak]), [['streak3', 3], ['streak5', 5], ['streak7', 7]]);
+  assert.equal(m.onKill({ unit: 1, killer: 22, team: 0 }, 100)[0].streak, 8);
+  assert.deepEqual(kill(10), []);
+  assert.equal(m.streak(1), 1);
+  m.reset();
+  assert.equal(m.streak(1), 0);
+});
+
+await check('rematches require a living rival in sight nearby, only personal revenge settles the duel', () => {
+  const m = createMoments();
+  m.reset(11);
+  const death = (killer) => m.onKill({ unit: 11, killer, team: 1 }, 1);
+  death(-1);
+  assert.equal(m.rival, -1);
+  death(12);
+  assert.equal(m.rival, 12);
+  const f = { alive: [0, 1], seen: [0, 1], team: [1, 0], simId: [11, 12], x: [40, 44], z: [40, 40] };
+  const meet = () => m.meet(f, 0, 1);
+  assert.equal(meet(), false, 'dead player');
+  f.alive[0] = 1; f.seen[1] = 0;
+  assert.equal(meet(), false, 'fog');
+  f.seen[1] = 1; f.x[1] = 80;
+  assert.equal(meet(), false, 'across the map');
+  f.x[1] = 45;
+  assert.equal(meet(), true);
+  assert.equal(meet(), false, 'one encounter sound');
+  assert.deepEqual(m.onKill({ unit: 12, killer: 13, team: 0 }, 2), []);
+  assert.equal(m.rival, 12);
+  const payback = m.onKill({ unit: 12, killer: 11, team: 0 }, 60);
+  assert.equal(payback[0].kind, 'revenge');
+  assert.equal(m.rival, -1);
+  death(12); death(14);
+  assert.equal(m.rival, 14);
+  m.reset(12);
+  assert.equal(m.rival, -1);
 });
 
 await check('moments: shutdown on a hero with a streak of 3 or more', () => {
@@ -65,8 +109,31 @@ await check('moments: a team wipe once, again only after a respawn; no wipe in 1
   assert.ok(!solo.onKill({ unit: 30, team: 0, killer: 40 }, 0, () => 0, 1).some((x) => x.kind === 'wipe'));
 });
 
+await check('banners: each note lights a lamp, reduced motion shows the complete run immediately', () => {
+  const L = { safe: { x: 0, y: 0, w: 480, h: 270 }, uiLen: (x) => x / 3 };
+  for (const [kind, { count, step }] of Object.entries(STREAKS)) {
+    const banners = createBanners();
+    let lights = 0;
+    const ui = {
+      fonts: { word: { measure: () => ({ w: 80 }) } }, panel() {}, label() {},
+      rect(x, y, w, h) { if (w === 1 && h === 1) lights++; },
+    };
+    const draw = (dt, reduced) => {
+      lights = 0;
+      banners.draw(ui, L, dt, false, null, reduced);
+      return lights;
+    };
+    banners.push(kind);
+    assert.equal(draw(0.001, false), 1);
+    for (let n = 2; n <= count; n++) assert.equal(draw(step, false), n);
+    banners.clear();
+    banners.push(kind);
+    assert.equal(draw(0, true), count);
+  }
+});
+
 await check('text: every moment has an original callout and a sound', () => {
-  for (const k of ['double', 'triple', 'shutdown', 'wipe']) {
+  for (const k of ['double', 'triple', 'shutdown', 'wipe', 'streak3', 'streak5', 'streak7', 'rival', 'revenge']) {
     assert.ok(BANNER_TEXT[k] && BANNER_TEXT[k].length > 3, 'callout ' + k);
     assert.ok(MOMENT_SOUND[k], 'sound ' + k);
     // original words: none of the stock callouts of other lane battle games

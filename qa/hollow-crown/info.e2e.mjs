@@ -186,7 +186,7 @@ await check('scoreboard: NW and DMG columns', async () => {
   return `NW at ${nw.css.x}, DMG at ${dmg.css.x}`;
 });
 
-await check('moments: a double gives its banner and sound; a team wipe gives "Hearth gone cold" and its sound', async () => {
+await check('moments: a double sounds, then the third kill calls the streak ahead of the simultaneous wipe', async () => {
   const r = await app(async () => {
     const sim = await import('/hollow-crown/engine/sim/index.js');
     const a = window.__hcApp, m = a.match, ctx = m.ctx, w = ctx.world, me = m.player.id;
@@ -204,10 +204,10 @@ await check('moments: a double gives its banner and sound; a team wipe gives "He
     return out;
   });
   await shot('moment');
-  const want = ['double', 'wipe'];
+  const want = ['double', 'streak3', 'wipe'];
   const kinds = r.log.join(',');
   assert(want.every((k) => kinds.includes(k)), 'moments ' + JSON.stringify(r));
-  assert(['horn-low', 'stone-slam'].every((s) => r.sounds.includes(s)) || !(await app(() => window.__hc.audio().unlocked)), 'sounds ' + r.sounds);
+  assert(['horn-low', 'streak3'].every((s) => r.sounds.includes(s)) || !(await app(() => window.__hc.audio().unlocked)), 'sounds ' + r.sounds);
   return `${r.how}: banner log ${kinds}; sounds ${r.sounds.slice(0, 8).join(' ')}`;
 });
 

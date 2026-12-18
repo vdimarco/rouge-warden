@@ -40,7 +40,7 @@ import { missingItemContent, ASHEN_CUT } from '../content/item-actives.js';
 import { buildFor as buildForDefault } from '../content/items.js';
 import { useLaneRules } from '../../engine/ai/index.js';
 import * as CONTENT from '../content/index.js';
-import { OBJECTIVES as OBJ_DEFAULT } from '../content/objectives.js';
+import { OBJECTIVES as OBJ_DEFAULT, featuredWell } from '../content/objectives.js';
 import {
   installHooks, markHero, resetUnit, setNight, setDaylight, stepTraits, kitDamage, kitAttackDamage, KIT,
 } from './hooks.js';
@@ -103,7 +103,13 @@ export function createRules(ctx, content, opts = {}) {
   const alive = (id) => id >= 0 && w.alive(id) && !f.dead[w.idx(id)];
   const dist2 = (i, x, z) => { const dx = f.x[i] - x, dz = f.z[i] - z; return dx * dx + dz * dz; };
   function emit(type, data) { ctx.events.emit(type, { type, tick: ctx.tick, time: time(), ...data }); }
-  function banner(text, team, kind) { const b = { text, team, kind, tick: ctx.tick }; banners.push(b); if (banners.length > 8) banners.shift(); emit('banner', b); }
+  function banner(text, team, kind, objective) {
+    const b = { text, team, kind, tick: ctx.tick };
+    if (objective) b.objective = objective;
+    banners.push(b);
+    if (banners.length > 8) banners.shift();
+    emit('banner', b);
+  }
 
   // ---------- layout ----------
   function polyDist(points, x, z) {
@@ -1195,7 +1201,7 @@ export function createRules(ctx, content, opts = {}) {
   function setupObjectives() {
     const add = (kind, list) => (list || []).forEach((o, index) => objectives.push({
       kind, index, id: o.id, name: o.name || o.id, x: o.at[0], z: o.at[1], lit: false, nextAt: -1, owner: -1, lockUntil: -1,
-      fill: [0, 0], taken: [0, 0], contested: 0, light: -1,
+      fill: [0, 0], taken: [0, 0], contested: 0, contestNow: false, contestCalled: false, light: -1,
     }));
     add('well', OBJ.wells);
     add('beacon', OBJ.beacons);
@@ -1204,15 +1210,21 @@ export function createRules(ctx, content, opts = {}) {
   const INSIDE = [0, 0], CLOSE = [0, 0];
   function stepObjectives(mt, t) {
     if (mt % 3 !== 0) return;
+    const focus = featuredWell(t, OBJ, E.hardStop);
     for (let q = 0; q < objectives.length; q++) {
       const o = objectives[q], D = o.kind === 'well' ? OBJ.well : OBJ.beacon;
+      const featured = o.kind === 'well' && o.index === focus;
       if (o.kind === 'well') {
+        if (featured && (mt + ticks(D.warning - D.first)) % ticks(D.every) === 0) {
+          banner(o.lit ? `Rally at ${o.name}` : `${o.name} in ${D.warning}s`, -1, 'well-ready', o.id);
+        }
         if (!o.lit) {
           if (t < o.nextAt) continue;
           o.lit = true;
           emit('objectiveLit', { kind: o.kind, id: o.id, index: o.index, team: -1, x: o.x, z: o.z });
-          if (o.index === 0) banner('Lantern wells lit', -1, 'well');
         }
+        if (featured && (mt - ticks(D.first)) % ticks(D.every) === 0)
+          banner(`Hold ${o.name}`, -1, 'well-focus', o.id);
       } else if (t < D.first) continue;
       INSIDE[0] = INSIDE[1] = 0; CLOSE[0] = CLOSE[1] = 0;
       for (let k = 0; k < heroes.length; k++) {
@@ -1224,6 +1236,13 @@ export function createRules(ctx, content, opts = {}) {
       }
       if (CLOSE[0] && CLOSE[1]) o.contested += 3;
       const open = o.kind === 'well' || ctx.tick >= o.lockUntil;
+      // The running proximity counter includes approaches. Only heroes actually
+      // standing in the ring can stall a capture and trigger the alert.
+      o.contestNow = !!(open && INSIDE[0] && INSIDE[1]);
+      if (o.kind === 'well' && o.contestNow && !o.contestCalled) {
+        o.contestCalled = true;
+        banner(`${o.name} contested`, -1, 'well-contest', o.id);
+      }
       for (let team = 0; team < 2; team++) {
         if (INSIDE[team] && !INSIDE[1 - team] && open && o.owner !== team) o.fill[team] += 3;
         else if (!INSIDE[team]) o.fill[team] = Math.max(0, o.fill[team] - 3 * D.drain);
@@ -1234,12 +1253,14 @@ export function createRules(ctx, content, opts = {}) {
   function takeObjective(o, team, t) {
     const D = o.kind === 'well' ? OBJ.well : OBJ.beacon;
     o.fill[0] = o.fill[1] = 0;
+    o.contestNow = false;
+    o.contestCalled = false;
     o.taken[team]++;
     if (o.kind === 'well') {
       o.lit = false;
       o.nextAt = (Math.floor(t / D.every) + 1) * D.every;
       for (const r of heroes) if (r.team === team && !f.dead[r.idx] && dist2(r.idx, o.x, o.z) <= D.share * D.share) applyStatus(ctx, r.id, D.buff, r.id);
-      banner(`${o.name} taken`, team, 'well');
+      banner(`${o.name} taken`, team, 'well', o.id);
     } else {
       o.owner = team;
       o.lockUntil = ctx.tick + ticks(D.lock);
@@ -1258,8 +1279,12 @@ export function createRules(ctx, content, opts = {}) {
     const o = objectives[k];
     if (!o) return null;
     const D = o.kind === 'well' ? OBJ.well : OBJ.beacon;
+    const t = time();
+    const featured = o.kind === 'well' && o.index === featuredWell(t, OBJ, E.hardStop)
+      && (o.lit || o.nextAt <= t + D.warning);
     return {
       kind: o.kind, id: o.id, name: o.name, x: o.x, z: o.z, lit: o.lit, owner: o.owner,
+      featured, warning: featured && !o.lit && t < o.nextAt, contestNow: o.contestNow,
       open: o.kind === 'well' ? o.lit : time() >= D.first && ctx.tick >= o.lockUntil,
       nextIn: o.kind === 'well' && !o.lit ? Math.max(0, o.nextAt - time()) : 0,
       fill: [o.fill[0] / ticks(D.channel), o.fill[1] / ticks(D.channel)], taken: o.taken.slice(), contested: o.contested / TPS,

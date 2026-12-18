@@ -6,6 +6,7 @@
 //   - end reasons: at most 2 of 10 end on the time limit (check, scaled to the match count);
 //   - each Lantern well and Beacon stone contested (heroes of both teams within `contest` tiles while it is
 //     open, 1 s or more) in at least 60% of matches (check);
+//   - highlighted openings with both teams near the well or inside its capture circle (info);
 //   - the team ahead in net worth at 6:00 wins at least 65% (check), the mean kill gap at 10:00 (or the end),
 //     Ember Tithe gold, the Crown surge team and its wins;
 //   - mean level at 2:30, 6:00, 8:00, 9:00 and the end, the times heroes reach level 5 and 12, gold earned by
@@ -16,6 +17,8 @@
 //   end is at least 30% below the median gold earned of the match's heroes (on average and in at least 8 of 10).
 // node qa/hollow-crown/objectives.mjs <matches> gap [seed] [...]
 //   Kill gap only, at --size 3 and 5 (to compare with an older tree's bot.mjs numbers).
+// Use the same schedule to score the equivalent windows on older HC_ROOT snapshots.
+import { featuredWell, OBJECTIVES } from '../../public/hollow-crown/game/content/objectives.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -89,6 +92,28 @@ async function playMatch({ seed, difficulty, size, layer, feed }) {
     if (s.score[0] !== s.score[1]) return s.score[0] > s.score[1] ? 0 : 1;
     return -1;
   }
+  // Sample at the same 10 Hz as the capture rules. Count actual positions so
+  // captured wells and unrelated fights later in a round earn no credit.
+  const openings = [], W = OBJECTIVES.well;
+  function sampleWell() {
+    const t = rules.time(), elapsed = (t - W.first) % W.every;
+    if (t < W.first || elapsed >= W.focus || !rules.objectives) return;
+    const o = rules.objectives[featuredWell(t)];
+    if (!o) return;
+    if (elapsed === 0) openings.push({ near: 0, inside: 0 });
+    const opening = openings.at(-1);
+    if (!o.lit || !opening) return;
+    let near = 0, inside = 0;
+    for (const h of m.heroes) {
+      const i = w.idx(h.id);
+      if (!w.alive(h.id) || f.dead[i]) continue;
+      const d2 = (f.x[i] - o.x) ** 2 + (f.z[i] - o.z) ** 2;
+      if (d2 <= W.contest ** 2) near |= 1 << h.team;
+      if (d2 <= W.radius ** 2) inside |= 1 << h.team;
+    }
+    if (near === 3) opening.near += 3;
+    if (inside === 3) opening.inside += 3;
+  }
   const LIMIT = (C.ECONOMY.hardStop + 5) * TPS;
   const meanLevel = () => { const hs = rules.state().heroes; return hs.reduce((a, h) => a + h.level, 0) / hs.length; };
   while (rules.winner() < 0 && m.ticks < LIMIT) {
@@ -96,6 +121,7 @@ async function playMatch({ seed, difficulty, size, layer, feed }) {
       queueCommand(ctx, { unit: feeder, type: 'move', x: enemyFountain[0], z: enemyFountain[1] });
     }
     m.step();
+    if (m.ticks % 3 === 0) sampleWell();
     if (m.ticks === 600 * TPS) kills10 = kills.slice();
     if (m.ticks === 360 * TPS) { nw6 = state().netWorth; k6 = kills.slice(); ahead6 = aheadNow(); }
     if (m.ticks === 240 * TPS) nw4 = state().netWorth;
@@ -120,7 +146,7 @@ async function playMatch({ seed, difficulty, size, layer, feed }) {
   return {
     seed, difficulty, size, winner: st.winner, reason: st.endReason, length: rules.time(), kills: kills.slice(), kills10,
     nw4, nw6, k6, ahead6, gold8, levels: st.heroes.map((h) => h.level), lvlAt, reach5: reach[5], reach12: reach[12], heroCount: st.heroes.length,
-    objectives: st.objectives.map((o) => ({ id: o.id, kind: o.kind, contested: o.contested, taken: o.taken })), taken,
+    openings, objectives: st.objectives.map((o) => ({ id: o.id, kind: o.kind, contested: o.contested, taken: o.taken })), taken,
     tithe: st.tithe, surge: st.surge, surgeAt, build8: order, goldBy,
     earned: st.heroes.map((h) => ({ id: h.id, team: h.team, earned: h.earned, nw: h.netWorth, deaths: h.deaths })),
     feeder, feedTeam, layer: layers.map((L) => ({ ...L.stats })),
@@ -200,6 +226,9 @@ async function main() {
   const timeEnds = res.filter((r) => r.reason === 'time' || r.reason === 'draw').length;
   check('at most 2 of 10 matches end on the time limit', timeEnds * 10 <= matches * 2,
     `${timeEnds} of ${matches}; lengths ${res.map((r) => mmss(r.length) + (r.reason === 'crownstone' ? '' : '*')).join(' ')} (* time or draw); mean ${mmss(mean(res.map((r) => r.length)))}`);
+  const openings = res.flatMap((r) => r.openings);
+  if (openings.length) console.log(`info: first ${OBJECTIVES.well.focus}s of featured wells, both teams for at least 1s: ` +
+    `${openings.filter((o) => o.near >= TPS).length} near, ${openings.filter((o) => o.inside >= TPS).length} inside, ${openings.length} openings`);
   const ids = res[0].objectives.map((o) => o.id);
   for (const id of ids) {
     const per = res.map((r) => r.objectives.find((o) => o.id === id));

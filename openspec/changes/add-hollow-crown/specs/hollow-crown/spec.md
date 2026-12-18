@@ -1627,3 +1627,43 @@ The game SHALL keep ground transitions consistent and make important events audi
 - **WHEN** a player earns gold for the last hit on a visible creep or camp
 - **THEN** a rising number shows their actual whole-gold gain including catch-up pay
 - **AND** the number respects the existing damage numbers setting and never reveals unseen deaths
+
+### Requirement: Sustained streaks and rematches
+
+The game SHALL recognise a hero staying alive through multiple kills and a player facing the opponent who defeated them, without changing orders or revealing hidden opponents.
+
+#### Scenario: An uninterrupted run
+- **WHEN** a hero reaches 3, 5 or 7 kills without dying, even across several fights
+- **THEN** each milestone has a named announcement and a distinct audible cue subject to the audio settings
+- **AND** a death resets the streak while the usual shutdown and rapid kill rules still apply
+
+#### Scenario: Facing a rival
+- **WHEN** the player returns after being defeated by an enemy hero and meets them nearby in team sight
+- **THEN** the game marks that hero and announces the rematch once
+- **AND** killing them personally earns a revenge callout and clears the mark
+- **AND** a new match clears all prior rivals and streaks
+
+### Requirement: Contested river objectives
+
+The game SHALL highlight one Lantern Well for both teams at each opening, encourage viable bot contests and preserve the normal capture rules.
+
+#### Scenario: The river comes to life
+- **WHEN** 2:00, 4:00, 6:00 or 8:00 approaches
+- **THEN** both teams can see which well to meet at with ten seconds of notice
+- **AND** nearby eligible bots can converge without abandoning existing fights, sieges or emergency defence
+- **AND** the well remains claimable under the usual rules after its highlight ends
+
+#### Scenario: Crossing the ring under pressure
+- **WHEN** a healthy Normal or Hard bot already on its way to an early highlighted well spots a new target close to the ring
+- **THEN** it can finish the approach for up to four seconds, including at most two seconds inside the ring, before fighting
+- **AND** retreats, dodges, player signals and casts take precedence
+- **AND** Easy and all bots after five minutes keep their usual combat decisions
+
+#### Scenario: A team blocks a capture
+- **WHEN** both teams stand in the lit well's capture circle
+- **THEN** capture stalls and the game signals the contest without repeating a sound on every tick
+- **AND** the winning side can complete the hold when the enemy leaves
+
+#### Scenario: A phone in a crowded fight
+- **WHEN** a rematch, streak or river fight happens on desktop, portrait or landscape
+- **THEN** notices fit the existing HUD, respect motion and sound settings and leave movement, aiming and minimap input available

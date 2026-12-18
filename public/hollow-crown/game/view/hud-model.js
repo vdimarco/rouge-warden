@@ -106,7 +106,10 @@ export function createHudModel(match, mirror, opts = {}) {
     mm.structures = state.structures.map((s) => ({ x: s.x, z: s.z, team: s.team, kind: s.type === 'crownstone' ? 'crownstone' : s.type === 'fountain' ? 'fountain' : s.type === 'shop' ? 'shop' : 'tower', alive: s.alive }));
     mm.boss = { x: state.boss.x, z: state.boss.z, alive: state.boss.alive, respawnIn: state.boss.respawnIn || 0 };
     // Lantern wells (lit or dark) and Beacon stones (owner) from P4D's rules state.
-    mm.objectives = (state.objectives || []).map((o) => ({ kind: o.kind, x: o.x, z: o.z, lit: !!o.lit, owner: o.owner ?? -1 }));
+    mm.objectives = (state.objectives || []).map((o) => ({
+      kind: o.kind, x: o.x, z: o.z, lit: !!o.lit, owner: o.owner ?? -1,
+      featured: !!o.featured, warning: !!o.warning, contestNow: !!o.contestNow,
+    }));
     // Units the player's team sees: heroes with their heads, lane units as dots.
     mm.units = [];
     const mf = mirror.f;

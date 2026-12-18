@@ -3,10 +3,10 @@
 // Run (site served): NODE_PATH=/opt/node22/lib/node_modules node qa/hollow-crown/objectives-world.e2e.mjs
 // Env: SITE_URL (default http://127.0.0.1:8765), SHOTS=<dir> keeps the pictures.
 //  1. each of the 2 wells and 2 beacon stones is a prop at its objective's spot (within 0.5 tiles)
-//  2. at 1280x720 and 390x844, default zoom, each one's object id covers at least 12 low-res px across
+//  2. at 1280x720, 390x844 and 844x390, default zoom, each one's object id covers at least 12 low-res px across
 //  3. a lit well and a dark well differ in colour around the well; a taken, an open and a closed stone
 //     differ too (at least 60 low-res px near the objective move by more than 40 RGB units)
-// Until main.js calls objectiveMarks.update (request to P5D), check 3 wraps view.draw the same way.
+//  4. one river well is called, lights, then shows a contest in both the world and the minimap.
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -25,7 +25,7 @@ async function check(name, fn) {
 }
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-for (const [W, H, dpr, mobile] of [[1280, 720, 1, false], [390, 844, 2, true]]) {
+for (const [W, H, dpr, mobile] of [[1280, 720, 1, false], [390, 844, 2, true], [844, 390, 2, true]]) {
   const tag = `${W}x${H}`;
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: dpr, isMobile: mobile, hasTouch: mobile });
   const errors = [];
@@ -34,19 +34,12 @@ for (const [W, H, dpr, mobile] of [[1280, 720, 1, false], [390, 844, 2, true]]) 
   await page.waitForFunction(() => window.__hc, null, { timeout: 90000 });
   await page.evaluate(async () => { await window.__hc.ready; });
   await page.evaluate(() => window.__hc.start({ side: 'emberhold', hero: 'sela', bot: false, lock: false, seed: 3 }));
-  // The marks wrapper: state overrides per objective index, else the rules' own state.
-  await page.evaluate(async () => {
-    const { createObjectiveMarks } = await import('/hollow-crown/game/view/objective-marks.js');
-    const app = window.__hcApp, marks = createObjectiveMarks({ heightAt: (x, z) => app.st.map.heightAt(x, z) });
+  // Override the input to the real draw for the isolated colour comparisons.
+  // A second draw layered on top would brighten the rings and hide wiring errors.
+  await page.evaluate(() => {
+    const rules = window.__hcApp.match.rules, info = rules.objectiveInfo;
     window.__objOver = {};
-    const draw = app.view.draw.bind(app.view);
-    app.view.draw = (alpha, extra) => {
-      if (extra && extra.lights && extra.decals && app.match) {
-        const list = app.match.rules.state().objectives.map((o, k) => Object.assign({}, o, window.__objOver[k] || {}));
-        marks.update(list, performance.now() / 1000, { lights: extra.lights, decals: extra.decals });
-      }
-      return draw(alpha, extra);
-    };
+    rules.objectiveInfo = (k) => Object.assign(info(k), window.__objOver[k]);
     const hc = window.__hc;
     hc.command({ type: 'center', on: false });
     hc.step(2);
@@ -137,6 +130,66 @@ for (const [W, H, dpr, mobile] of [[1280, 720, 1, false], [390, 844, 2, true]]) 
     assert.ok(!bad.length, `under ${MIN_CHANGED} px change: ${bad.join(', ')}; ${out.join('; ')}`);
     return out.join('; ');
   });
+  await check(`${tag}: warning, lit lantern and contested blades reach the world and minimap`, async () => {
+    const phases = [];
+    for (const stage of ['warning', 'active', 'contest']) {
+      const result = await page.evaluate((stage) => {
+        const app = window.__hcApp, hc = window.__hc, m = app.match, w = m.ctx.world, f = w.f;
+        window.__objOver = {};
+        // Jump across the actual alert ticks. The first-use hints would
+        // have expired long before this in a match played at normal speed.
+        app.st.hint = app.st.itemHint = null;
+        hc.setTime(stage === 'warning' ? 109.9 : stage === 'active' ? 119.9 : 120.4);
+        const o = m.rules.state().objectives.find((v) => v.kind === 'well');
+        const contest = stage === 'contest';
+        function place(id, dx, dz) {
+          const i = w.idx(id);
+          f.x[i] = f.px[i] = o.x + dx;
+          f.z[i] = f.pz[i] = o.z + dz;
+        }
+        place(m.player.id, contest ? -1.6 : -4, contest ? 0.8 : 5);
+        if (contest) place(m.heroes.find((h) => h.team !== m.player.team).id, 1.6, 0.8);
+        hc.camera(o.x, o.z); hc.step(9); app.st.hud.refresh();
+        // A newly opened card reports its size for placement on the next draw.
+        hc.render(); hc.render();
+        const mark = app.st.hud.m.minimap.objectives.find((v) => v.kind === 'well');
+        // Compare the area over the beam with and without the signal at
+        // the same simulation tick. Exclude the changing ring and light.
+        const shown = hc.readLowRes(), pixels = shown.data.slice();
+        const blockers = hc.labels().map((l) => l.css);
+        if (app.st.cardRect) blockers.push(app.st.layout.cssRect(app.st.cardRect));
+        const sz = app.renderer.size, css = sz.scale * sz.css[0] / sz.device[0];
+        window.__objOver = { 0: { featured: false, warning: false, contestNow: false } };
+        hc.render();
+        const bare = hc.readLowRes().data;
+        window.__objOver = {}; hc.render();
+        // The contested icon sits above the nameplates. Ignore the name
+        // pixels that can move lower down when the HUD repositions a card.
+        const [cx, bottom] = hc.project(o.x, contest ? 8 : 3.5, o.z), top = hc.project(o.x, contest ? 11.5 : 6.5, o.z)[1];
+        let changed = 0, covered = 0;
+        for (let y = Math.max(0, Math.floor(top)); y < bottom && y < shown.h; y++) {
+          for (let x = Math.round(cx) - 30; x <= Math.round(cx) + 30; x++) {
+            const k = ((shown.h - 1 - y) * shown.w + x) * 4;
+            if (pixels[k] === bare[k] && pixels[k + 1] === bare[k + 1] && pixels[k + 2] === bare[k + 2]) continue;
+            changed++;
+            const u = (x - 1) * css, v = (y - 1 - sz.view[1]) * css + sz.css[1];
+            if (blockers.some((r) => u >= r.x && u < r.x + r.w && v >= r.y && v < r.y + r.h)) covered++;
+          }
+        }
+        return { mark, changed, covered };
+      }, stage);
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `well-${stage}-${tag}.png`) });
+      assert.equal(result.mark.featured, true, stage);
+      assert.equal(result.mark.warning, stage === 'warning', stage);
+      assert.equal(result.mark.contestNow, stage === 'contest', stage);
+      assert.equal(result.mark.lit, stage !== 'warning', stage);
+      assert.ok(result.changed >= 35, stage + ': only ' + result.changed + ' pixels above the beam changed');
+      assert.ok(result.covered < result.changed * 0.05, stage + ': a name or card covers ' + result.covered + '/' + result.changed + ' signal pixels');
+      phases.push(stage + ' ' + result.changed + ' px');
+    }
+    return phases.join(', ');
+  });
+
   await check(`${tag}: no page errors`, async () => { assert.ok(!errors.length, errors.slice(0, 3).join(' | ')); });
   await page.close();
 }
