@@ -152,12 +152,15 @@ async function opening(pad) {
   check(info.state === "intro" && info.mode === "special" && info.on === false, "in the opening the picker is off and only the crack, clogs and pipes take a cup", info);
   const hud = await page.evaluate(() => ({ ring: __f.vis("#lockRing"), arrow: __f.vis("#lockArrow"), strip: __f.vis("#keyHints"), cue: __f.vis("#lockCue") }));
   check(!hud.ring && !hud.arrow && !hud.strip && !hud.cue, "in the opening no ring, arrow, caption or key strip shows", hud);
+  // Put the cursor on the canvas before the lock flag. A move after the lock is look, and a
+  // slow opening hands that travel over after the lock's jump window, which yaws the crack off centre.
+  if (!pad) { const m = await mid(page); await page.mouse.move(m.x, m.y); }
   await lock(page);
   // the crosshair on the sky: the swing input does not bend the aim toward a building
   await page.evaluate(() => { G.test.look(0, 0.7); __f.step(4); });
   let f0 = await frame(page);
   if (pad) await page.evaluate(() => { __f.btn(7, 1); __f.step(40); __f.btn(7, 0); __f.step(30); });
-  else { const m = await mid(page); await page.mouse.move(m.x, m.y); await page.mouse.down(); await step(page, 40); await page.mouse.up(); await step(page, 30); }
+  else { await page.mouse.down(); await step(page, 40); await page.mouse.up(); await step(page, 30); }
   let s = await st(page), e = await ev(page, f0);
   check(s.ropes[0].state === "idle" && s.ropes[1].state === "idle" && !has(e, "attach") && has(e, "dry"), "the crosshair on the sky: " + label + " fires a dry cup and no rope attaches (the aim is not bent toward a building)", { e, ropes: s.ropes.map((r) => r.state) });
   // the crosshair on the crack

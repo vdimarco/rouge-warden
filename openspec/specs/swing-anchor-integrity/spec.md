@@ -19,6 +19,11 @@ Every automatic player swing SHALL use a reachable solid structure. A missed swi
 - **THEN** the anchor is on that structure and the other wrist cannot latch onto the same building
 - **AND** a missed second attempt keeps the held line
 
+#### Scenario: Lesson swing from the start roof
+- **WHEN** holding Swing in chase view on the start roof while the gold-ring tower is inside rope range and farther than 16 body-heights
+- **THEN** a rope attaches within 0.6 s and the attach point stays within 16 body-heights, aimed at that tower
+- **AND** a cast over open water or high outside the city still attaches nothing
+
 #### Scenario: Opening pursuit
 - **WHEN** playing the pursuit in portrait or landscape
 - **THEN** the first two launches still use the real descending hoists and timed releases reach the street crew
