@@ -1,0 +1,9 @@
+{
+  "name": "neon-revenant-jam-build",
+  "private": true,
+  "description": "Builds the OpenGame Jam ZIP of Neon Revenant. Run npm install here once, then node build.mjs and node check.mjs.",
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

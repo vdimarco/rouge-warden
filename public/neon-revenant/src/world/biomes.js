@@ -2,8 +2,8 @@
 // One record per biome: look (palette, ambient, fog, weather, light colour script), sound (music
 // set, reverb), build (default materials, concept graph numbers, template pool) and population
 // (enemy roster, stat chip count, exits). Scaffold Row, Undercroft, Neon Bazaar and Foundry Deck
-// are full biomes; the Foreman arena is a data stub (`stub: true`) that borrows the rooms of
-// `templateBiome` so a run can pass through it.
+// are full biomes. The Foreman record (`stub: true`) has no generated rooms of its own: game/boss.js
+// buildForemanLevel builds its one room from the arena template data/templates/foundry/boss_foreman_01.json.
 //
 // Colours are palette ramp names, never hex: a light's colour is that ramp's level 5 (the same
 // rule render/decor.js uses). Enemy ids are the lane J def ids this lane expects; see ROSTER_IDS.
@@ -191,7 +191,8 @@ const RAW = [
     elite: { id: 'bruiser', chance: 0.4, minCombatLength: 40 },
   },
   {
-    // No boss arena template yet: one borrowed combat room with a guaranteed elite stands in for it.
+    // The played arena comes from game/boss.js buildForemanLevel (template foundry/boss_foreman_01), which
+    // keeps this record's id, title, sound and flags. The graph, roster and elite below are not used in a run.
     id: 'foreman', title: 'The Foreman', stub: true, templateBiome: 'scaffold', final: true,
     palette: 'foundry', paletteFallback: 'scaffold',
     ambient: [0.08, 0.04, 0.035], ambientFloor: 0.3,

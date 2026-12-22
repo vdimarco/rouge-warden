@@ -60,7 +60,10 @@ import { createFeel } from './game/feel.js';
 import { createCamera } from './game/camera.js';
 import { loadItems, itemDef, ITEM_FILES, STARTING_LOADOUT, createGrenades, applyScroll, MAX_GRENADES, LOOT_POOL } from './game/items.js';
 import { createAI, AI, AI_NAMES } from './game/ai.js';
-import { loadEnemyContent, createEnemyView, spawnFromRecord, spawnEnemy } from './game/enemies.js';
+import { loadEnemyContent, createEnemyView, spawnFromRecord, spawnEnemy, loadEnemyDef } from './game/enemies.js';
+import { heatMods, bossDefAtHeat, HEAT_RULES } from './game/heat.js';
+import { createFrozenRain, SHARD_STATE, FROZEN_TUNE } from './game/frozenrain.js';
+import { recordBody, normalizeBody, bodyReward, bodyStyle, bodyBiome, placeBody, standPoint, bodyEnemyJson, bodyClips } from './game/lastbody.js';
 import { createPickups } from './game/pickups.js';
 import { loadTemplateLibrary, generateLevel } from './world/generate.js';
 import { walkCollision } from './world/traversal.js';
@@ -227,6 +230,9 @@ const game = {
   firstInputMs: -1,   // ms from page load to the first key or tap that played the cold open
   coldCalm: false,    // FIX11: the cold open's rats hold their attacks until the ATTACK prompt or the hero's first swing
   logoWait: false,    // FIX11: the first kill is in; the logo comes up once nothing is fighting the hero
+  bodyId: -1,         // jam twist: world id of your last body while it stands in the loaded room
+  bodyBiome: '',      // the biome whose arrival line about the body was said this run
+  iceShown: false,    // jam twist: the FROZEN RAIN banner was shown this run
 };
 /** Wave 1C: a key, click or tap arrived while the cold open waits (read and cleared by stepSim). */
 let coldKey = false;
@@ -237,6 +243,13 @@ const p1run = { gold: 0, cells: 0, flask: 0, flaskMax: 2, scrolls: [0, 0, 0], ti
 let run = p1run;
 /** Lane L's run and what belongs to it. Made once in boot(). */
 let theRun = null, runKill = null, templateLib = null;
+/** Jam twist (game/lastbody.js): the hero rig and clip JSON, and the body's enemy type per style, made on first use. */
+const heroBody = { rig: null, clips: {} }, bodyTypes = {};
+const BODY_WIN_BANNER = 'YOU TOOK IT BACK';
+/** Jam twist (game/frozenrain.js): a parry freezes the rain; ice to stand on; a swing sends it flying. */
+const frozenRain = createFrozenRain();
+let frozenSwings = 0, iceRig = -1;
+const iceBone = new Float32Array([0, 0, 1, 0]);
 const songs = {};
 const BANNERS = { foreman: 'THE FOREMAN', undercroft: 'UNDERCROFT', scaffold: 'SCAFFOLD ROW', bazaar: 'NEON BAZAAR', foundry: 'FOUNDRY DECK', clear: 'ROOM CLEAR' };
 /** Event counts since the last load or restart (play-tests assert on these). */
@@ -280,7 +293,56 @@ function onHurt(targetId, dmg, dirX, src) {
   }
 }
 function onKillEvent() { counters.kills++; }
-function onParry() { counters.parries++; }
+function onParry(defender) {
+  counters.parries++;
+  // Jam twist: the hero's parry freezes the rain (not an enemy's block, not while the hero is dead).
+  const pl = sys.player;
+  if (defender !== HERO_ENTITY || !pl || pl.dead || !sys.walkTiles) return;
+  if (frozenRain.trigger(pl.x, pl.y, pl.facing, sys.walkTiles, sys.tiles) > 0 || frozenRain.frozen > 0) {
+    frozenSwings = pl.attacks;
+    if (!game.iceShown) { game.iceShown = true; game.banner = 'FROZEN RAIN'; game.bannerT = 120; }   // once a run: name the twist
+    if (sys.camera) sys.camera.shake(0.25);
+    playSound('pickup_cell', pl.x, pl.y, 0.9);
+  }
+}
+/** A flying ice shard at (x, y): the first enemy or boss it touches takes the damage. True when it hit. */
+function iceHit(x, y, r, dir) {
+  const ai = sys.ai;
+  for (let i = 0; i < ai.count; i++) {
+    if (!ai.alive[i] || ai.state[i] === AI.DEAD) continue;
+    const d = ai.defs[i];
+    if (x + r < ai.bx[i] || x - r > ai.bx[i] + d.w || y + r < ai.by[i] || y - r > ai.by[i] + d.h) continue;
+    sys.combat.damage(ai.eid[i], ICE_DAMAGE, dir, 140, 50, contracts.DMG_FLAG.PROJECTILE, HERO_ENTITY);
+    return true;
+  }
+  const b = sys.boss;
+  if (b && b.alive && Math.abs(x - b.x) < b.def.w / 2 + r && y < b.y + r && y > b.y - b.def.h - r) {
+    sys.combat.damage(b.id, ICE_DAMAGE, dir, 0, 0, contracts.DMG_FLAG.PROJECTILE, HERO_ENTITY);
+    return true;
+  }
+  return false;
+}
+const ICE_DAMAGE = FROZEN_TUNE.damage;
+const ICE_AIM_RANGE = 200;
+const iceTarget = { x: 0, y: 0 };
+/** Where a shard at (x, y) flying the way dir faces aims: the middle of the nearest enemy or boss in front, or null. */
+function iceAim(x, y, dir) {
+  const ai = sys.ai;
+  let best = ICE_AIM_RANGE * ICE_AIM_RANGE, found = false;
+  for (let i = 0; i < ai.count; i++) {
+    if (!ai.alive[i] || ai.state[i] === AI.DEAD) continue;
+    const d = ai.defs[i], ex = ai.bx[i] + d.w / 2, ey = ai.by[i] + d.h / 2, dx = ex - x, dy = ey - y;
+    if (dx * dir < 8) continue;
+    const q = dx * dx + dy * dy;
+    if (q < best) { best = q; iceTarget.x = ex; iceTarget.y = ey; found = true; }
+  }
+  const b = sys.boss;
+  if (b && b.alive) {
+    const ey = b.y - b.def.h / 2, dx = b.x - x, dy = ey - y, q = dx * dx + dy * dy;
+    if (dx * dir >= 8 && q < best) { iceTarget.x = b.x; iceTarget.y = ey; found = true; }
+  }
+  return found ? iceTarget : null;
+}
 function onTelegraph(id, attack, ticks) { if (!barked.has(id)) { barked.add(id); storyBark(id, 'see', 20); } counters.telegraphs++; if (ticks > 30) playSound('drone_charge', sys.world.x[id], sys.world.y[id], 0.5); else playSound('enemy_alert', sys.world.x[id], sys.world.y[id], 0.5); }
 function onStagger() { counters.staggers++; }
 function onPickup(kind, amount, x, y) {
@@ -295,12 +357,14 @@ function onPlayerDie(x, y, killer) {
     sys.story.setLast(theRun.biomeId, by);
   }
   counters.deaths++; game.deathT = 0; playSound('death', x, y, 1);
+  // Jam twist: this body waits in the next run (meta is saved by theRun.die()).
+  if (game.mode === 'run' && theRun.level) sys.meta.lastBody = recordBody({ biomeId: theRun.biomeId, room: theRun.room, runNo: runNo(), loadout: sys.loadout.serialize() });
   if (game.mode === 'run') { theRun.die(); if (sys.music) sys.music.stinger('death'); }   // cells in hand are lost, meta is saved
 }
 function onRoomClear() {
   if (game.mode === 'run' && theRun.room) { sys.loadout.onRoomClear(theRun.room); skillReward(theRun.room); }   // lane LOOT: augment offers
   game.roomsCleared++; game.decorDirty = true;
-  game.banner = BANNERS.clear; game.bannerT = 150;
+  if (!(game.bannerT > 0 && game.banner === BODY_WIN_BANNER)) { game.banner = BANNERS.clear; game.bannerT = 150; }   // jam twist: the body's banner stays up
   cue.roomClear();
 }
 /**
@@ -472,7 +536,9 @@ function onEnemyClipEvent(id, type, ev, x, y) {
 /** God mode sits in front of the hero's damage handler. */
 function guardDamage(pl) {
   const take = pl.takeDamage;
-  pl.takeDamage = (amount, dirX, knockX, knockY, flags, sourceId) => (game.god ? 0 : take(amount, dirX, knockX, knockY, flags, sourceId));
+  // Jam build: heat 1 (HEAVY HANDS) and up, in a run: what the hero takes from anyone else is 25% more.
+  pl.takeDamage = (amount, dirX, knockX, knockY, flags, sourceId) => (game.god ? 0
+    : take(game.mode === 'run' && sourceId !== HERO_ENTITY ? amount * heatMods(theRun.heat).hurtMul : amount, dirX, knockX, knockY, flags, sourceId));
 }
 
 // ---------------------------------------------------------------------------
@@ -588,6 +654,10 @@ function stepSim(tick) {
   const pa = pl.actor;
   const px = a.x[pa] + a.w[pa] / 2, py = a.y[pa] + a.h[pa];
   world.x[pl.id] = px; world.y[pl.id] = py; world.hp[pl.id] = pl.hp;
+  // Jam twist: frozen rain. A swing while the drops hang sends the ice in reach flying; the rain's clock is held.
+  if (pl.attacks !== frozenSwings) { frozenSwings = pl.attacks; frozenRain.swing(pl.x, pl.y, pl.facing, iceAim); }
+  frozenRain.update(iceHit);
+  { const rn = sys.vfx.rain; rn.clock = rn.clock < 0 ? tick : rn.clock + (frozenRain.frozen > 0 ? 0 : 1); rn.ice = frozenRain.fade; }
   // 4. enemies
   const edt = clock.dt(TIMEGROUP.ENEMY);
   // FIX11 (round 11, finding 3): the cold open's rats leave the hero be (they do not see him, and hold any attack)
@@ -846,6 +916,7 @@ function updateMusic() {
 function fillStats() {
   const st = sys.menus.stats;
   st.timeTicks = run.timeTicks; st.kills = run.kills; st.bits = run.gold; st.seed = game.seed;
+  st.heat = game.mode === 'run' ? theRun.heat | 0 : 0;
   if (game.mode === 'run') { st.rooms = game.roomsCleared; st.cells = sys.meta.cells; }
   else { st.rooms = sys.ai.aliveCount === 0 && game.enemies ? 1 : 0; st.cells = run.cells; }
 }
@@ -885,6 +956,30 @@ function submitArsenalThing(kind, x, y, ang, facing, glow, ramp) {
   sys.rigDraw.submit(h, spinBone, Math.round(x), Math.round(y), 1, LAYER.PICKUP, 0, 0, swap, 0, em);
 }
 
+/**
+ * Frozen rain: a hanging drop is a short ice ledge at the top of its cell, with a drip under it; it blinks out as it
+ * melts. A flying one is the same shape, turned along its flight.
+ */
+function iceRigDef() {
+  // A clear slab with five drops frozen mid-fall under it: reads as rain that stopped, not as a lamp.
+  const parts = [
+    { shape: 'CAPSULE', bone: 'b', a: [-7, 1], b: [7, 1], r0: 1.4, layer: 0, ramp: 'glass', shade: 1, flags: 24, emissive: 1 },
+    { shape: 'CAPSULE', bone: 'b', a: [-6, 0], b: [6, 0], r0: 0.5, layer: 1, ramp: 'neon_cyan', shade: 2, flags: 8, emissive: 2 },
+  ];
+  for (const [x, len] of [[-6, 4], [-3, 7], [0, 5], [3, 8], [6, 4]]) {
+    parts.push({ shape: 'CAPSULE', bone: 'b', a: [x, 2], b: [x, 2 + len], r0: 0.55, layer: 0, ramp: 'neon_cyan', shade: 1, flags: 8, emissive: 2 });
+  }
+  return { id: 'ice_drop', boneCount: 1, bones: [{ name: 'b' }], parts };
+}
+function submitIce() {
+  if (iceRig < 0) return;
+  const s = frozenRain.shards, fade = frozenRain.fade, melting = fade < 1 && (state.tick & 2);
+  for (let i = 0; i < s.n; i++) {
+    const k = s.state[i];
+    if (k === SHARD_STATE.NONE || (k === SHARD_STATE.HANG && melting)) continue;
+    sys.rigDraw.submit(iceRig, iceBone, Math.round(s.x[i]), Math.round(s.y[i]), 1, LAYER.PICKUP, 0, 0, 0, 0, k === SHARD_STATE.FLY ? 3 : 0);
+  }
+}
 function submitPickup(kind, x, y) {
   const h = pickupRig[kind] >= 0 ? pickupRig[kind] : pickupRig[PICKUP.BITS];
   sys.rigDraw.submit(h, oneBone, Math.round(x), Math.round(y), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
@@ -912,6 +1007,7 @@ function renderFrame(alpha) {
   if (game.mode === 'run') sys.storyWorld.submit(state.tick);       // lane STORY: Nona, the net, story objects, embers
   if (gate.on) rigDraw.submit(gate.rig, oneBone, Math.round(gate.x), Math.round(gate.y - gate.open * GATE_H), 1, LAYER.PROP, 0, 0, 0, 0, 0);
   sys.pickups.forEach(submitPickup);
+  submitIce();
   sys.gearView.submit(state.tick);                                    // lane ITEMS2: effects, held shapes
   const gr = sys.grenades;
   for (let i = 0; i < MAX_GRENADES; i++) if (gr.pos(i, v2)) rigDraw.submit(grenadeRig, oneBone, Math.round(v2[0]), Math.round(v2[1]), 1, LAYER.PICKUP, 0, 0, 0, 0, 0);
@@ -1052,6 +1148,9 @@ function render(alpha, frameMs) {
 // Boot
 // ---------------------------------------------------------------------------
 async function getJson(rel) {
+  // Jam build: src/pack.js carries every data file (tools/neon-revenant-jam/build.mjs), so one request serves them all.
+  const pack = globalThis.__NR_PACK, key = rel.startsWith('./') ? rel.slice(2) : rel;
+  if (pack && typeof pack[key] === 'string') return JSON.parse(pack[key]);
   const res = await fetch(new URL(rel, import.meta.url));
   if (!res.ok) throw new Error(`${rel}: HTTP ${res.status}`);
   return res.json();
@@ -1182,6 +1281,9 @@ async function boot() {
   hero.rigHandle = sys.rigDraw.registerRig(hero.rig);
   hero.clips = {};
   HERO_CLIPS.forEach((n, i) => { hero.clips[ANIM[n]] = loadClip(clipJsons[i], hero.rig); });
+  // Jam twist: your last body is drawn with the hero's own rig and clips.
+  heroBody.rig = rigJson;
+  HERO_CLIPS.forEach((n, i) => { heroBody.clips[n.toLowerCase()] = clipJsons[i]; });
   hero.attachFlame = rigAttachIndex(hero.rig, 'flame');
   hero.attachHand = rigAttachIndex(hero.rig, 'hand');
   hero.attachTip = rigAttachIndex(hero.rig, 'weaponTip');
@@ -1194,6 +1296,7 @@ async function boot() {
   pickupRig[PICKUP.FOOD] = pickupRig[PICKUP.MEDKIT] = sys.rigDraw.registerRig(dotRig('pickup_food', 'neon_green', 2.4, null));
   pickupRig[PICKUP.CHIP] = sys.rigDraw.registerRig(dotRig('pickup_chip', 'neon_magenta', 2.4, 'pale'));
   grenadeRig = sys.rigDraw.registerRig(dotRig('grenade', 'steel', 2.2, 'danger_red'));
+  iceRig = sys.rigDraw.registerRig(iceRigDef());                                                           // jam twist: frozen rain
   for (const r of ['flame', 'neon_cyan', 'neon_green', 'neon_magenta', 'neon_purple', 'hud_blue']) podRig[r] = sys.rigDraw.registerRig(podRigDef(r));   // lane LOOT
   droneRig = sys.rigDraw.registerRig(droneRigDef()); mineRig = sys.rigDraw.registerRig(mineRigDef());
   { const defs = arsenalRigDefs(); for (const k in defs) arsenalRig[k] = sys.rigDraw.registerRig(defs[k]); }   // lane ARSENAL
@@ -1232,12 +1335,13 @@ async function boot() {
   sys.interact = createInteract(sys.world, { bus: sys.bus, pickups: sys.pickups, stream: lootStream, damage: sys.combat.damage, combat: sys.combat });
   theRun = createRun(1, sys.meta, {
     world: sys.world, bus: sys.bus, pickups: sys.pickups, interact: sys.interact, generateLevel: makeLevel,
-    hooks: { onBiome, onRoom: applyRoom, spawnEnemy: spawnRunEnemy, freeEntity: freeRunEntity, onWin, onSafehouse, onRune },
+    hooks: { onBiome, onRoom: applyRoom, spawnEnemy: spawnRunEnemy, extraEnemies: spawnLastBody, freeEntity: freeRunEntity, onWin, onSafehouse, onRune },
   });
   const baseRunKill = sys.world.onKill;
   // Lane LOOT: kills also charge OVERDRIVE, set off Volatile Core and give an elite's item and augment offer.
   runKill = (id, kind, elite, x, y, killer) => {
     baseRunKill(id, kind, elite, x, y, killer); sys.loadout.onKill(id, kind, elite, x, y, killer);
+    if (id === game.bodyId) lastBodyBeaten(x, y);
     // Wave 1C: the cold open's first kill brings the logo up over play.
     if (game.coldRun && game.firstKillTicks < 0) { game.firstKillTicks = theRun.timeTicks; game.logoWait = true; }   // FIX11 (finding 12): up once the fight is over
     // Lane STORY: a working dead may say something as it breaks; an elite leaves a memory ember.
@@ -1325,6 +1429,7 @@ async function boot() {
   sys.hud.visited[0] = 1;
   sys.menus = createMenus(sys.font, sys.input, save, sys.ui, {
     onRestart: restart, onStart: startFromTitle, onTitle: () => { if (game.mode === 'run') theRun.autosave(); },
+    heat: { max: () => sys.meta.heatMax | 0, get: () => sys.meta.heat | 0, set: (n) => sys.meta.setHeat(n) },   // jam build: heat levels
     onVolume: (v) => { if (sys.audio && sys.audio.setMasterVolume) sys.audio.setMasterVolume(v); },
     codex: sys.codex = createCodex(() => sys.story.codex(), { armory: true }),   // lane ITEMS2: the ARMORY tab
     lessons: sys.lessonsPage = createLessonsPage({ tutor: () => sys.tutor, isTouch, device: () => sys.input.lastDevice() }),   // lane TUTOR
@@ -1413,7 +1518,18 @@ async function boot() {
   if (HARNESS || query.get('scene') === 'room') await load('room', { view: query.get('view') || null });
   else {
     const qs = query.get('seed');
+    // Play-tests of the jam twist: ?body=blade or ?body=gun puts a test body in the Undercroft (it stays in this
+    // browser's save until it is beaten) and the run starts in the room where it waits.
+    const bodyQ = query.get('body');
+    if (bodyQ === 'blade' || bodyQ === 'gun') {
+      sys.meta.lastBody = normalizeBody({ v: 1, biome: 'undercroft', depth: 2, run: 1, melee: bodyQ === 'gun' ? 'plasma_saber' : 'mono_katana',
+        ranged: bodyQ === 'gun' ? 'rail_driver' : 'laser_blaster', skill: 'frag_grenade' });
+    }
     await load('level', { seed: qs !== null ? +qs : (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, view: query.get('view') || null, cold: coldBoot });
+    if (bodyQ === 'blade' || bodyQ === 'gun') {
+      const i = placeBody(sys.meta.lastBody, theRun.level, theRun.biomeId), rm = i >= 0 ? theRun.level.rooms[i] : null;
+      if (rm) theRun.enterRoom(i, Math.max(0, rm.portals.findIndex((p) => p.role === PORTAL_ROLE.IN)));
+    }
     if (coldBoot) {
       game.cold = 1;
       const any = () => { if (game.cold === 1) coldKey = true; };
@@ -1646,6 +1762,8 @@ function reserveZero() {
 function applyRoom(rm, roomIndex, portalIndex, x, y, facing) {
   const pl = sys.player, cam = sys.camera, world = sys.world;
   dropBoss();
+  frozenRain.clear();                            // before the grids change: the ice cells go back in the old room
+  game.bodyId = -1;
   room = rm; roomW = rm.pxW; roomH = rm.pxH;
   sys.tiles = createTiles(rm.w, rm.h, rm.collision);
   sys.walkTiles = createTiles(rm.w, rm.h, rm.walk || walkCollision(rm.w, rm.h, rm.collision));
@@ -1712,7 +1830,7 @@ function spawnBoss(rm) {
   const mirroredArena = rm.boss.x < roomW / 2;
   const bossX = !isTouch() ? rm.boss.x
     : mirroredArena ? Math.max(rm.boss.x, Math.round(roomW * 0.64)) : Math.min(rm.boss.x, Math.round(roomW * 0.36));
-  sys.boss = createBoss(sys.world, c.def, { x: TILE_PX, y: TILE_PX, w: roomW - 2 * TILE_PX, h: rm.boss.y - TILE_PX }, {
+  sys.boss = createBoss(sys.world, bossDefAtHeat(c.def, game.mode === 'run' ? theRun.heat : 0), { x: TILE_PX, y: TILE_PX, w: roomW - 2 * TILE_PX, h: rm.boss.y - TILE_PX }, {
     rig: c.rig, clips: c.clips, actors: sys.actors, tiles: sys.tiles, combat: sys.combat, bus: sys.bus,
     x: bossX, y: rm.boss.y, vfx: sys.vfx, clock: sys.clock, camera: sys.camera, stream: aiStream, rigDraw: sys.rigDraw, particles: sys.particles,
     rampId: (n) => sys.palette.rampId(n), sound: playSound,
@@ -1769,7 +1887,69 @@ function spawnRunEnemy(spawn, index) {
   sys.ai.damageBoost = bd && bd.enemyDamage > 0 ? bd.enemyDamage : 1;   // wave 1A: Undercroft and Scaffold Row hit harder
   const id = spawnFromRecord(sys.ai, enemyContent, spawn, theRun.depth);
   sys.ai.spawnIndex = -1; sys.ai.damageBoost = 1;
+  // Jam build: heat 2 (IRON SKIN) and up: the room's enemies have 30% more health.
+  const hpMul = heatMods(theRun.heat).enemyHpMul, slot = id > 0 && hpMul !== 1 ? sys.ai.slotOf(id) : -1;
+  if (slot >= 0) { const ai = sys.ai; ai.maxHp[slot] = ai.hp[slot] = Math.round(ai.maxHp[slot] * hpMul); sys.world.hp[id] = sys.world.maxHp[id] = ai.hp[slot]; }
   return id;
+}
+
+/** Jam twist: the body's enemy type for a style ('blade' | 'gun'), registered with the enemy view on first use. */
+function lastBodyType(style) {
+  let def = bodyTypes[style];
+  if (!def) {
+    def = bodyTypes[style] = loadEnemyDef(bodyEnemyJson(style));
+    sys.enemyView.addType(def, heroBody.rig, bodyClips(style, heroBody.clips));
+  }
+  return def;
+}
+const itemSlot = (id) => (ITEM_INFO[id] ? ITEM_INFO[id].slot : '');
+
+/**
+ * hooks.extraEnemies: your last body, when this is the room it waits in. It stands on a floor in the room,
+ * facing the door you came in by. A side room is preferred (game/lastbody.js placeBody), so it is a fight
+ * the player chooses. Nona says one line the first time each run that the body is near, and when it is met.
+ */
+function spawnLastBody(rm, roomIndex) {
+  const rec = sys.meta.lastBody;
+  if (game.mode !== 'run' || !game.enemies || !rec || !heroBody.rig) return 0;
+  if (placeBody(rec, theRun.level, theRun.biomeId) !== roomIndex) return 0;
+  const p = standPoint(rm, TILE_PX);
+  if (!p) return 0;
+  sys.ai.spawnIndex = -1;
+  const id = spawnEnemy(sys.ai, lastBodyType(bodyStyle(rec, itemSlot)), p.x, p.y, theRun.depth, false);
+  if (id < 0) return 0;
+  const slot = sys.ai.slotOf(id), pl = sys.player;
+  if (slot >= 0 && pl) sys.ai.face(id, pl.x < p.x ? -1 : 1);
+  game.bodyId = id;
+  game.banner = 'YOUR LAST BODY'; game.bannerT = 210;
+  const st = sys.story;
+  st.setContext(runNo(), theRun.biomeId, '', 0);
+  storySay(st.pick('BODY.'), { anchor: 'bottom', owner: 'body' });
+  return 1;
+}
+/** On entering a biome where the body waits: a word from Nona, so the detour is a choice the player can make. */
+function lastBodyNear() {
+  const rec = sys.meta.lastBody;
+  if (game.mode !== 'run' || !rec || game.bodyBiome === theRun.biomeId || bodyBiome(rec) !== theRun.biomeId) return;
+  if (placeBody(rec, theRun.level, theRun.biomeId) < 0) return;
+  game.bodyBiome = theRun.biomeId;
+  const st = sys.story;
+  st.setContext(runNo(), theRun.biomeId, '', 0);
+  storySay(st.pick('BODYNEAR.'), { anchor: 'bottom', owner: 'body' });
+}
+/** The body is down: it drops the item it carried, and is gone for good. */
+function lastBodyBeaten(x, y) {
+  const rec = sys.meta.lastBody;
+  game.bodyId = -1;
+  if (!rec) return;
+  const item = bodyReward(rec);
+  if (item && ITEM_INFO[item]) sys.loadout.drop(item, x, y);
+  sys.meta.lastBody = null;
+  sys.meta.save();
+  game.banner = BODY_WIN_BANNER; game.bannerT = 180;
+  const st = sys.story;
+  st.setContext(runNo(), theRun.biomeId, '', 0);
+  storySay(st.pick('BODYWIN.'), { anchor: 'bottom', owner: 'body' });
 }
 
 /** hooks.freeEntity: an entity the room swap removes. Enemies give back their actor, AI row and hurtbox. */
@@ -1797,6 +1977,7 @@ function onBiome(level, biomeId) {
   const m = mapLayout(level);
   sys.hud.setMap(m.nodes, m.links);
   game.banner = BANNERS[biomeId] || ''; game.bannerT = 210;
+  lastBodyNear();
   // The passage between biomes refilled the medkit (run.enterPassage); the hero owns the charges.
   if (sys.player && theRun.biomesEntered > 1) sys.player.medkits = Math.max(sys.player.medkits, theRun.flaskMax);
 }
@@ -1826,6 +2007,10 @@ function onRune(bit) {
 /** hooks.onWin: the last exit portal was taken. */
 function onWin() {
   fillStats();
+  // Jam build: the heat won at, and the heat this win opened (game/heat.js).
+  const h = theRun.heat | 0, open = theRun.heatUnlocked | 0;
+  sys.menus.winLine = (h > 0 ? 'THE FOREMAN IS DOWN AT HEAT ' + h + '.' : 'THE FOREMAN IS DOWN.') + (open > 0 ? ' HEAT ' + open + ' IS OPEN.' : '');
+  if (open > 0) { sys.meta.setHeat(open); game.banner = 'HEAT ' + open + ': ' + HEAT_RULES[open - 1].name; game.bannerT = 240; }
   sys.hud.clearPrompt();
   game.won = 1; game.wonT = 0;
   storyEnding();
@@ -1845,6 +2030,7 @@ function startRun(seed, prm) {
   sys.rng = createRng(game.seed);
   sys.menus.close();
   game.won = 0; game.wonT = 0; game.roomsCleared = 0; game.banner = ''; game.bannerT = 0; game.aggroHold = 0;
+  game.bodyId = -1; game.bodyBiome = ''; game.iceShown = false;
   if (!sys.tiles) sys.tiles = createTiles(1, 1, new Uint8Array(1));
   if (!sys.walkTiles) sys.walkTiles = sys.tiles;
   newGame(0, 0);
@@ -1869,6 +2055,7 @@ function startRun(seed, prm) {
   }
   const pl = sys.player;
   theRun.flaskMax = Math.max(theRun.flaskMax, pl.medkits);
+  if (heatMods(theRun.heat).noMedkits) theRun.flaskMax = 0;     // jam build: heat 4 (NO MEDKITS) and up
   pl.medkits = theRun.flask = theRun.flaskMax;
   sys.enemyView.update(0);
   game.swapped = false;
@@ -1944,6 +2131,7 @@ function continueRun(rec) {
  * It does not touch the tick counter or the input, so it is safe inside a tick (hitstops are dropped).
  */
 function newGame(x, y) {
+  frozenRain.clear();
   aiRng = sys.rng.stream('ai'); lootRng = sys.rng.stream('loot');
   // FX pools (remade so the same load + input gives the same pixels).
   const rampId = (name) => sys.palette.rampId(name);
@@ -2324,6 +2512,23 @@ const pv = window.__pv = {
   giveItem(id, slot) { return sys.loadout.give(id, slot); },
   /** Put item `id` on the floor at (x, y) feet px (default: 24 px in front of the hero). */
   dropItem(id, x, y) { const pl = sys.player; return sys.loadout.drop(id, x === undefined ? pl.x + pl.facing * 24 : x, y === undefined ? pl.y : y); },
+  /**
+   * Jam twist: your last body. lastBody() is { rec, room, here } (rec: the saved record or null; room: the
+   * index of the room it waits in this level, -1 for none; here: its world id in the loaded room, -1 for none).
+   * setLastBody(rec) puts a record in meta (null clears it); it shows the next time its room is entered.
+   */
+  lastBody() {
+    const rec = sys.meta.lastBody;
+    return { rec: rec ? { ...rec } : null, room: rec && theRun && theRun.level ? placeBody(rec, theRun.level, theRun.biomeId) : -1, here: game.bodyId };
+  },
+  /** Jam twist, frozen rain: freeze() acts as a hero parry would; ice() is the freeze and the shards. */
+  freeze() { onParry(HERO_ENTITY); return pv.ice(); },
+  ice() {
+    const s = frozenRain.shards, shards = [];
+    for (let i = 0; i < s.n; i++) if (s.state[i]) shards.push({ x: s.x[i], y: s.y[i], state: s.state[i] === SHARD_STATE.FLY ? 'fly' : 'hang' });
+    return { frozen: frozenRain.frozen, fade: frozenRain.fade, freezes: frozenRain.freezes, hits: frozenRain.hits, shards, rainClock: sys.vfx.rain.clock };
+  },
+  setLastBody(rec) { sys.meta.lastBody = rec ? normalizeBody(rec) : null; sys.meta.save(); return pv.lastBody(); },
   /** Take augment `id` at once (as if picked from an offer). */
   grantAugment(id) { sys.loadout.state.pending++; return sys.loadout.pick(id); },
   /** Set the OVERDRIVE charge (0..1). */

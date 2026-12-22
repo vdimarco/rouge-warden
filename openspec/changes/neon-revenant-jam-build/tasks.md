@@ -1,0 +1,8 @@
+- [x] `build.mjs`: jam page with no switcher, analytics or play-test recorder; relative paths; quiet.js beside it; ZIP with index.html at the root
+- [x] `check.mjs`: ZIP root, relative paths, no tracking or network calls, every module and data file, size budget
+- [x] Build and check pass (308 files, 2.31 MB unpacked, 0.80 MB ZIP)
+- [x] Data pack: every data file in src/pack.js, read by getJson before it fetches
+- [x] Bundle: esbuild (dev dependency of tools/neon-revenant-jam) makes src/main.js one file; the audio worker stays beside it. 194 files, 1.72 MB unpacked, 0.54 MB ZIP, 3 requests for the game
+- [x] Booted the built folder from the branch preview in desktop Chrome (Dec 12): no errors, runs in the Undercroft and the Foreman's arena at about 60 frames a second, the audio worker loads
+- [ ] Boot the unpacked ZIP in a desktop browser with the network off, and resize the window during a run
+- [ ] Measure the time to the first playable screen on an ordinary laptop (target under 2 seconds). The Dec 12 preview test was slowed by the preview server and connection (4.6 s to the page's first byte), so it does not count
