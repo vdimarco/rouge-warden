@@ -1384,6 +1384,22 @@ console.log("runner heading");
   await ctx.close();
 }
 
+// A negative first-frame delta used to throw in frameUV and stop the loop before ready.
+console.log("reload and seed");
+for (const [w, h, dpr] of [[1280, 800, 1], [390, 844, 2]]) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr });
+  const page = await ctx.newPage();
+  for (let i = 0; i < 20; i++) {
+    const seed = [1, 4, 7, 9][i % 4];
+    await page.goto(GAME + "?seed=" + seed, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__test && __test.ready(), null, { timeout: 90000 });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__test && __test.ready(), null, { timeout: 90000 });
+  }
+  check(true, w + " reached ready after 20 seed changes and 20 reloads");
+  await ctx.close();
+}
+
 await browser.close();
 console.log(failed ? "FAIL " + failed : "PASS neon stack e2e");
 process.exit(failed ? 1 : 0);
