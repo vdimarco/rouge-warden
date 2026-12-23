@@ -20,8 +20,6 @@ void main() {
   float faceZ = step(1.5, i2.w);
   float lx = (0.5 - aC.x) * i0.w * 2.0;
   float lz = (aC.y - 0.5) * i1.x * 2.0;
-  // Kind 1 flat slices spin in the ground plane. uHead 0 aims the front row at +Z.
-  // cos(pi - h), sin(pi - h) is a det +1 turn, so the 12x10 footprint never folds flat.
   if (abs(i2.y - 1.0) < 0.25 && upright < 0.5) {
     float c = -cos(uHead);
     float s = sin(uHead);
@@ -34,17 +32,23 @@ void main() {
   vec3 faceX = vec3(i0.x, i0.z + (aC.y - 0.5) * i1.x * 2.0, i0.y + (aC.x - 0.5) * i0.w * 2.0);
   vec3 faceZv = vec3(i0.x + (aC.x - 0.5) * i0.w * 2.0, i0.z + (aC.y - 0.5) * i1.x * 2.0, i0.y);
   vW = mix(horiz, mix(faceX, faceZv, faceZ), upright);
-  // Orient 3: a billboard that faces the camera, standing on its foot point (i0.z is the foot height).
   if (i2.w > 2.5) vW = vec3(i0.x, i0.z, i0.y) + uCamR * ((aC.x - 0.5) * i0.w * 2.0) + uCamU * (aC.y * i1.x * 2.0);
+  bool face = abs(i2.y - 1.0) < 0.25 && i2.w > 0.5 && i2.w < 2.5 && min(i1.y, i1.w) > 0.186 && max(i1.y, i1.w) < 0.212 && abs(uCamR.x) > 0.35 && abs(uCamR.z) > 0.35;
+  if (face) {
+    vec2 r = normalize(uCamR.xz);
+    float wx = (aC.x - 0.5) * abs(i0.w) * 2.0;
+    vW = vec3(i0.x + r.x * wx, i0.z + (aC.y - 0.5) * i1.x * 2.0, i0.y + r.y * wx);
+  }
   vec2 uvA = vec2(i1.y, i1.z);
   vec2 uvB = vec2(i1.w, i2.x);
   vUV = mix(uvA, uvB, aC);
+  if (face && i0.w < 0.0) vUV.x = uvA.x + uvB.x - vUV.x;
   vKind = i2.y;
   vSign = i2.z;
   vOrient = i2.w;
   vCorner = aC;
   gl_Position = uVP * vec4(vW, 1.0);
-  if (abs(i2.y - 1.0) < 0.25) gl_Position.z -= 0.02 * gl_Position.w;
+  if (abs(i2.y - 1.0) < 0.25) gl_Position.z -= (0.02 + 0.015 * float(face)) * gl_Position.w;
 }`;
 
 const FRAG = `#version 300 es
@@ -333,8 +337,20 @@ void main() {
       o = vec4(c, 0.0);
       return;
     }
-    // Stack slices carry their height in vSign (0 feet, 1 hood): low slices sit in shade.
     if (vOrient < 0.5) col *= mix(0.86, 1.0, smoothstep(0.0, 0.5, vSign));
+    if (vOrient > 0.5 && vUV.x > 0.186 && vUV.x < 0.212 && vUV.y > 0.702 && vUV.y < 0.735) {
+      if (vUV.x < 0.1924 || vUV.x >= 0.2041 || vUV.y < 0.708) discard;
+      if (vUV.y > 0.7217 && abs(vUV.x - 0.19775) > 0.004395 * (vSign > 1.5 ? 0.714 : vSign > 0.5 ? 0.776 : 0.856)) discard;
+      bool skin = abs(col.r - 0.753) < 0.06 && abs(col.g - 0.541) < 0.06 && abs(col.b - 0.416) < 0.06;
+      bool cyan = col.g > 0.6 && col.b > 0.6 && col.r < 0.45;
+      if (col.r < 0.16 && col.g < 0.16 && col.b < 0.2) col = vec3(66.0, 64.0, 73.0) / 255.0;
+      else if (vUV.y < 0.7217 && !skin && !cyan) {
+        float l = texture(uAtlas, vUV - vec2(1.0 / 1024.0, 0.0)).a, r = texture(uAtlas, vUV + vec2(1.0 / 1024.0, 0.0)).a;
+        if (r < 0.5) discard;
+        float r2 = texture(uAtlas, vUV + vec2(2.0 / 1024.0, 0.0)).a;
+        col = (l < 0.5 ? vec3(94.0, 91.0, 102.0) : r2 < 0.5 ? vec3(43.0, 42.0, 51.0) : vec3(74.0, 72.0, 82.0)) / 255.0;
+      }
+    }
     o = vec4(col, 0.0);
     return;
   }
