@@ -1,7 +1,7 @@
 // Easy swinging on the seeded city. Run with node qa/vr/easy.test.mjs.
 import assert from "node:assert/strict";
 import { generate } from "../../public/vr/js/city.js";
-import { createPlayer, easyAnchor, armEasy, easyBoost, fire, release, step, teleport } from "../../public/vr/js/physics.js";
+import { createPlayer, easyAnchor, armEasy, easyBoost, fire, release, step, teleport, swingAssist } from "../../public/vr/js/physics.js";
 import { SWING, WORLD } from "../../public/vr/js/config.js";
 
 const H = SWING.bodyH, dt = SWING.fixedDt;
@@ -164,4 +164,23 @@ const lesson = surface(createPlayer(city), G);
   assert.equal(r.state, "idle");
   assert.equal(P.events.some(e => e.type === "snap"), false);
   console.log("PASS a held tower line lasts eight seconds and releases on button-up");
+}
+{
+  // The gold-ring tower is past 16 body-heights. Chase view still gets a short
+  // line aimed at it. Open water and the sky above the city stay empty.
+  const P = createPlayer(city);
+  const dx = -Math.sin(S.yaw), dz = -Math.cos(S.yaw);
+  const a = swingAssist(P, dx, dz, chest(P));
+  const length = dist(chest(P), a);
+  assert.ok(a && a.assist && length > 0 && length <= 16 * H, "the lesson line stays inside 16 body-heights (" + length.toFixed(2) + " m)");
+  assert.ok((a.x - S.x) * dx + (a.z - S.z) * dz > 0, "the lesson line aims along the start facing");
+  armEasy(fire(P, 0, chest(P), a), H);
+  tick(P, true, false);
+  assert.equal(P.ropes[0].state, "attached");
+  assert.ok(P.ropes[0].len > 0 && P.ropes[0].len <= 16 * H);
+  const water = rider(0, 40, 400), high = rider(0, 550, 100);
+  assert.equal(swingAssist(water, 0, 1, chest(water)), null);
+  assert.equal(swingAssist(high, 0, 1, chest(high)), null);
+  assert.equal(fire(water, 0, chest(water), { ...a, assist: false, easy: true }), null, "an air point is not a structure");
+  console.log("PASS the far lesson swings within 16 body-heights (" + P.ropes[0].len.toFixed(2) + " m) and empty air does not");
 }
