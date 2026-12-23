@@ -1410,7 +1410,7 @@ console.log("hack card");
     const page = await ctx.newPage();
     const cdp = await ctx.newCDPSession(page);
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
-    await page.goto(GAME + "?seed=4&bust=" + Date.now(), { waitUntil: "domcontentloaded" });
+    await page.goto(GAME + "?seed=4&ratio=" + (size.tag === "390" ? "1.5" : "1") + "&bust=" + Date.now(), { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => window.__test && __test.ready(), null, { timeout: 90000 });
     const rows = await page.evaluate(async (div) => {
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
@@ -1509,7 +1509,7 @@ console.log("hack card");
       __test.moveTo(2.5, 5.2); __test.setTilt(55); __test.setHeading(0);
       for (let i = 0; i < 6; i++) __test.setSign(i, false);
       const out = [];
-      for (const yaw of [0, 90, 180, 270]) {
+      for (const yaw of [0, 45, 90, 135, 180, 225, 270, 315]) {
         __test.setYaw(yaw);
         let a = null, b = null, front = false;
         for (let attempt = 0; attempt < 3 && (!a || !b); attempt++) {

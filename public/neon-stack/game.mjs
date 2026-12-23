@@ -789,12 +789,11 @@ function placeCard(s, fr, name, boost) {
   s.y = foot + s.hz - box.bottom * px * scale;
 }
 function ndcY(vp, x, y, z) {
-  const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
-  return (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w;
+  return (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / (vp[3] * x + vp[7] * y + vp[11] * z + vp[15]);
 }
 function yForNdc(vp, x, z, n) {
   const d = vp[5] - n * vp[7];
-  return Math.abs(d) < 1e-8 ? 0 : (n * (vp[3] * x + vp[11] * z + vp[15]) - (vp[1] * x + vp[9] * z + vp[13])) / d;
+  return Math.abs(d) < 1e-8 ? 0 : (n * (vp[3] * x + vp[11] * z + vp[15]) - vp[1] * x - vp[9] * z - vp[13]) / d;
 }
 const STACK_BOX = [3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,3,8,4,6,0,11,0,7,0,11,0,7,0,11,0,7,0,11,0,7,0,11,0,7,0,11,0,7,2,9,0,8,2,9,2,8,2,9,2,8,3,8,2,9,3,8,2,7,4,7,3,6];
 function placeHack(s, fr, vp) {
@@ -813,19 +812,22 @@ function placeHack(s, fr, vp) {
     }
   }
   const yr = yaw * Math.PI / 180, portrait = artH > (renderer.view.artW || 1);
+  const diag = Math.min(Math.abs(Math.sin(yr)), Math.abs(Math.cos(yr))) > 0.35;
   let sole = Math.min(foot, bot - 3.7);
   if (portrait) sole -= Math.max(0, -Math.cos(yr)) * 1.5;
   const yTop = yForNdc(vp, x, z, 1 - 2 * (top - 1) / artH);
   const yBot = yForNdc(vp, x, z, 1 - 2 * sole / artH);
   const aBot = 1 - 26.4 / 32, aTop = 1 - 5 / 32;
-  const scale = Math.max(0.05, (yTop - yBot) / ((aTop - aBot) * 32 * px));
-  const wide = portrait ? 0.9 : 1.15;
+  const scale = (yTop - yBot) / ((aTop - aBot) * 32 * px);
+  const wide = portrait ? (diag ? (Math.sin(yr) < 0 && Math.cos(yr) > 0 ? 1.18 : 0.98) : 0.9) : 1.15;
   s.hx = 12 * px * scale * wide;
   s.hz = 16 * px * scale;
   s.y = yBot - (aBot - 0.5) * 32 * px * scale;
-  const shift = -0.125 * s.hx * Math.sin(yr);
-  if (Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr))) s.z += shift; else s.x += shift;
   const side = Math.abs(Math.sin(yr)) > Math.abs(Math.cos(yr));
+  if (!diag) {
+    const shift = -0.125 * s.hx * Math.sin(yr);
+    if (side) s.z += shift; else s.x += shift;
+  }
   const west = side && Math.sin(yr) < 0;
   s.sign = portrait ? (west ? 0.7 : side ? 1 : 0) : (west ? 3 : 2);
 }
@@ -1503,7 +1505,7 @@ window.__test = {
     return r ? { x: r.x, y: r.y, z: r.z, hx: r.hx, uv: r.uv } : null;
   },
   setPose: (name) => { pose = name || ""; },
-  hideRunner: (on) => { hideRunner = !!on; },
+  hideRunner: (on) => { hideRunner = on; },
   setHeading: (deg) => { head = deg * Math.PI / 180; },
   outline: () => shownOutline,
   hack: () => ({ held: hack.held, flash: hack.flash, cool: hack.cool, holding }),
